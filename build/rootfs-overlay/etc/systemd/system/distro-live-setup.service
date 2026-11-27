@@ -1,0 +1,15 @@
+[Unit]
+Description=Prepare the live session
+# Only on the live medium. An installed system never runs this, so it never
+# has the passwordless live user.
+ConditionKernelCommandLine=rd.live.image
+After=local-fs.target systemd-sysusers.service systemd-tmpfiles-setup.service
+Before=display-manager.service systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/distro/live-setup
+
+[Install]
+WantedBy=multi-user.target

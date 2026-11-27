@@ -1,0 +1,2 @@
+# Gentoo carries GNOME Software only in its testing branch.
+gnome-extra/gnome-software ~amd64

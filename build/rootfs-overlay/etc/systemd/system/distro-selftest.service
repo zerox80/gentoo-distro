@@ -1,0 +1,15 @@
+[Unit]
+Description=Report the state of the live session to the test harness
+# Runs only when the test harness asks for it, either through a systemd
+# credential (QEMU: -smbios type=11,value=io.systemd.credential:distro.selftest=1)
+# or through the kernel command line. A normal boot never starts it.
+ConditionCredential=|distro.selftest
+ConditionKernelCommandLine=|distro.selftest
+After=distro-live-setup.service
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/distro/selftest
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,4 @@
+# Build the initramfs with dracut whenever a kernel is installed.
+sys-kernel/installkernel dracut
+# grub-mount lets os-prober look for other systems without mounting them.
+sys-boot/grub mount

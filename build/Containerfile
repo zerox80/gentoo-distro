@@ -1,0 +1,67 @@
+# The live system is built as a container image. Each package group is its own
+# cached layer with its own configuration files, so adding an application does
+# not reinstall the desktop. build/build.sh passes the pinned tags from
+# distro.conf.
+ARG STAGE3_TAG=amd64-desktop-systemd
+ARG PORTAGE_TAG=latest
+
+FROM docker.io/gentoo/portage:${PORTAGE_TAG} AS portage
+
+# ---------------------------------------------------------------------------
+# rootfs: exactly what ends up in the squashfs of the ISO
+# ---------------------------------------------------------------------------
+FROM docker.io/gentoo/stage3:${STAGE3_TAG} AS rootfs
+ARG JOBS=4
+
+COPY --from=portage /var/db/repos/gentoo /var/db/repos/gentoo
+COPY build/portage/make.conf /etc/portage/make.conf
+
+# Options for every emerge below. The namespace sandboxes need privileges a
+# rootless build container does not have; the file-system sandbox stays on.
+ENV FEATURES="-ipc-sandbox -network-sandbox -pid-sandbox -mount-sandbox" \
+    EMERGE_OPTS="--binpkg-respect-use=y --with-bdeps=n --quiet-build=y --color=n --jobs=4 --update --deep --newuse"
+
+RUN eselect profile set default/linux/amd64/23.0/desktop/gnome/systemd && getuto
+
+RUN --mount=type=cache,target=/var/cache/binhost \
+    --mount=type=cache,target=/var/cache/distfiles \
+    MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @world
+
+# --- base: kernel, firmware, boot loader, file system tools -----------------
+# The dracut default must exist before the kernel package builds its initramfs.
+COPY build/rootfs-overlay/etc/dracut.conf.d/ /etc/dracut.conf.d/
+COPY build/portage/package.use/00-base /etc/portage/package.use/00-base
+COPY build/portage/sets/distro-base /etc/portage/sets/distro-base
+RUN --mount=type=cache,target=/var/cache/binhost \
+    --mount=type=cache,target=/var/cache/distfiles \
+    MAKEOPTS="-j${JOBS}" DRACUT_NO_MKNOD=1 emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-base
+
+# --- desktop: GNOME ---------------------------------------------------------
+COPY build/portage/package.use/10-desktop /etc/portage/package.use/10-desktop
+COPY build/portage/sets/distro-desktop /etc/portage/sets/distro-desktop
+RUN --mount=type=cache,target=/var/cache/binhost \
+    --mount=type=cache,target=/var/cache/distfiles \
+    MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-desktop
+
+# --- apps: Flatpak, app store, browser --------------------------------------
+COPY build/portage/package.use/20-apps /etc/portage/package.use/20-apps
+COPY build/portage/package.accept_keywords/20-apps /etc/portage/package.accept_keywords/20-apps
+COPY build/portage/sets/distro-apps /etc/portage/sets/distro-apps
+RUN --mount=type=cache,target=/var/cache/binhost \
+    --mount=type=cache,target=/var/cache/distfiles \
+    MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-apps
+
+# --- configuration ----------------------------------------------------------
+COPY build/rootfs-overlay/ /
+RUN --mount=type=bind,source=build/configure-rootfs.sh,target=/run/configure-rootfs.sh \
+    DRACUT_NO_MKNOD=1 bash /run/configure-rootfs.sh
+
+# ---------------------------------------------------------------------------
+# isotools: the rootfs plus the tools that assemble the ISO. Never shipped.
+# ---------------------------------------------------------------------------
+FROM rootfs AS isotools
+ARG JOBS=4
+COPY build/portage/sets/distro-isotools /etc/portage/sets/distro-isotools
+RUN --mount=type=cache,target=/var/cache/binhost \
+    --mount=type=cache,target=/var/cache/distfiles \
+    MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-isotools

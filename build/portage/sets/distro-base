@@ -1,0 +1,13 @@
+sys-kernel/gentoo-kernel-bin
+sys-kernel/linux-firmware
+sys-firmware/intel-microcode
+sys-firmware/sof-firmware
+sys-kernel/dracut
+sys-boot/grub
+sys-boot/efibootmgr
+sys-fs/squashfs-tools
+sys-fs/dosfstools
+sys-fs/btrfs-progs
+sys-fs/lvm2
+sys-fs/cryptsetup
+app-admin/sudo

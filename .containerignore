@@ -1,0 +1,4 @@
+.git
+out
+installer
+**/__pycache__

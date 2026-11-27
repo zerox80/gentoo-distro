@@ -1,0 +1,75 @@
+#!/bin/bash
+# Assembles the ISO. Runs inside the isotools container, started by build.sh:
+#   /rootfs       the rootfs image, mounted with a throwaway writable layer
+#   /out          output directory on the host
+#   /distro.conf  the distro identity
+set -euo pipefail
+
+. /distro.conf
+
+root=/rootfs
+work=/out/work
+iso=$work/iso
+iso_file="/out/${DISTRO_ID}-${DISTRO_VERSION}-amd64.iso"
+squashfs_level=${SQUASHFS_LEVEL:-15}
+
+rm -rf "$work"
+mkdir -p "$iso/LiveOS" "$iso/boot/grub"
+
+# --- last touches that need the distro name or cannot be done in a build ----
+# (a container build bind-mounts /etc/hostname and /etc/resolv.conf)
+echo "$DISTRO_ID" > "$root/etc/hostname"
+rm -f "$root/etc/resolv.conf"
+rm -f "$root/etc/os-release"
+cat > "$root/etc/os-release" <<EOF
+NAME="$DISTRO_NAME"
+ID=$DISTRO_ID
+ID_LIKE=gentoo
+VERSION_ID=$DISTRO_VERSION
+PRETTY_NAME="$DISTRO_NAME $DISTRO_VERSION"
+EOF
+# Empty machine-id: every boot of the live medium and every installed system
+# gets its own.
+: > "$root/etc/machine-id"
+rm -rf "$root"/var/tmp/portage "$root"/var/log/emerge* "$root"/var/log/portage \
+       "$root"/root/.cache "$root"/tmp/* "$root"/run/*
+
+# --- kernel and live initramfs ---------------------------------------------
+kernel=$(find "$root/boot" -maxdepth 1 -name 'vmlinuz-*' ! -name '*.old' | sort -V | tail -n1)
+[ -n "$kernel" ] || { echo "no kernel in $root/boot" >&2; exit 1; }
+[ -f "$root/boot/initramfs-live.img" ] || { echo "live initramfs is missing" >&2; exit 1; }
+cp "$kernel" "$iso/boot/vmlinuz"
+cp "$root/boot/initramfs-live.img" "$iso/boot/initramfs.img"
+
+# --- root file system ------------------------------------------------------
+mksquashfs "$root" "$iso/LiveOS/squashfs.img" \
+    -noappend -no-progress -comp zstd -Xcompression-level "$squashfs_level" -b 1M \
+    -e boot/initramfs-live.img
+
+# --- boot menu -------------------------------------------------------------
+live_args="root=live:CDLABEL=$ISO_LABEL rd.live.image rd.live.overlay.overlayfs=1"
+cat > "$iso/boot/grub/grub.cfg" <<EOF
+set default=0
+set timeout=5
+insmod all_video
+
+menuentry "$DISTRO_NAME $DISTRO_VERSION (Live)" {
+    linux /boot/vmlinuz $live_args quiet
+    initrd /boot/initramfs.img
+}
+menuentry "$DISTRO_NAME $DISTRO_VERSION (Live, safe graphics)" {
+    linux /boot/vmlinuz $live_args nomodeset
+    initrd /boot/initramfs.img
+}
+menuentry "$DISTRO_NAME $DISTRO_VERSION (Live, boot messages on serial console)" {
+    linux /boot/vmlinuz $live_args console=tty0 console=ttyS0,115200
+    initrd /boot/initramfs.img
+}
+EOF
+
+# Hybrid image: boots from DVD and USB stick, on UEFI and legacy BIOS.
+grub-mkrescue -o "$iso_file" "$iso" -- -volid "$ISO_LABEL" -iso-level 3
+
+rm -rf "$work"
+(cd /out && sha256sum "$(basename "$iso_file")" > "$(basename "$iso_file").sha256")
+ls -l "$iso_file"

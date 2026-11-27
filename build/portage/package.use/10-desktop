@@ -1,0 +1,4 @@
+# Required by samba, which GNOME's file sharing pulls in.
+net-libs/ngtcp2 gnutls
+# Matches the binary package host (and Firefox needs it), so libvpx is not compiled.
+media-libs/libvpx postproc

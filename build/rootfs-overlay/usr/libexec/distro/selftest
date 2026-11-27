@@ -1,0 +1,20 @@
+#!/bin/bash
+# Tells the test harness on the first serial port whether the live desktop
+# came up. Every line starts with DISTRO-SELFTEST so the harness can find it.
+out=/dev/ttyS0
+[ -w "$out" ] || out=/dev/console
+say() { echo "DISTRO-SELFTEST: $*" > "$out"; }
+
+say "START $(. /etc/os-release && echo "$PRETTY_NAME") kernel $(uname -r)"
+for _ in $(seq 1 150); do
+    if pgrep -u live -x gnome-shell >/dev/null 2>&1; then
+        say "INFO session type: $(loginctl show-user live -p Display --value 2>/dev/null | xargs -r -I{} loginctl show-session {} -p Type --value 2>/dev/null)"
+        say "INFO failed units: $(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)"
+        say "PASS gnome-shell is running for the live user"
+        exit 0
+    fi
+    sleep 2
+done
+say "INFO failed units: $(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)"
+say "FAIL no gnome-shell for the live user after 300 s"
+exit 1

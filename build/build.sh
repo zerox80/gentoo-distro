@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Builds the live ISO into ./out. Needs only podman; no root.
+#
+#   build/build.sh             build from the pinned snapshot in distro.conf
+#   build/build.sh --latest    build from today's Gentoo instead
+#   build/build.sh --image     stop after the rootfs image (no ISO)
+#
+# Environment: JOBS (parallel build jobs), OUT (output directory),
+#              SQUASHFS_LEVEL (zstd level 1-22, lower is faster).
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+. ./distro.conf
+
+latest=0 image_only=0
+for arg in "$@"; do
+    case "$arg" in
+        --latest) latest=1 ;;
+        --image) image_only=1 ;;
+        *) echo "unknown option: $arg" >&2; exit 2 ;;
+    esac
+done
+if [ "$latest" = 1 ]; then
+    STAGE3_TAG="amd64-desktop-systemd"
+    PORTAGE_TAG="latest"
+    pull="--pull=always"
+else
+    pull="--pull=missing"
+fi
+
+JOBS=${JOBS:-$(nproc)}
+OUT=${OUT:-$PWD/out}
+rootfs_image="localhost/${DISTRO_ID}-rootfs:latest"
+tools_image="localhost/${DISTRO_ID}-isotools:latest"
+
+build_stage() { # <stage> <tag>
+    podman build "$pull" --target "$1" --tag "$2" \
+        --build-arg STAGE3_TAG="$STAGE3_TAG" \
+        --build-arg PORTAGE_TAG="$PORTAGE_TAG" \
+        --build-arg JOBS="$JOBS" \
+        --file build/Containerfile .
+}
+
+echo ">>> rootfs image (stage3 $STAGE3_TAG, portage $PORTAGE_TAG)"
+build_stage rootfs "$rootfs_image"
+[ "$image_only" = 0 ] || exit 0
+
+echo ">>> ISO tools image"
+build_stage isotools "$tools_image"
+
+echo ">>> ISO"
+mkdir -p "$OUT"
+# The rootfs image is mounted with a throwaway writable layer, so the image
+# itself stays untouched. No network is needed to assemble the ISO.
+podman run --rm --network=none --security-opt label=disable \
+    --mount "type=image,source=${rootfs_image},destination=/rootfs,rw=true" \
+    --volume "$OUT:/out" \
+    --volume "$PWD/distro.conf:/distro.conf:ro" \
+    --volume "$PWD/build/make-iso.sh:/make-iso.sh:ro" \
+    --env SQUASHFS_LEVEL="${SQUASHFS_LEVEL:-15}" \
+    "$tools_image" bash /make-iso.sh
+
+echo ">>> done: $(ls "$OUT"/*.iso)"

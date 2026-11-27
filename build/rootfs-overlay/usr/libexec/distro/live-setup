@@ -1,0 +1,41 @@
+#!/bin/bash
+# Creates the live user and logs it in automatically. Started by
+# distro-live-setup.service, which only runs when booted from the live medium.
+# Everything written here lands in the RAM overlay and is gone after reboot.
+set -eu
+
+user=live
+
+if ! id "$user" >/dev/null 2>&1; then
+    groups=""
+    for g in wheel audio video users; do
+        getent group "$g" >/dev/null && groups="${groups:+$groups,}$g"
+    done
+    useradd --create-home --comment "Live User" --shell /bin/bash ${groups:+--groups "$groups"} "$user"
+fi
+passwd --delete "$user" >/dev/null
+
+install -d -m 0750 /etc/sudoers.d
+printf '%s ALL=(ALL) NOPASSWD: ALL\n' "$user" > /etc/sudoers.d/live
+chmod 0440 /etc/sudoers.d/live
+
+install -d /etc/polkit-1/rules.d
+cat > /etc/polkit-1/rules.d/49-live.rules <<RULES
+polkit.addRule(function(action, subject) {
+    if (subject.user == "$user") {
+        return polkit.Result.YES;
+    }
+});
+RULES
+
+install -d /etc/gdm
+cat > /etc/gdm/custom.conf <<GDM
+[daemon]
+AutomaticLoginEnable=True
+AutomaticLogin=$user
+GDM
+
+# No first-run wizard in the live session.
+install -d -o "$user" -g "$user" "/home/$user/.config"
+echo yes > "/home/$user/.config/gnome-initial-setup-done"
+chown "$user:$user" "/home/$user/.config/gnome-initial-setup-done"
