@@ -35,7 +35,9 @@ rm -rf "$root"/var/tmp/portage "$root"/var/log/emerge* "$root"/var/log/portage \
        "$root"/root/.cache "$root"/tmp/* "$root"/run/*
 
 # --- kernel and live initramfs ---------------------------------------------
-kernel=$(find "$root/boot" -maxdepth 1 -name 'vmlinuz-*' ! -name '*.old' | sort -V | tail -n1)
+# Gentoo's installkernel names the image kernel-<version>; others use vmlinuz-.
+kernel=$(find "$root/boot" -maxdepth 1 \( -name 'kernel-*' -o -name 'vmlinuz-*' \) \
+    ! -name '*.old' | sort -V | tail -n1)
 [ -n "$kernel" ] || { echo "no kernel in $root/boot" >&2; exit 1; }
 [ -f "$root/boot/initramfs-live.img" ] || { echo "live initramfs is missing" >&2; exit 1; }
 cp "$kernel" "$iso/boot/vmlinuz"
@@ -68,7 +70,8 @@ menuentry "$DISTRO_NAME $DISTRO_VERSION (Live, boot messages on serial console)"
 EOF
 
 # Hybrid image: boots from DVD and USB stick, on UEFI and legacy BIOS.
-grub-mkrescue -o "$iso_file" "$iso" -- -volid "$ISO_LABEL" -iso-level 3
+# ISO level 3 allows the squashfs to grow beyond 4 GiB.
+grub-mkrescue -o "$iso_file" "$iso" -volid "$ISO_LABEL" -iso-level 3
 
 rm -rf "$work"
 (cd /out && sha256sum "$(basename "$iso_file")" > "$(basename "$iso_file").sha256")

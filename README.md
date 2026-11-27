@@ -1,11 +1,10 @@
-# Gentoo Distro (working title)
+# Oboro OS
 
 A desktop distribution built on Gentoo: GNOME on Wayland, a graphical
 installer, binary packages by default, and an installer that is not allowed to
 harm a system that is already on the machine.
 
-The name is a placeholder. It is set in [`distro.conf`](distro.conf) and
-nowhere else.
+The name and version are set in [`distro.conf`](distro.conf) and nowhere else.
 
 ## Status
 

@@ -1,0 +1,2 @@
+# The ISO's root file system is compressed with zstd.
+sys-fs/squashfs-tools zstd
