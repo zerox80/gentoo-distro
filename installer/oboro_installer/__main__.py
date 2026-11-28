@@ -3,6 +3,7 @@
     python -m oboro_installer check      judge the request, change nothing
     python -m oboro_installer prepare    partition, format and mount the target
     python -m oboro_installer mount-api  make the target usable as a chroot
+    python -m oboro_installer extras     add the optional software that was picked
     python -m oboro_installer bootloader write fstab and install GRUB
     python -m oboro_installer finish     unmount, verify, unlock
     python -m oboro_installer abort      unmount and unlock after a failure
@@ -37,6 +38,8 @@ def main(argv: list[str]) -> int:
                 raise
         elif command == "mount-api":
             engine.mount_api()
+        elif command == "extras":
+            engine.install_extras()
         elif command == "bootloader":
             engine.bootloader()
         elif command == "finish":

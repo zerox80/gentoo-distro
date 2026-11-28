@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Disk wizard of the Oboro OS installer.
 
-Three pages: which disk, how to use it, and the confirmations that choice
-needs. It writes nothing to any disk. Its only output is the request file that
+Its pages: which disk, how to use it, optional software, and the
+confirmations the choices need. It writes nothing to any disk. Its only output is the request file that
 the installer's disk job later reads, checks again and carries out.
 
 Runs as root (it has to read partition tables), started by
@@ -23,8 +23,10 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
+from pathlib import Path  # noqa: E402
+
 from diskguard import evaluate, scan  # noqa: E402
-from oboro_installer import choices, engine  # noqa: E402
+from oboro_installer import choices, engine, hardware  # noqa: E402
 
 # Short, friendly versions of diskguard's blockers and warnings.
 EXPLANATIONS = {
@@ -59,6 +61,8 @@ class Wizard:
         self.disk_path: str | None = None
         self.choice: choices.Choice | None = None
         self.ticked: set[str] = set()
+        self.extras: set[str] = set()
+        self.offered = self.detect_extras()
 
         self.window = Adw.Window(title="Install Oboro OS", default_width=780, default_height=660)
         self.window.connect("close-request", self.on_close)
@@ -66,6 +70,19 @@ class Wizard:
         self.window.set_content(self.navigation)
         self.navigation.add(self.disk_page())
         self.window.present()
+
+    @staticmethod
+    def detect_extras() -> list:
+        """Optional software on this medium, and the driver this machine's
+        graphics card can use. OBORO_FAKE_SYSFS points the detection at a
+        made-up /sys, for showing this page on a machine without the hardware."""
+        manifest = engine.load_extras_manifest()
+        if not manifest:
+            return []
+        sysfs = Path(os.environ.get("OBORO_FAKE_SYSFS", "/sys"))
+        supported = hardware.load_supported(engine.EXTRAS_SOURCE / "nvidia-supported-gpus.json")
+        driver = hardware.nvidia_offer(hardware.pci_devices(sysfs), supported, set(manifest))
+        return choices.extras_for(manifest, driver)
 
     # --- scaffolding ---------------------------------------------------------
 
@@ -166,9 +183,34 @@ class Wizard:
             self.choice_button.set_sensitive(True)
 
     def on_choice_next(self, _button) -> None:
-        self.navigation.push(self.confirm_page())
+        self.navigation.push(self.extras_page() if self.offered else self.confirm_page())
 
-    # --- page 3: confirmations -----------------------------------------------
+    # --- page 3: optional software -------------------------------------------
+
+    def extras_page(self):
+        group = Adw.PreferencesGroup(
+            title="Additional software",
+            description="Installed from this medium, without an internet connection. "
+                        "These components are not open source or are covered by patents.",
+        )
+        self.extras = set()
+        for extra in self.offered:
+            check = Gtk.CheckButton(valign=Gtk.Align.CENTER)
+            check.connect("toggled", self.on_extra_toggled, extra.key)
+            row = Adw.ActionRow(title=escape(extra.title), subtitle=escape(extra.detail))
+            row.set_subtitle_lines(0)
+            row.add_prefix(check)
+            row.set_activatable_widget(check)
+            group.add(row)
+            check.set_active(extra.preselected)
+        page, _button = self.make_page("Software", "software", [group], "Next",
+                                       lambda _b: self.navigation.push(self.confirm_page()))
+        return page
+
+    def on_extra_toggled(self, check: Gtk.CheckButton, key: str) -> None:
+        (self.extras.add if check.get_active() else self.extras.discard)(key)
+
+    # --- last page: confirmations ----------------------------------------------
 
     def confirm_page(self):
         self.ticked = set()
@@ -179,6 +221,13 @@ class Wizard:
         for line in lines or ["There is no other disk in this computer."]:
             kept.add(Adw.ActionRow(title=escape(line)))
         groups.append(kept)
+
+        picked = [extra for extra in self.offered if extra.key in self.extras]
+        if picked:
+            software = Adw.PreferencesGroup(title="Additional software")
+            for extra in picked:
+                software.add(Adw.ActionRow(title=escape(extra.title)))
+            groups.append(software)
 
         needed = choices.confirmations_for(self.inventory, self.disk_path, self.choice)
         if needed:
@@ -206,7 +255,8 @@ class Wizard:
         self.refresh_verdict()
 
     def current_request(self) -> dict:
-        return choices.build_request(self.disk_path, self.choice, self.ticked)
+        extras = [extra.key for extra in self.offered if extra.key in self.extras]
+        return choices.build_request(self.disk_path, self.choice, self.ticked, extras)
 
     def refresh_verdict(self) -> None:
         raw = self.current_request()

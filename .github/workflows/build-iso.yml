@@ -66,12 +66,12 @@ jobs:
       # BitLocker and fails if that disk is not what it was afterwards.
       - name: Installation test (external disk)
         run: |
-          scripts/test-install.sh isolated
+          scripts/test-install.sh isolated --extras multimedia+nvidia-current
           rm -f out/install-isolated/*.img
 
       - name: Installation test (second internal disk)
         run: |
-          scripts/test-install.sh whole-disk
+          scripts/test-install.sh whole-disk --extras nvidia-580
           rm -f out/install-whole-disk/*.img
 
       - name: Installation test (next to Windows)

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Assembles the ISO. Runs inside the isotools container, started by build.sh:
 #   /rootfs       the rootfs image, mounted with a throwaway writable layer
+#   /extras       the extras image (optional software as binary packages)
 #   /out          output directory on the host
 #   /distro.conf  the distro identity
 set -euo pipefail
@@ -89,6 +90,14 @@ cp "$root/boot/initramfs-live.img" "$iso/boot/initramfs.img"
 mksquashfs "$root" "$iso/LiveOS/squashfs.img" \
     -noappend -no-progress -comp zstd -Xcompression-level "$squashfs_level" -b 1M \
     -e boot/initramfs-live.img
+
+# --- optional software -----------------------------------------------------
+# Beside the live system, not inside it: the installer adds these packages to
+# an installation on request, and nobody who does not ask carries them.
+if [ -d /extras/var/cache/oboro-extras ]; then
+    cp -r /extras/var/cache/oboro-extras "$iso/oboro-extras"
+    [ -f "$iso/oboro-extras/extras.json" ] || { echo "extras without a manifest" >&2; exit 1; }
+fi
 
 # --- boot menu -------------------------------------------------------------
 live_args="root=live:CDLABEL=$ISO_LABEL rd.live.image rd.live.overlay.overlayfs=1"

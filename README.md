@@ -21,7 +21,7 @@ Early. The table says what exists and how far it has been verified.
 | Installer (`installer/`) | Installs on UEFI in three ways, each verified end to end in a VM: see below |
 | Installer on legacy BIOS | Layout and rules are written and unit-tested, never run |
 | CI workflow (`.github/workflows/build-iso.yml`) | Written, never run |
-| Proprietary driver detection | Not started |
+| NVIDIA driver and media formats from the medium | Install and are checked in a VM; the driver has never driven a real card |
 
 Everything has only been run in virtual machines, never on real hardware.
 
@@ -61,6 +61,19 @@ this repository writes to a physical disk.
   Chromium is installed as a Flatpak, pinned to the dock and set as the default
   browser. Flatpak applications are whatever Flathub serves on the day of the
   build and update themselves afterwards.
+- **Optional software on the medium.** The ISO carries a small repository of
+  binary packages beside the live system, built by `build/build-extras.sh`
+  from the list in [`installer/extras.json`](installer/extras.json). The
+  installer adds them on request, without a network connection:
+  - *Additional media formats*: H.264, H.265 and other patent-encumbered
+    video formats for the built-in video player, and RAR archives. A checkbox,
+    off by default.
+  - *NVIDIA graphics driver*: offered, preselected, when an NVIDIA card is
+    found. The series is chosen from the list of supported cards that NVIDIA
+    ships with its driver: the current 595 series, or the 580 series for
+    cards the current one has dropped (GeForce GTX 700 to 1000). The legacy
+    series is pinned so an update cannot replace it. Cards older than that
+    stay on the open-source driver.
 - **Packages of our own** live in [`overlay/`](overlay), a Portage repository
   named `oboro`. Each ebuild pins an upstream commit and its checksum.
 
@@ -139,8 +152,8 @@ with a snapshot taken before:
 
 | Installation | Windows disk afterwards | Installed system |
 | --- | --- | --- |
-| External disk | every byte identical | boots on a VM with fresh firmware and no other disk |
-| Whole second disk | every byte identical | boots through its firmware entry |
+| External disk, with media formats and the current NVIDIA driver | every byte identical | boots on a VM with fresh firmware and no other disk |
+| Whole second disk, with the 580 series NVIDIA driver | every byte identical | boots through its firmware entry |
 | Next to Windows | partitions byte-identical, every existing ESP file identical, one new partition, new files only under `EFI/oboro` | boots through its firmware entry |
 
 The unattended test runs the same Calamares jobs as the interactive installer
@@ -154,6 +167,13 @@ Known limits:
 - Calamares' summary page does not list the disk plan; the wizard's last page
   does.
 - No disk encryption and no manual partitioning yet.
+- The NVIDIA driver is tested as far as a VM allows: it installs, its kernel
+  module is built for the installed kernel, the open-source driver is kept
+  from loading, and the system still boots. No NVIDIA card was involved. With
+  Secure Boot on, its unsigned kernel module would not load.
+- The live session itself always uses the open-source graphics driver.
+- Microsoft's core fonts are not among the media extras: their licence does
+  not allow shipping them on the ISO.
 - The installer's own packages stay on the installed system; they are not
   removed after the installation.
 - The simulated disk is not Windows. That a real Windows starts unharmed
@@ -161,9 +181,8 @@ Known limits:
 
 ## Planned
 
-- A checkbox in the installer for proprietary multimedia components.
 - Disk encryption, and the disk plan on the installer's summary page.
-- Proprietary drivers installed automatically when matching hardware is found.
+- More hardware that needs a proprietary driver (for example Broadcom Wi-Fi).
 - A settings GUI for the scroll shim.
 - A graphical updater: shows pending system, Flatpak and firmware updates,
   installs them with one click through a background service, and resumes an
@@ -184,6 +203,8 @@ distro.conf             name, version, pinned Gentoo snapshot
 build/Containerfile     the live system as cached container layers
 build/portage/          package sets, USE flags, make.conf
 build/flatpak-apps      Flatpak applications installed into the image
+build/build-extras.sh   optional software as binary packages for the ISO
+installer/extras.json   what that optional software is
 build/rootfs-overlay/   files copied into the system as they are
 overlay/                Portage repository with our own packages
 build/build.sh          image -> squashfs -> hybrid ISO

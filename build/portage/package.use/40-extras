@@ -1,0 +1,3 @@
+# Optional software the installer can add from the installation medium.
+# Rebuild the NVIDIA kernel modules whenever the kernel package is updated.
+x11-drivers/nvidia-drivers dist-kernel

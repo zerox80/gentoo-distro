@@ -8,9 +8,9 @@ ARG PORTAGE_TAG=latest
 FROM docker.io/gentoo/portage:${PORTAGE_TAG} AS portage
 
 # ---------------------------------------------------------------------------
-# rootfs: exactly what ends up in the squashfs of the ISO
+# packages: every package of the live system, before any configuration
 # ---------------------------------------------------------------------------
-FROM docker.io/gentoo/stage3:${STAGE3_TAG} AS rootfs
+FROM docker.io/gentoo/stage3:${STAGE3_TAG} AS packages
 ARG JOBS=4
 
 COPY --from=portage /var/db/repos/gentoo /var/db/repos/gentoo
@@ -78,7 +78,11 @@ RUN --mount=type=cache,target=/var/cache/binhost \
     --mount=type=cache,target=/var/cache/distfiles \
     MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-installer
 
-# --- configuration ----------------------------------------------------------
+# ---------------------------------------------------------------------------
+# rootfs: exactly what ends up in the squashfs of the ISO
+# ---------------------------------------------------------------------------
+FROM packages AS rootfs
+COPY build/portage/package.use/40-extras /etc/portage/package.use/40-extras
 COPY installer/diskguard/ /usr/lib/oboro-installer/diskguard/
 COPY installer/oboro_installer/ /usr/lib/oboro-installer/oboro_installer/
 COPY installer/calamares/ /usr/lib/oboro-installer/calamares/
@@ -86,6 +90,19 @@ COPY installer/wizard/ /usr/lib/oboro-installer/wizard/
 COPY build/rootfs-overlay/ /
 RUN --mount=type=bind,source=build/configure-rootfs.sh,target=/run/configure-rootfs.sh \
     DRACUT_NO_MKNOD=1 bash /run/configure-rootfs.sh
+
+# ---------------------------------------------------------------------------
+# extras: optional software as binary packages, shipped on the ISO beside the
+# live system (not inside it). Built from the package layer, so configuration
+# changes do not rebuild the NVIDIA driver.
+# ---------------------------------------------------------------------------
+FROM packages AS extras
+ARG JOBS=4
+COPY build/portage/package.use/40-extras /etc/portage/package.use/40-extras
+RUN --mount=type=cache,target=/var/cache/distfiles \
+    --mount=type=bind,source=build/build-extras.sh,target=/run/build-extras.sh \
+    --mount=type=bind,source=installer/extras.json,target=/run/extras.json \
+    MAKEOPTS="-j${JOBS}" bash /run/build-extras.sh
 
 # ---------------------------------------------------------------------------
 # isotools: the rootfs plus the tools that assemble the ISO. Never shipped.

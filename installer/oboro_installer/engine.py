@@ -5,6 +5,7 @@ The order is fixed and every stage re-checks the rules in ``diskguard``:
     prepare      check the request, back up, write-block everything that must
                  survive, partition, format, mount the target
     mount_api    make the target usable as a chroot (after the system is copied)
+    extras       add optional software from the installation medium
     bootloader   write fstab, install and configure GRUB
     finish       unmount, verify that protected partitions and firmware boot
                  entries are what they were, remove the write blocks
@@ -45,6 +46,9 @@ REQUEST_FILE = STATE_DIR / "request.json"
 STATE_FILE = STATE_DIR / "state.json"
 LOG_FILE = STATE_DIR / "install.log"
 TARGET = Path("/mnt/oboro-target")
+# Optional software as binary packages, on the installation medium beside the
+# live system. See build/build-extras.sh.
+EXTRAS_SOURCE = Path("/run/initramfs/live/oboro-extras")
 BOOTLOADER_ID = "oboro"
 BTRFS_OPTIONS = "noatime,compress=zstd:1"
 
@@ -126,6 +130,21 @@ def _plan_from_state(state: dict) -> ProtectionPlan:
     )
 
 
+def load_extras_manifest(source: Path = EXTRAS_SOURCE) -> dict:
+    """What optional software this medium carries; empty if it carries none."""
+    try:
+        return json.loads((source / "extras.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def check_extras(selected: list[str], manifest: dict) -> None:
+    missing = [name for name in selected if name not in manifest]
+    if missing:
+        raise InstallError(
+            "this installation medium does not carry: " + ", ".join(missing))
+
+
 def _table_entries(disk: str) -> dict[str, dict]:
     """Partition table of a disk as {node: {start, size, type, uuid}}."""
     out = run(["sfdisk", "--json", disk], check=False)
@@ -205,6 +224,8 @@ def prepare(request_file: Path = REQUEST_FILE) -> dict:
     verdict = evaluate(inv, req)
     if not verdict.allowed:
         raise InstallError("installation refused: " + "; ".join(verdict.blockers))
+    # Found out now rather than after the disk has been written.
+    check_extras(list(raw.get("extras", [])), load_extras_manifest())
 
     root_partition = raw.get("root_partition")
     free = None
@@ -318,6 +339,55 @@ def mount_api() -> None:
     run(["mount", "--make-slave", TARGET / "run"])
 
 
+def install_extras() -> list[str]:
+    """Install the optional software the user picked into the target, from
+    the binary packages on the installation medium. Returns what was added."""
+    state = load_state()
+    selected = list(state["request"].get("extras", []))
+    if not selected:
+        return []
+    manifest = load_extras_manifest()
+    check_extras(selected, manifest)
+
+    # Portage wants to write into its package directory, and the medium is
+    # read-only, so the packages are copied into the target for the duration.
+    stage = TARGET / "var/tmp/oboro-extras"
+    shutil.rmtree(stage, ignore_errors=True)
+    shutil.copytree(EXTRAS_SOURCE, stage)
+    kernel_args: list[str] = []
+    try:
+        atoms: list[str] = []
+        for name in selected:
+            entry = manifest[name]
+            atoms += entry["packages"]
+            kernel_args += entry.get("kernel_args", [])
+            if entry.get("mask"):
+                # Keeps a legacy driver series from being "updated" to one
+                # that no longer supports the card.
+                mask = TARGET / "etc/portage/package.mask"
+                mask.mkdir(parents=True, exist_ok=True)
+                (mask / f"oboro-{name}").write_text(entry["mask"] + "\n")
+            if entry.get("modprobe"):
+                conf = TARGET / "etc/modprobe.d"
+                conf.mkdir(parents=True, exist_ok=True)
+                (conf / f"oboro-{name}.conf").write_text(entry["modprobe"] + "\n")
+        # Only packages from the medium, nothing from the network. They are
+        # unsigned local builds, trusted like the live system beside them.
+        run(["chroot", TARGET, "env", "PKGDIR=/var/tmp/oboro-extras",
+             "FEATURES=-getbinpkg -binpkg-request-signature",
+             "emerge", "--usepkgonly", "--quiet", "--color=n", *atoms])
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+
+    record = TARGET / "var/lib/oboro-installer"
+    record.mkdir(parents=True, exist_ok=True)
+    (record / "extras").write_text("\n".join(selected) + "\n")
+    state["extras_installed"] = selected
+    state["kernel_args"] = sorted(set(kernel_args))
+    save_state(state)
+    return selected
+
+
 def _request_from_state(state: dict) -> InstallRequest:
     return request_from_raw(state["request"], Firmware(state["firmware"]))
 
@@ -351,7 +421,7 @@ def bootloader(distributor: str = "Oboro OS") -> dict:
         marker,
         f'GRUB_DISTRIBUTOR="{distributor}"',
         "GRUB_TIMEOUT=5",
-        'GRUB_CMDLINE_LINUX_DEFAULT="quiet"',
+        'GRUB_CMDLINE_LINUX_DEFAULT="' + " ".join(["quiet", *state.get("kernel_args", [])]) + '"',
         # With BitLocker present, Windows must be started by the firmware.
         f"GRUB_DISABLE_OS_PROBER={'false' if plan.probe_other_systems else 'true'}",
     ]) + "\n"

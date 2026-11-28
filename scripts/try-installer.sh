@@ -8,6 +8,10 @@
 #                                         scripts/vm-click.py and vm-type.py
 #   scripts/try-installer.sh --autostart  start the installer on login
 #   scripts/try-installer.sh --dev        use the working tree's installer files
+#   scripts/try-installer.sh --fake-gpu 10de:2504
+#                                         let the installer find an NVIDIA
+#                                         card (here an RTX 3060) that the VM
+#                                         does not have
 #   scripts/try-installer.sh --check      after the VM is closed: compare the
 #                                         Windows disk with how it started
 #
@@ -23,15 +27,17 @@ in_tools() {
         --workdir /repo "localhost/${DISTRO_ID}-isotools:latest" "$@"
 }
 
-headless=0 autostart=0 dev=0 check=0
-for arg in "$@"; do
-    case "$arg" in
+headless=0 autostart=0 dev=0 check=0 fake_gpu=""
+while [ $# -gt 0 ]; do
+    case "$1" in
         --check) check=1 ;;
         --headless) headless=1 ;;
         --autostart) autostart=1 ;;
         --dev) dev=1 ;;
-        *) echo "unknown option: $arg" >&2; exit 2 ;;
+        --fake-gpu) fake_gpu=$2; shift ;;
+        *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
+    shift
 done
 iso=${ISO:-out/${DISTRO_ID}-${DISTRO_VERSION}-amd64.iso}
 [ -f "$iso" ] || { echo "ISO not found: $iso (run build/build.sh first)" >&2; exit 2; }
@@ -60,6 +66,7 @@ VM_ARGS+=(-name "${DISTRO_ID}-try"
           -drive "if=none,id=usb,format=raw,file=$work/usb.img"
           -device usb-storage,bus=xhci.0,drive=usb,serial=OBOROTARGET)
 [ "$autostart" = 0 ] || vm_credential distro.autostart oboro-install
+[ -z "$fake_gpu" ] || vm_credential distro.fakepci "$fake_gpu"
 [ "$dev" = 0 ] || vm_overlay "$work"
 
 if [ "$headless" = 0 ]; then

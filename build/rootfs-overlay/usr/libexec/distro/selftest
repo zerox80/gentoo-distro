@@ -95,6 +95,29 @@ case "$applied" in
     *) check "shim scaling" fail "${applied#*] }" ;;
 esac
 
+# --- optional software the installer added -----------------------------------
+# The installer records what it added; each component is checked for what it
+# is there for. A live session has no such record.
+for extra in $(cat /var/lib/oboro-installer/extras 2>/dev/null); do
+    case "$extra" in
+        multimedia)
+            if as_user gst-inspect-1.0 avdec_h264 >/dev/null 2>&1 && command -v unrar >/dev/null; then
+                check "media formats" ok "H.264 decoder and unrar are available"
+            else
+                check "media formats" fail "H.264 decoder or unrar is missing"
+            fi ;;
+        nvidia-*)
+            version=$(modinfo -F version nvidia 2>/dev/null)
+            blocked=$(grep -c 'modprobe.blacklist=nouveau' /proc/cmdline)
+            if [ -n "$version" ] && [ "$blocked" = 1 ] && command -v nvidia-smi >/dev/null; then
+                check "nvidia driver" ok "module $version built for $(uname -r), nouveau kept out"
+            else
+                check "nvidia driver" fail "module=${version:-missing} nouveau-blocked=$blocked"
+            fi ;;
+        *) check "extra $extra" fail "no check for this component" ;;
+    esac
+done
+
 if [ "$failed" = 0 ]; then
     say "PASS all checks"
 else

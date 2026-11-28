@@ -64,6 +64,18 @@ if [ -n "$autostart" ]; then
     chown "$user:$user" "/home/$user/.config/autostart/distro-test.desktop"
 fi
 
+# Test harness only: pretend a PCI device is present, so the installer's
+# hardware detection can be shown in a VM. The credential holds vendor:device,
+# for example 10de:2504.
+fake=$(cat /run/credentials/@system/distro.fakepci 2>/dev/null || true)
+if [ -n "$fake" ]; then
+    dev=/run/oboro-fake-sysfs/bus/pci/devices/0000:01:00.0
+    mkdir -p "$dev"
+    echo "0x${fake%%:*}" > "$dev/vendor"
+    echo "0x${fake##*:}" > "$dev/device"
+    echo "0x030000" > "$dev/class"
+fi
+
 # No first-run wizard in the live session.
 install -d -o "$user" -g "$user" "/home/$user/.config"
 echo yes > "/home/$user/.config/gnome-initial-setup-done"

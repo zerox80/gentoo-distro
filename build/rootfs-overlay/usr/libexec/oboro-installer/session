@@ -6,6 +6,9 @@ export PYTHONPATH=/usr/lib/oboro-installer
 # than writing root-owned files into that user's runtime directory.
 export GSETTINGS_BACKEND=memory HOME=/root
 
+# Set up by the test harness only; see live-setup.
+[ ! -d /run/oboro-fake-sysfs ] || export OBORO_FAKE_SYSFS=/run/oboro-fake-sysfs
+
 dir=/run/oboro-installer
 rm -f "$dir/request.json" "$dir/state.json"
 

@@ -31,6 +31,7 @@ fi
 JOBS=${JOBS:-$(nproc)}
 OUT=${OUT:-$PWD/out}
 rootfs_image="localhost/${DISTRO_ID}-rootfs:latest"
+extras_image="localhost/${DISTRO_ID}-extras:latest"
 tools_image="localhost/${DISTRO_ID}-isotools:latest"
 
 build_stage() { # <stage> <tag>
@@ -45,6 +46,9 @@ echo ">>> rootfs image (stage3 $STAGE3_TAG, portage $PORTAGE_TAG)"
 build_stage rootfs "$rootfs_image"
 [ "$image_only" = 0 ] || exit 0
 
+echo ">>> optional software as binary packages"
+build_stage extras "$extras_image"
+
 echo ">>> ISO tools image"
 build_stage isotools "$tools_image"
 
@@ -54,6 +58,7 @@ mkdir -p "$OUT"
 # itself stays untouched. No network is needed to assemble the ISO.
 podman run --rm --network=none --security-opt label=disable \
     --mount "type=image,source=${rootfs_image},destination=/rootfs,rw=true" \
+    --mount "type=image,source=${extras_image},destination=/extras" \
     --volume "$OUT:/out" \
     --volume "$PWD/distro.conf:/distro.conf:ro" \
     --volume "$PWD/build/make-iso.sh:/make-iso.sh:ro" \

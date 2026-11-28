@@ -1,0 +1,22 @@
+{
+  "multimedia": {
+    "title": "Additional media formats",
+    "description": "Plays H.264, H.265 and other patent-encumbered video formats in the built-in video player, and opens RAR archives. Whether these formats may be used without a licence depends on where you live.",
+    "packages": ["media-plugins/gst-plugins-libav", "app-arch/unrar"]
+  },
+  "nvidia-current": {
+    "title": "NVIDIA graphics driver",
+    "description": "NVIDIA's own driver (595 series). It is not open source.",
+    "packages": ["x11-drivers/nvidia-drivers:0/595"],
+    "kernel_args": ["rd.driver.blacklist=nouveau", "modprobe.blacklist=nouveau"],
+    "modprobe": "options nvidia-drm modeset=1 fbdev=1"
+  },
+  "nvidia-580": {
+    "title": "NVIDIA graphics driver (580 series)",
+    "description": "NVIDIA's own driver in the last series that supports this older graphics card. It is not open source.",
+    "packages": ["x11-drivers/nvidia-drivers:0/580"],
+    "kernel_args": ["rd.driver.blacklist=nouveau", "modprobe.blacklist=nouveau"],
+    "modprobe": "options nvidia-drm modeset=1 fbdev=1",
+    "mask": ">=x11-drivers/nvidia-drivers-581"
+  }
+}

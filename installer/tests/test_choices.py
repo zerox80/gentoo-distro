@@ -82,3 +82,45 @@ def test_summary_names_what_stays_untouched(laptop):
     assert any(NVME in line and "write-protected" in line for line in lines)
     assert any("firmware boot entries" in line for line in lines)
     assert not any("/dev/sdc" in line for line in lines)   # the live medium is not listed
+
+
+# --- optional software -------------------------------------------------------
+
+MANIFEST = {
+    "multimedia": {"title": "Additional media formats", "description": "Plays more.", "packages": ["a/b"]},
+    "nvidia-current": {"title": "NVIDIA graphics driver", "description": "Not open source.", "packages": ["x/y"]},
+    "nvidia-580": {"title": "NVIDIA graphics driver (580 series)", "description": "Older.", "packages": ["x/y"]},
+}
+
+
+def test_without_nvidia_hardware_no_driver_is_offered():
+    from oboro_installer.choices import extras_for
+    offered = extras_for(MANIFEST, None)
+    assert [(e.key, e.preselected) for e in offered] == [("multimedia", False)]
+
+
+def test_detected_driver_comes_first_and_preselected_media_formats_stay_a_choice():
+    from oboro_installer.choices import extras_for
+    from oboro_installer.hardware import DriverOffer
+    offer = DriverOffer("nvidia-580", "NVIDIA GeForce GTX 1060 6GB", "detected in this computer")
+    offered = extras_for(MANIFEST, offer)
+    assert [(e.key, e.preselected) for e in offered] == [("nvidia-580", True), ("multimedia", False)]
+    assert "GTX 1060" in offered[0].detail
+
+
+def test_card_without_a_matching_driver_offers_none():
+    from oboro_installer.choices import extras_for
+    from oboro_installer.hardware import DriverOffer
+    offered = extras_for(MANIFEST, DriverOffer(None, "NVIDIA GeForce GTX 650", "too old"))
+    assert [e.key for e in offered] == ["multimedia"]
+
+
+def test_medium_without_extras_offers_nothing():
+    from oboro_installer.choices import extras_for
+    assert extras_for({}, None) == []
+
+
+def test_picked_extras_are_part_of_the_request(laptop):
+    choice, = choices_for(laptop, USB, UEFI, 0)
+    assert build_request(USB, choice, set(), ["multimedia"])["extras"] == ["multimedia"]
+    assert "extras" not in build_request(USB, choice, set(), [])

@@ -30,6 +30,34 @@ class Confirmation:
     text: str
 
 
+@dataclass(frozen=True)
+class Extra:
+    key: str
+    title: str
+    detail: str
+    preselected: bool
+
+
+def extras_for(manifest: dict, driver) -> list[Extra]:
+    """Optional software to offer. ``driver`` is the hardware module's offer
+    for this machine, or None. A driver for hardware that is present comes
+    first and is preselected; everything else is the user's choice."""
+    out: list[Extra] = []
+    if driver is not None and driver.component in manifest:
+        entry = manifest[driver.component]
+        out.append(Extra(
+            key=driver.component,
+            title=entry["title"],
+            detail=f"{driver.device_name}: {driver.reason}. {entry['description']}",
+            preselected=True,
+        ))
+    for key, entry in manifest.items():
+        if key.startswith("nvidia-"):
+            continue  # drivers are only offered for hardware that is present
+        out.append(Extra(key, entry["title"], entry["description"], False))
+    return out
+
+
 def human_size(size: int) -> str:
     value = float(size)
     for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
@@ -131,7 +159,8 @@ def confirmations_for(inv: Inventory, disk_path: str, choice: Choice) -> list[Co
     return needed
 
 
-def build_request(disk_path: str, choice: Choice, ticked: set[str]) -> dict:
+def build_request(disk_path: str, choice: Choice, ticked: set[str],
+                  extras: list[str] | None = None) -> dict:
     """The request file's contents. Only what was ticked is confirmed."""
     raw = {
         "scenario": choice.scenario.value,
@@ -142,6 +171,8 @@ def build_request(disk_path: str, choice: Choice, ticked: set[str]) -> dict:
     }
     if choice.root_partition and "partition" in ticked:
         raw["root_partition"] = choice.root_partition
+    if extras:
+        raw["extras"] = list(extras)
     return raw
 
 

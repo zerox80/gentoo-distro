@@ -2,8 +2,10 @@
 # Runs one unattended installation inside the test VM and reports on the first
 # serial port. Lines start with DISTRO-INSTALLTEST; the last one is PASS or FAIL.
 #
-# The scenario comes from the credential. The disks are found by the serial
-# numbers the harness gives them, never by guessing device names:
+# The credential names the scenario and, after plus signs, optional software
+# to install with it, for example "isolated+multimedia+nvidia-current". The
+# disks are found by the serial numbers the harness gives them, never by
+# guessing device names:
 #   OBOROTARGET  the disk to install to (isolated, whole-disk)
 #   WINDOWS      the simulated Windows disk (target of "alongside")
 out=/dev/ttyS0
@@ -11,8 +13,11 @@ say() { echo "DISTRO-INSTALLTEST: $*" > "$out"; }
 dir=/run/oboro-installer
 export PYTHONPATH=/usr/lib/oboro-installer
 
-scenario=$(cat /run/credentials/@system/distro.installtest 2>/dev/null)
-say "START scenario=${scenario:-missing}"
+wanted=$(cat /run/credentials/@system/distro.installtest 2>/dev/null)
+scenario=${wanted%%+*}
+extras=""
+case "$wanted" in *+*) extras=$(echo "${wanted#*+}" | sed 's/+/", "/g; s/^/"/; s/$/"/') ;; esac
+say "START scenario=${scenario:-missing} extras=[${extras}]"
 
 find_disk() { # <serial>
     local link
@@ -51,7 +56,7 @@ case "$scenario" in
 esac
 cat > "$dir/request.json" <<JSON
 {"scenario": "$scenario", "target_disk": "$target", "confirmed_erase_of": $erase,
- "confirmed_destroy_windows": false, "recovery_key_confirmed": $key}
+ "confirmed_destroy_windows": false, "recovery_key_confirmed": $key, "extras": [$extras]}
 JSON
 say "REQUEST $(tr -d '\n' < "$dir/request.json")"
 verdict=$(python3 -m oboro_installer check 2>&1 | tr -d '\n')
@@ -100,6 +105,8 @@ print("boot loader", " ".join(s["bootloader"]["argv"]))
 print("firmware entry written", s["bootloader"]["writes_firmware_entry"])
 print("other systems in boot menu", s["bootloader"]["probe_other_systems"])
 print("protected partitions verified", len(s["protected"]))
+print("additional software", " ".join(s.get("extras_installed", [])) or "none")
+print("extra kernel arguments", " ".join(s.get("kernel_args", [])) or "none")
 PY
 else
     python3 -m oboro_installer abort 2>&1 | while read -r line; do say "ABORT $line"; done
