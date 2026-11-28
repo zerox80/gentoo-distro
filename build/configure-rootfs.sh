@@ -18,6 +18,8 @@ systemctl enable gdm.service NetworkManager.service systemd-resolved.service blu
     distro-installtest.service distro-test-overlay.service distro-updatetest.service distro-pkgtest.service \
     oboro-updater-check.timer oboro-updater-resume.service oboro-updater-boot.service
 systemctl set-default graphical.target
+# For every user: keeps the programs in compatibility environments up to date.
+systemctl --global enable oboro-pkg-update.timer
 
 # --- administration ----------------------------------------------------------
 # The installer grants the first user sudo rights through a file in here.

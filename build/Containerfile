@@ -79,9 +79,25 @@ RUN --mount=type=cache,target=/var/cache/binhost \
     MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-installer
 
 # ---------------------------------------------------------------------------
+# system: package groups the optional software further down is not built
+# against. They stay out of "packages" so that adding one does not rebuild
+# the NVIDIA drivers.
+# ---------------------------------------------------------------------------
+FROM packages AS system
+ARG JOBS=4
+
+# --- containers: rootless podman and Distrobox, for the package installer's
+# compatibility environments ---------------------------------------------------
+COPY build/portage/package.use/50-containers /etc/portage/package.use/50-containers
+COPY build/portage/sets/distro-containers /etc/portage/sets/distro-containers
+RUN --mount=type=cache,target=/var/cache/binhost \
+    --mount=type=cache,target=/var/cache/distfiles \
+    MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-containers
+
+# ---------------------------------------------------------------------------
 # rootfs: exactly what ends up in the squashfs of the ISO
 # ---------------------------------------------------------------------------
-FROM packages AS rootfs
+FROM system AS rootfs
 COPY build/portage/package.use/40-extras /etc/portage/package.use/40-extras
 COPY installer/diskguard/ /usr/lib/oboro-installer/diskguard/
 COPY installer/oboro_installer/ /usr/lib/oboro-installer/oboro_installer/

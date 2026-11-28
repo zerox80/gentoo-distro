@@ -1,0 +1,12 @@
+[Unit]
+Description=Update the programs installed in compatibility environments
+Documentation=file:///usr/lib/oboro-pkg/oboro_pkg/container.py
+# Nothing to do for a user who has installed nothing this way.
+ConditionDirectoryNotEmpty=%h/.local/share/oboro-pkg/installed
+
+[Service]
+Type=oneshot
+Environment=PYTHONPATH=/usr/lib/oboro-pkg
+ExecStart=/usr/bin/python3 -m oboro_pkg env-upgrade
+Nice=10
+IOSchedulingClass=idle

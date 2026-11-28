@@ -207,24 +207,26 @@ def test_owners_of_libraries_are_read_from_qfile():
 
 # --- what the window reads ----------------------------------------------------
 
-def _gui_last_json():
-    """The window's reader, without importing GTK."""
+def _gui_read_line():
+    """The window's line reader, without importing GTK."""
     import ast
-    source = (Path(__file__).resolve().parents[1] / "gui/oboro_pkg_gui.py").read_text()
-    tree = ast.parse(source)
-    function = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "last_json")
-    scope: dict = {"json": __import__("json")}
+    source = (Path(__file__).parents[1] / "gui/oboro_pkg_gui.py").read_text()
+    function = next(node for node in ast.parse(source).body
+                    if isinstance(node, ast.FunctionDef) and node.name == "read_line")
+    scope = {"json": __import__("json")}
     exec(compile(ast.Module([function], []), "gui", "exec"), scope)
-    return scope["last_json"]
+    return scope["read_line"]
 
 
-def test_window_reads_the_last_answer_and_nothing_else():
-    last_json = _gui_last_json()
-    assert last_json('{"progress": "Installing"}\n{"installed": {"name": "x"}}\n') == {"installed": {"name": "x"}}
+def test_window_takes_only_whole_answers_from_the_tool():
+    read_line = _gui_read_line()
+    assert read_line('{"progress": "Installing", "detail": "Unpacking"}\n') == {
+        "progress": "Installing", "detail": "Unpacking"}
+    assert read_line('{"installed": {"name": "x"}}') == {"installed": {"name": "x"}}
     # A line that is valid JSON but not an answer must not be taken for one.
-    assert last_json('{"name": "x"}\n"It adds no entry to the application menu."\n') == {"name": "x"}
-    assert last_json('{"error": "no"}\nsome warning from a library\n') == {"error": "no"}
-    assert last_json("") == {} and last_json("not json at all") == {}
+    assert read_line('"It adds no entry to the application menu."') is None
+    assert read_line("[]") is None and read_line("some warning from a library") is None
+    assert read_line("") is None
 
 
 @needs_bsdtar
@@ -235,6 +237,6 @@ def test_command_line_answers_in_one_line(tmp_path, monkeypatch, capsys):
     assert cli.main(["oboro_pkg", "analyze", str(deb)]) == 0
     output = capsys.readouterr().out.strip()
     assert "\n" not in output
-    assert _gui_last_json()(output)["name"] == "demo"
+    assert _gui_read_line()(output)["name"] == "demo"
     assert cli.main(["oboro_pkg", "list"]) == 0
     assert capsys.readouterr().out.strip() == "[]"

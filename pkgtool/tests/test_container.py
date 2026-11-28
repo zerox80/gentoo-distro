@@ -1,0 +1,483 @@
+"""The compatibility environments, with podman and Distrobox replaced by a
+stand-in: what is asked of them, and what ends up in the home folder."""
+import json
+import os
+import subprocess
+from collections import namedtuple
+from pathlib import Path
+
+import pytest
+
+from oboro_pkg import __main__ as cli
+from oboro_pkg import archive, container, provenance
+from packages import make_deb, make_rpm_header_only
+
+UBUNTU = "oboro-ubuntu-26.04"
+FEDORA = "oboro-fedora-45"
+ENTRY = """[Desktop Entry]
+Type=Application
+Name=Demo
+TryExec=/usr/bin/demo-app
+Exec=/usr/bin/demo-app --open %U
+Icon=demo-app
+DBusActivatable=true
+Actions=new;
+
+[Desktop Action new]
+Name=New window
+Exec=/usr/bin/demo-app --new
+"""
+PNG = b"\x89PNG not really"
+Usage = namedtuple("Usage", "free")
+
+
+class FakeHost:
+    """Containers are dictionaries; a package offers what ``contents`` says."""
+
+    def __init__(self, contents=None):
+        self.contents = contents or {}
+        self.containers: dict[str, dict] = {}
+        self.created: list[list[str]] = []
+        self.images_removed: list[str] = []
+        self.refuses: set[str] = set()         # packages whose installation fails
+        self.unreachable: set[str] = set()     # images that cannot be pulled
+        self.newer: dict[str, str] = {}        # what an update brings
+
+    def capture(self, argv):
+        if argv[:3] == ["podman", "container", "exists"]:
+            return (0 if argv[3] in self.containers else 1), "", ""
+        if argv[:2] == ["podman", "ps"]:
+            assert f"label={container.LABEL}" in argv
+            return 0, "".join(name + "\n" for name in self.containers), ""
+        if argv[:2] == ["podman", "inspect"]:
+            return 0, self.containers[argv[-1]]["image"] + "\n", ""
+        if argv[:2] == ["podman", "rm"]:
+            self.containers.pop(argv[-1], None)
+            return 0, "", ""
+        if argv[:2] == ["podman", "rmi"]:
+            self.images_removed.append(argv[-1])
+            return 0, "", ""
+        if argv[0] == "update-desktop-database":
+            return 0, "", ""
+        if argv[:2] == ["distrobox", "enter"]:
+            return self.entered(argv)
+        raise AssertionError(f"unexpected command: {argv}")
+
+    def stream(self, argv, on_line=None):
+        if argv[:2] == ["distrobox", "create"]:
+            self.created.append(argv)
+            name, image = argv[argv.index("--name") + 1], argv[argv.index("--image") + 1]
+            if image in self.unreachable:
+                return 125, "Error: unable to pull the image"
+            self.containers[name] = {"image": image, "packages": {}}
+            if on_line:
+                on_line(f"Trying to pull {image}")
+            return 0, "done"
+        if argv[:2] == ["distrobox", "enter"]:
+            code, output, errors = self.entered(argv)
+            return code, output + errors
+        raise AssertionError(f"unexpected command: {argv}")
+
+    def entered(self, argv):
+        box = self.containers[argv[argv.index("--name") + 1]]
+        script, args = argv[argv.index("-c") + 1], argv[argv.index("-c") + 3:]
+        if script == "true":
+            return 0, "", ""
+        for kind in ("deb", "rpm"):
+            if script == container.INSTALL[kind]:
+                meta = archive.metadata(Path(args[0]))
+                if meta.name in self.refuses:
+                    return 100, "", "E: Unable to correct problems, you have held broken packages."
+                box["packages"][meta.name] = meta.version
+                return 0, "Setting up\n", ""
+            if script == container.REMOVE[kind]:
+                box["packages"].pop(args[0], None)
+                return 0, "", ""
+            if script == container.UPGRADE[kind]:
+                for name, version in self.newer.items():
+                    if name in box["packages"]:
+                        box["packages"][name] = version
+                return 0, "", ""
+        if script == container.INSPECT:
+            _kind, name, stage = args
+            if name not in box["packages"]:
+                return 3, "", ""
+            lines = [f"version {box['packages'][name]}"]
+            offer = self.contents.get(name, {})
+            for group, key in (("desktop", "desktop"), ("icons", "icon")):
+                for path, data in offer.get(group, {}).items():
+                    staged = Path(stage) / path.lstrip("/")
+                    staged.parent.mkdir(parents=True, exist_ok=True)
+                    staged.write_bytes(data if isinstance(data, bytes) else data.encode())
+                    lines.append(f"{key} {path}")
+            lines += [f"program {path}" for path in offer.get("programs", [])]
+            return 0, "\n".join(lines) + "\n", ""
+        raise AssertionError(f"unexpected script: {script}")
+
+
+DEMO = {"demo": {
+    "desktop": {"/usr/share/applications/demo-app.desktop": ENTRY},
+    "icons": {"/usr/share/icons/hicolor/48x48/apps/demo-app.png": PNG,
+              "/usr/share/icons/hicolor/48x48/apps/unrelated.png": PNG},
+    "programs": ["/usr/bin/oboro-demo-tool"],
+}}
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.setenv("XDG_DATA_DIRS", str(tmp_path / "system/share"))
+    monkeypatch.setattr(container, "unavailable_reason", lambda: "")
+    monkeypatch.setattr(container, "OVERRIDE", tmp_path / "environments.json")
+    monkeypatch.setattr(container.shutil, "disk_usage", lambda _path: Usage(free=50 * 1024 ** 3))
+    return home
+
+
+@pytest.fixture
+def host(home, monkeypatch):
+    fake = FakeHost(DEMO)
+    monkeypatch.setattr(container, "capture", fake.capture)
+    monkeypatch.setattr(container, "stream", fake.stream)
+    return fake
+
+
+def demo_deb(tmp_path, version="1.0", name="demo"):
+    return make_deb(tmp_path / f"{name}_{version}.deb", name=name, version=version)
+
+
+# --- which environment ---------------------------------------------------------
+
+def test_an_environment_is_named_after_what_it_is_made_from(home, tmp_path):
+    assert container.environment("deb").container == UBUNTU
+    assert container.environment("rpm").container == FEDORA
+    assert container.environment("deb").label == "Ubuntu 26.04"
+    container.OVERRIDE.write_text(json.dumps({"deb": {"image": "docker.io/library/ubuntu:24.04"}}))
+    older = container.environment("deb")
+    assert (older.container, older.label) == ("oboro-ubuntu-24.04", "Ubuntu 24.04")
+    assert container.environment("rpm").container == FEDORA       # untouched
+    container.OVERRIDE.write_text("not json")
+    assert container.environment("deb").container == UBUNTU
+
+
+def test_there_is_no_environment_for_root_or_without_the_tools(monkeypatch, tmp_path):
+    monkeypatch.setattr(container.os, "geteuid", lambda: 0)
+    assert "administrator" in container.unavailable_reason()
+    monkeypatch.setattr(container.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(container.shutil, "which", lambda _name: None)
+    if "rd.live.image" not in Path("/proc/cmdline").read_text():
+        assert "not installed" in container.unavailable_reason()
+    table = tmp_path / "subuid"
+    table.write_text("someone-else:100000:65536\n")
+    assert not container._has_subordinate_ids(table)
+    table.write_text(f"someone-else:100000:65536\n{container._user()}:165536:65536\n")
+    assert container._has_subordinate_ids(table)
+    assert not container._has_subordinate_ids(tmp_path / "missing")
+
+
+# --- menu entries and commands --------------------------------------------------
+
+def test_a_menu_entry_starts_its_program_in_the_environment():
+    text = container.rewrite_desktop(ENTRY, UBUNTU)
+    assert f"Exec={container.RUN_IN} {UBUNTU} /usr/bin/demo-app --open %U" in text
+    assert f"Exec={container.RUN_IN} {UBUNTU} /usr/bin/demo-app --new" in text      # actions too
+    assert "TryExec" not in text and "DBusActivatable" not in text
+    assert "Icon=demo-app\n" in text and "StartupWMClass" not in text
+    assert text.splitlines()[:2] == ["[Desktop Entry]", f"X-Oboro-Environment={UBUNTU}"]
+
+    renamed = container.rewrite_desktop(ENTRY, UBUNTU, icon="/home/u/icon.png", window_class="demo-app")
+    assert "Icon=/home/u/icon.png\n" in renamed and renamed.count("StartupWMClass=demo-app\n") == 1
+    kept = container.rewrite_desktop(ENTRY + "StartupWMClass=Demo\n", UBUNTU, window_class="demo-app")
+    assert "StartupWMClass=demo-app" not in kept and "StartupWMClass=Demo" in kept
+
+
+def test_a_command_is_a_small_script_that_enters_the_environment(tmp_path):
+    script = tmp_path / "tool"
+    script.write_text(container.launcher(UBUNTU, "/usr/bin/odd name"))
+    assert subprocess.run(["sh", "-n", str(script)]).returncode == 0
+    text = script.read_text()
+    assert f"exec {container.RUN_IN} {UBUNTU} '/usr/bin/odd name' \"$@\"" in text
+    assert container._is_launcher(script) and not container._is_launcher(tmp_path / "missing")
+
+
+# --- installing -----------------------------------------------------------------
+
+def test_installing_makes_the_environment_and_puts_the_program_in_the_menu(home, host, tmp_path):
+    seen = []
+    record = container.install(demo_deb(tmp_path), lambda message, detail="": seen.append((message, detail)))
+
+    create = host.created[0]
+    assert create[create.index("--image") + 1] == "docker.io/library/ubuntu:26.04"
+    assert "--yes" in create and "--no-entry" in create
+    assert create[create.index("--additional-flags") + 1] == f"--label {container.LABEL}"
+    assert host.containers[UBUNTU]["packages"] == {"demo": "1.0"}
+
+    entry = home / ".local/share/applications/demo-app.desktop"
+    assert f"Exec={container.RUN_IN} {UBUNTU} /usr/bin/demo-app --open %U" in entry.read_text()
+    assert (home / ".local/share/icons/hicolor/48x48/apps/demo-app.png").read_bytes() == PNG
+    assert not (home / ".local/share/icons/hicolor/48x48/apps/unrelated.png").exists()
+    tool = home / ".local/bin/oboro-demo-tool"
+    assert os.access(tool, os.X_OK) and "/usr/bin/oboro-demo-tool" in tool.read_text()
+
+    assert record["version"] == "1.0" and record["container"] == UBUNTU
+    assert record["environment"] == "Ubuntu 26.04" and record["programs"] == ["oboro-demo-tool"]
+    assert record["desktop_files"] == [str(entry)]
+    kept = Path(record["package_file"])
+    assert kept.is_file() and record["sha256"] == provenance.digest(kept)
+    assert container.installed() == [{"name": "demo", "version": "1.0", "kind": "deb",
+                                      "description": "A demo package", "environment": "Ubuntu 26.04",
+                                      "problem": ""}]
+    assert container.status("deb", "demo")["installed_version"] == "1.0"
+    assert container.status("deb", "other")["installed_version"] is None
+    phases = [message for message, _detail in seen]
+    assert any("Getting Ubuntu 26.04 ready" in p for p in phases)
+    assert ("Getting Ubuntu 26.04 ready. This happens once and downloads a few hundred MB.",
+            "Trying to pull docker.io/library/ubuntu:26.04") in seen
+    assert not list((home / ".cache/oboro-pkg").glob("stage-*"))       # nothing left lying around
+
+
+def test_an_icon_outside_the_usual_places_is_kept_with_the_package(home, host, tmp_path):
+    host.contents = {"demo": {
+        "desktop": {"/usr/share/applications/demo-app.desktop": ENTRY.replace("Icon=demo-app", "Icon=/opt/demo/logo.png")},
+        "icons": {"/opt/demo/logo.png": PNG}}}
+    record = container.install(demo_deb(tmp_path))
+    copy = home / ".local/share/oboro-pkg/icons/deb-demo/logo.png"
+    assert copy.read_bytes() == PNG and str(copy) in record["created"]
+    assert f"Icon={copy}\n" in (home / ".local/share/applications/demo-app.desktop").read_text()
+
+
+def test_nothing_of_the_system_or_of_the_user_is_replaced(home, host, tmp_path):
+    system = tmp_path / "system/share/applications"
+    system.mkdir(parents=True)
+    (system / "demo-app.desktop").write_text("[Desktop Entry]\nName=The system's own\n")
+    host.contents = {"demo": dict(DEMO["demo"], programs=["/usr/bin/ls", "/usr/bin/oboro-demo-tool"])}
+    mine = home / ".local/bin/oboro-demo-tool"
+    mine.parent.mkdir(parents=True)
+    mine.write_text("#!/bin/sh\necho my own script\n")
+
+    record = container.install(demo_deb(tmp_path))
+    # The menu entry gets another name and says which windows are its own.
+    assert not (home / ".local/share/applications/demo-app.desktop").exists()
+    entry = home / ".local/share/applications/oboro-deb-demo-app.desktop"
+    assert "StartupWMClass=demo-app\n" in entry.read_text()
+    # Neither a system command nor the user's own script is shadowed or replaced.
+    assert not (home / ".local/bin/ls").exists()
+    assert mine.read_text() == "#!/bin/sh\necho my own script\n"
+    assert record["programs"] == [] and len(record["notes"]) == 2
+    assert "already a command on this system" in record["notes"][0]
+
+    container.remove("demo")
+    assert mine.exists() and not entry.exists()
+
+
+def test_a_newer_file_replaces_the_installed_version(home, host, tmp_path):
+    container.install(demo_deb(tmp_path, "1.0"))
+    host.contents = {"demo": {"programs": ["/usr/bin/oboro-demo-renamed"]}}     # 2.0 ships other things
+    record = container.install(demo_deb(tmp_path, "2.0"))
+    assert record["version"] == "2.0" and len(container.records()) == 1
+    assert not (home / ".local/share/applications/demo-app.desktop").exists()
+    assert not (home / ".local/bin/oboro-demo-tool").exists()
+    assert not (home / ".local/share/icons/hicolor").exists()                   # emptied folders go too
+    assert (home / ".local/bin/oboro-demo-renamed").exists()
+    assert len(host.created) == 1                                               # same environment
+
+
+def test_a_file_that_changed_after_it_was_shown_is_not_installed(home, host, tmp_path):
+    deb = demo_deb(tmp_path)
+    with pytest.raises(container.ContainerError, match="changed after it was checked"):
+        container.install(deb, expected_sha256="0" * 64)
+    assert host.created == [] and container.records() == []
+    assert not list((home / ".local/share/oboro-pkg/packages").iterdir())
+    container.install(deb, expected_sha256=provenance.digest(deb).upper())
+    assert len(container.records()) == 1
+
+
+def test_a_failed_installation_leaves_nothing_behind(home, host, tmp_path):
+    host.refuses = {"demo"}
+    with pytest.raises(container.ContainerError, match="could not install the package.*held broken"):
+        container.install(demo_deb(tmp_path))
+    assert container.records() == [] and host.containers == {}
+    assert not (home / ".local/share/applications").exists()
+    assert not list((home / ".local/share/oboro-pkg/packages").iterdir())
+
+    host.refuses, host.unreachable = set(), {"docker.io/library/ubuntu:26.04"}
+    with pytest.raises(container.ContainerError, match="could not be downloaded or created"):
+        container.install(demo_deb(tmp_path))
+
+
+def test_a_package_for_another_machine_or_too_little_space_is_refused(home, host, tmp_path, monkeypatch):
+    arm = make_deb(tmp_path / "arm.deb", arch="arm64")
+    with pytest.raises(container.ContainerError, match="arm64"):
+        container.install(arm)
+    monkeypatch.setattr(container.shutil, "disk_usage", lambda _path: Usage(free=10 ** 9))
+    with pytest.raises(container.ContainerError, match="3 GB of free space"):
+        container.install(demo_deb(tmp_path))
+    assert host.created == []
+
+
+def test_each_kind_of_package_has_its_environment(home, host, tmp_path):
+    container.install(demo_deb(tmp_path))
+    record = container.install(make_rpm_header_only(tmp_path / "tool.rpm", name="tool"))
+    assert record["container"] == FEDORA and record["version"] == "2.0-1.fc39"
+    assert host.created[1][host.created[1].index("--image") + 1] == "registry.fedoraproject.org/fedora:45"
+    assert set(host.containers) == {UBUNTU, FEDORA}
+
+
+# --- removing -------------------------------------------------------------------
+
+def test_removing_the_last_package_removes_the_environment(home, host, tmp_path):
+    container.install(demo_deb(tmp_path))
+    host.contents["other"] = {"programs": ["/usr/bin/oboro-other-tool"]}
+    container.install(demo_deb(tmp_path, name="other"))
+
+    result = container.remove("demo")
+    assert result["environments_removed"] == [] and UBUNTU in host.containers
+    assert host.containers[UBUNTU]["packages"] == {"other": "1.0"}
+    assert not (home / ".local/share/applications/demo-app.desktop").exists()
+    assert not (home / ".local/bin/oboro-demo-tool").exists()
+    assert (home / ".local/bin/oboro-other-tool").exists()
+
+    result = container.remove("other")
+    assert result["environments_removed"] == [UBUNTU] and host.containers == {}
+    assert host.images_removed == ["docker.io/library/ubuntu:26.04"]
+    assert container.records() == [] and not (home / ".local/share/oboro-pkg/packages").exists()
+    with pytest.raises(container.ContainerError, match="not installed"):
+        container.remove("other")
+
+
+def test_a_package_is_forgotten_even_if_its_environment_is_gone(home, host, tmp_path):
+    container.install(demo_deb(tmp_path))
+    host.containers.clear()
+    container.remove("demo")
+    assert container.records() == [] and not (home / ".local/bin/oboro-demo-tool").exists()
+
+
+# --- updating -------------------------------------------------------------------
+
+def test_an_update_brings_new_versions_into_the_records(home, host, tmp_path):
+    container.install(demo_deb(tmp_path))
+    host.newer = {"demo": "1.1"}
+    result = container.upgrade()
+    assert result["updated"] == ["demo 1.1"] and result["problems"] == [] and result["moved"] == []
+    assert container.records()[0]["version"] == "1.1"
+    assert (home / ".local/bin/oboro-demo-tool").exists()
+    assert json.loads((home / ".local/share/oboro-pkg/last-update.json").read_text())["updated"] == ["demo 1.1"]
+    assert container.upgrade()["updated"] == []
+
+
+def test_packages_move_to_a_newer_environment(home, host, tmp_path):
+    container.OVERRIDE.write_text(json.dumps({"deb": {"image": "docker.io/library/ubuntu:24.04"}}))
+    container.install(demo_deb(tmp_path))
+    assert set(host.containers) == {"oboro-ubuntu-24.04"}
+    container.OVERRIDE.unlink()                       # Oboro OS now names 26.04
+
+    result = container.upgrade()
+    assert result["moved"] == ["demo to Ubuntu 26.04"] and result["problems"] == []
+    assert set(host.containers) == {UBUNTU} and result["environments_removed"] == ["oboro-ubuntu-24.04"]
+    record = container.records()[0]
+    assert (record["container"], record["environment"]) == (UBUNTU, "Ubuntu 26.04")
+    assert Path(record["package_file"]).is_file() and record["sha256"]
+    assert f" {UBUNTU} " in (home / ".local/bin/oboro-demo-tool").read_text()
+    assert f" {UBUNTU} " in (home / ".local/share/applications/demo-app.desktop").read_text()
+
+
+def test_a_package_that_cannot_move_stays_where_it_works(home, host, tmp_path):
+    container.OVERRIDE.write_text(json.dumps({"deb": {"image": "docker.io/library/ubuntu:24.04"}}))
+    container.install(demo_deb(tmp_path))
+    container.OVERRIDE.unlink()
+    host.refuses = {"demo"}
+    host.newer = {"demo": "1.0+security1"}
+
+    result = container.upgrade()
+    record = container.records()[0]
+    assert record["container"] == "oboro-ubuntu-24.04" and "could not be moved to Ubuntu 26.04" in result["problems"][0]
+    # It is still updated where it is, and still starts from there.
+    assert record["version"] == "1.0+security1" and result["updated"] == ["demo 1.0+security1"]
+    assert " oboro-ubuntu-24.04 " in (home / ".local/bin/oboro-demo-tool").read_text()
+    assert set(host.containers) == {"oboro-ubuntu-24.04"}        # the empty new one was removed again
+
+    # The next day it is not tried again: every attempt downloads an environment.
+    host.refuses = set()
+    assert container.upgrade()["moved"] == [] and len(host.created) == 2
+    record = container.records()[0]
+    record["move_failed"]["time"] -= container.RETRY_MOVE_AFTER + 1
+    container._save(record)
+    assert container.upgrade()["moved"] == ["demo to Ubuntu 26.04"]
+    assert set(host.containers) == {UBUNTU} and "move_failed" not in container.records()[0]
+    assert "problem" not in container.records()[0]
+
+
+def test_a_lost_environment_is_made_again_from_the_kept_files(home, host, tmp_path):
+    container.install(demo_deb(tmp_path))
+    host.containers.clear()
+    result = container.upgrade()
+    assert result["moved"] == ["demo to Ubuntu 26.04"] and host.containers[UBUNTU]["packages"] == {"demo": "1.0"}
+
+    host.containers.clear()
+    host.unreachable = {"docker.io/library/ubuntu:26.04"}
+    result = container.upgrade()
+    assert "could not be downloaded" in result["problems"][0] and len(container.records()) == 1
+
+
+def test_entering_never_makes_a_container(home, host):
+    assert container.enter("oboro-missing", "true")[0] == 125
+    assert container.enter_capture("oboro-missing", "true")[0] == 125
+    assert host.containers == {}
+
+
+# --- where a file came from -----------------------------------------------------
+
+def test_a_checksum_from_the_publisher_can_be_compared(tmp_path):
+    file = tmp_path / "x.deb"
+    file.write_bytes(b"package")
+    sha256 = provenance.digest(file)
+    assert len(sha256) == 64
+    assert provenance.compare(file, f"SHA256 (x.deb) = {sha256.upper()}") == {"algorithm": "sha256", "matches": True}
+    assert provenance.compare(file, "0" * 64) == {"algorithm": "sha256", "matches": False}
+    assert provenance.compare(file, provenance.digest(file, "md5"))["algorithm"] == "md5"
+    assert provenance.compare(file, "sha512:" + provenance.digest(file, "sha512"))["matches"] is True
+    assert provenance.compare(file, "see the website") == {"algorithm": None, "matches": None}
+
+
+def test_the_download_address_is_read_if_it_was_recorded(tmp_path):
+    file = tmp_path / "x.deb"
+    file.write_bytes(b"package")
+    assert provenance.origin(file) == "" and provenance.origin(tmp_path / "missing") == ""
+    try:
+        os.setxattr(file, provenance.ORIGIN_ATTRIBUTE, b"https://example.org/demo.deb\x07\n")
+    except OSError:
+        pytest.skip("this file system keeps no extended attributes")
+    assert provenance.origin(file) == "https://example.org/demo.deb"
+
+
+# --- small things ---------------------------------------------------------------
+
+def test_program_output_becomes_readable_lines():
+    assert container.clean("\x1b[32m [ OK ]\x1b[0m\n") == "[ OK ]"
+    assert container.clean("10%\r 50%\r100% done\r\n") == "100% done"
+    assert container.clean(" \t\n") == ""
+    assert container.tail("a\n\nb\nc\nd\ne\n") == "b c d e"
+
+
+def test_the_command_line_answers_in_one_line_of_json(home, host, tmp_path, capsys):
+    deb = demo_deb(tmp_path)
+    assert cli.main(["oboro_pkg", "checksum", str(deb), provenance.digest(deb)]) == 0
+    assert json.loads(capsys.readouterr().out) == {"algorithm": "sha256", "matches": True}
+
+    assert cli.main(["oboro_pkg", "env-install", str(deb), "--sha256", provenance.digest(deb)]) == 0
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert lines[-1]["installed"]["name"] == "demo" and all("progress" in line for line in lines[:-1])
+    assert cli.main(["oboro_pkg", "env-list"]) == 0
+    assert json.loads(capsys.readouterr().out)[0]["name"] == "demo"
+    assert cli.main(["oboro_pkg", "env-upgrade"]) == 0
+    assert json.loads(capsys.readouterr().out.splitlines()[-1])["upgraded"]["problems"] == []
+    assert cli.main(["oboro_pkg", "env-remove", "demo", "--kind", "rpm"]) == 1      # it is a .deb
+    assert "not installed" in json.loads(capsys.readouterr().out.splitlines()[-1])["error"]
+    assert cli.main(["oboro_pkg", "env-remove", "demo", "--kind", "deb"]) == 0
+    assert json.loads(capsys.readouterr().out.splitlines()[-1])["environments_removed"] == [UBUNTU]
+
+    options = ["a", "--sha256", "abc", "b"]
+    assert cli.take(options, "--sha256") == "abc" and options == ["a", "b"]
+    assert cli.take(options, "--kind") is None

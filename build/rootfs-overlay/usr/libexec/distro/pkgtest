@@ -4,12 +4,15 @@
 # is PASS or FAIL.
 #
 # Modes (the credential's value):
-#   run   install, use and remove real and made-up packages, and try the
-#         packages that must be refused
-#   gui   leave a real package in the test user's Downloads, for screenshots
+#   run   install, use and remove real and made-up packages directly on the
+#         system, and try the packages that must be refused
+#   env   the same for compatibility environments, as the test user: a package
+#         the system has to refuse is installed in Ubuntu, updated, moved to a
+#         newer Ubuntu and removed; an .rpm goes through Fedora
+#   gui   leave real packages in the test user's Downloads, for screenshots
 #
-# The real packages are GNU hello as Debian and as Fedora ship it, fetched
-# from their archives and checked against the checksums below.
+# The real packages are GNU hello as Debian and as Fedora ship it and Debian's
+# xterm, fetched from their archives and checked against the checksums below.
 out=/dev/ttyS0
 say() { echo "DISTRO-PKGTEST: $*" > "$out"; }
 export PYTHONPATH=/usr/lib/oboro-pkg
@@ -21,6 +24,10 @@ DEB_URL="https://snapshot.debian.org/archive/debian/20240101T000000Z/pool/main/h
 DEB_SHA="2e6e2f1a0007dc43bc91c273fd36e91e40a4f1c2765a03eca68b70a42103878a"
 RPM_URL="https://archives.fedoraproject.org/pub/archive/fedora/linux/releases/39/Everything/x86_64/os/Packages/h/hello-2.12.1-2.fc39.x86_64.rpm"
 RPM_SHA="10f9944f95ca54f224133cffab1cfab0c40e3adb64e4190d3d9e8f9dbed680f9"
+# Needs libutempter and the X Athena widgets, which Oboro OS does not have,
+# and registers itself as a terminal in its setup script.
+XTERM_URL="https://snapshot.debian.org/archive/debian/20231231T085820Z/pool/main/x/xterm/xterm_388-1_amd64.deb"
+XTERM_SHA="f28477d04817c388016d144d1e4175ced376448bab57d21fc39a3ba95419c2de"
 
 tool() { python3 -m oboro_pkg "$@"; }
 field() { # <json file> <python expression on d>
@@ -72,13 +79,139 @@ fetch "$DEB_URL" "$DEB_SHA" "$work/hello.deb"; check "Debian package fetched and
 fetch "$RPM_URL" "$RPM_SHA" "$work/hello.rpm"; check "Fedora package fetched and its checksum matches" $? "hello-2.12.1-2.fc39.x86_64.rpm"
 [ "$failed" = 0 ] || finish "the test packages could not be fetched"
 
+if [ "$mode" = gui ] || [ "$mode" = env ]; then
+    fetch "$XTERM_URL" "$XTERM_SHA" "$work/xterm.deb"; check "Debian's xterm fetched and its checksum matches" $? "xterm_388-1_amd64.deb"
+    [ "$failed" = 0 ] || finish "the test packages could not be fetched"
+    # Where a browser would have put them, with the note a browser leaves.
+    downloads=/home/tester/Downloads
+    install -d -o tester -g tester "$downloads"
+    install -o tester -g tester -m 644 "$work/hello.deb" "$downloads/hello_2.10-3_amd64.deb"
+    install -o tester -g tester -m 644 "$work/hello.rpm" "$downloads/hello-2.12.1-2.fc39.x86_64.rpm"
+    install -o tester -g tester -m 644 "$work/xterm.deb" "$downloads/xterm_388-1_amd64.deb"
+    python3 -c 'import os, sys; os.setxattr(sys.argv[1], "user.xdg.origin.url", sys.argv[2].encode())' \
+        "$downloads/xterm_388-1_amd64.deb" "$XTERM_URL"
+fi
+
 if [ "$mode" = gui ]; then
-    install -d -o tester -g tester /home/tester/Downloads
-    install -o tester -g tester -m 644 "$work/hello.deb" /home/tester/Downloads/hello_2.10-3_amd64.deb
     for _ in $(seq 1 60); do pgrep -u tester -x gnome-shell >/dev/null && break; sleep 2; done
     sleep 8
     say "GUI-READY"
     exit 0
+fi
+
+if [ "$mode" = env ]; then
+    # Everything here happens as the test user, inside that user's own session
+    # manager: no step of an environment needs root.
+    user_home=/home/tester
+    as_user() {
+        systemd-run --quiet --user --machine=tester@.host --pipe --wait --collect \
+            --setenv=PYTHONPATH=/usr/lib/oboro-pkg -- "$@"
+    }
+    utool() { as_user python3 -m oboro_pkg "$@"; }
+    uctl() { systemctl --user --machine=tester@.host "$@"; }
+    box() { as_user podman container exists "$1"; }
+    records() { utool env-list | field /dev/stdin 'sorted(p["name"] + " " + p["version"] + " in " + p["environment"] for p in d)'; }
+    record() { # <kind> <name> <python expression on d>
+        field "$user_home/.local/share/oboro-pkg/installed/$1-$2.json" "$3"
+    }
+    old=oboro-ubuntu-24.04 new=oboro-ubuntu-26.04 fedora=oboro-fedora-45
+    xterm_sha=$XTERM_SHA
+
+    loginctl enable-linger tester
+    for _ in $(seq 1 60); do as_user true 2>/dev/null && break; sleep 2; done
+    as_user true; check "the test user's session manager answers" $? "systemd-run --user --machine=tester@.host"
+
+    # --- 1. what the window is told about a package the system must refuse ------
+    utool analyze "$downloads/xterm_388-1_amd64.deb" > "$work/a.json" 2> "$work/a.err"
+    [ "$(field "$work/a.json" 'd["installable"]')" = False ] && field "$work/a.json" 'd["missing"]' | grep -q libutempter
+    check "xterm cannot be installed directly" $? "$(field "$work/a.json" 'd["problems"]' | cut -c1-200)"
+    [ "$(field "$work/a.json" 'd["environment"]["available"]')" = True ]
+    check "but in a compatibility environment" $? "$(field "$work/a.json" 'd["environment"]')"
+    [ "$(field "$work/a.json" 'd["sha256"]')" = "$XTERM_SHA" ] && [ "$(field "$work/a.json" 'd["origin"]')" = "$XTERM_URL" ]
+    check "checksum and download address are reported" $? "$(field "$work/a.json" 'd["origin"]')"
+    [ "$(utool checksum "$downloads/xterm_388-1_amd64.deb" "sha256:$XTERM_SHA" | field /dev/stdin 'd["matches"]')" = True ] &&
+        [ "$(utool checksum "$downloads/xterm_388-1_amd64.deb" "${XTERM_SHA%?}0" | field /dev/stdin 'd["matches"]')" = False ]
+    check "a pasted checksum is compared" $? "the right one matches, a wrong one does not"
+    [ "$(uctl is-enabled oboro-pkg-update.timer)" = enabled ] && [ "$(uctl is-active oboro-pkg-update.timer)" = active ]
+    check "the daily update is scheduled for the user" $? "$(uctl list-timers --no-legend oboro-pkg-update.timer | xargs | cut -c1-110)"
+
+    # --- 2. into an older Ubuntu first, so that the move can be tested ----------
+    mkdir -p /etc/oboro-pkg
+    echo '{"deb": {"image": "docker.io/library/ubuntu:24.04"}}' > /etc/oboro-pkg/environments.json
+    utool env-install "$downloads/xterm_388-1_amd64.deb" --sha256 "${xterm_sha%?}0" > "$work/i.json" 2>&1
+    [ $? != 0 ] && ! box $old; check "a file other than the one that was shown is refused" $? "$(tail -n1 "$work/i.json" | cut -c1-160)"
+    start=$(date +%s)
+    utool env-install "$downloads/xterm_388-1_amd64.deb" --sha256 "$xterm_sha" > "$work/i.json" 2>&1
+    check "xterm installed in Ubuntu 24.04" $? "after $(( $(date +%s) - start ))s: $(tail -n1 "$work/i.json" | cut -c1-200)"
+    box $old; check "the environment exists, without root" $? "$(as_user podman ps --all --format '{{.Names}} {{.Image}} {{.Status}}' | xargs)"
+    entry=$user_home/.local/share/applications/debian-xterm.desktop
+    grep -q "^Exec=/usr/libexec/oboro-pkg/run-in $old xterm" "$entry" 2>/dev/null
+    check "its menu entry starts it in the environment" $? "$(grep -m1 '^Exec=' "$entry" 2>&1)"
+    icons=$(find "$user_home/.local/share/icons" -type f 2>/dev/null | wc -l)
+    [ "$icons" -ge 1 ]; check "its icon is in the user's icon folder" $? "$icons file(s), Icon=$(sed -n 's/^Icon=//p' "$entry" 2>/dev/null | head -n1)"
+    [ "$(as_user sh -c 'command -v xterm')" = "$user_home/.local/bin/xterm" ]
+    check "its command is found in the user's session" $? "$(as_user sh -c 'command -v xterm; echo "PATH=$PATH"' | xargs | cut -c1-220)"
+    as_user xterm -version 2>&1 | grep -q 'XTerm(388)'; check "it runs" $? "xterm -version: $(as_user xterm -version 2>&1 | tail -n1 | cut -c1-80)"
+    as_user /usr/libexec/oboro-pkg/run-in $old update-alternatives --query x-terminal-emulator 2>/dev/null | grep -q '^Alternative: /usr/bin/.*xterm'
+    check "its setup script ran" $? "terminals registered in Ubuntu: $(as_user /usr/libexec/oboro-pkg/run-in $old update-alternatives --query x-terminal-emulator 2>/dev/null | sed -n 's/^Alternative: //p' | xargs)"
+    [ ! -e /usr/bin/xterm ] && [ "$(tool list | tr -d ' \n')" = "[]" ] && [ -z "$(find "$user_home/.local" ! -user tester -print -quit)" ]
+    check "the system itself is unchanged" $? "/usr/bin/xterm $([ -e /usr/bin/xterm ] && echo exists || echo absent), packages installed directly: $(tool list | tr -d ' \n')"
+
+    # --- 3. a second package in the same environment ----------------------------
+    utool env-install "$downloads/hello_2.10-3_amd64.deb" > "$work/i.json" 2>&1; check "hello installed beside it" $? "$(tail -n1 "$work/i.json" | cut -c1-160)"
+    [ "$(as_user hello 2>/dev/null)" = "Hello, world!" ]; check "it runs too" $? "hello says: $(as_user hello 2>&1 | head -c 60)"
+    [ "$(records)" = "['hello 2.10-3 in Ubuntu 24.04', 'xterm 388-1 in Ubuntu 24.04']" ]; check "both are listed" $? "$(records)"
+
+    # --- 4. the daily update, started the way the timer starts it ---------------
+    uctl start oboro-pkg-update.service
+    [ "$(uctl show -p Result --value oboro-pkg-update.service)" = success ] &&
+        [ "$(field "$user_home/.local/share/oboro-pkg/last-update.json" 'd["problems"]')" = "[]" ]
+    check "the update service ran" $? "$(tr -d '\n' < "$user_home/.local/share/oboro-pkg/last-update.json" | cut -c1-200)"
+    as_user xterm -version 2>&1 | grep -q 'XTerm(388)'; check "the programs still run after it" $? "$(as_user xterm -version 2>&1 | tail -n1 | cut -c1-60)"
+
+    # --- 5. Oboro OS names a newer Ubuntu: the packages move ---------------------
+    rm /etc/oboro-pkg/environments.json
+    start=$(date +%s)
+    uctl start oboro-pkg-update.service
+    [ "$(field "$user_home/.local/share/oboro-pkg/last-update.json" 'sorted(d["moved"])')" = "['hello to Ubuntu 26.04', 'xterm to Ubuntu 26.04']" ]
+    check "the update moved both packages to Ubuntu 26.04" $? "after $(( $(date +%s) - start ))s: $(tr -d '\n' < "$user_home/.local/share/oboro-pkg/last-update.json" | cut -c1-240)"
+    box $new && ! box $old; check "the old environment is gone" $? "$(as_user podman ps --all --format '{{.Names}}' | xargs)"
+    [ "$(record deb xterm 'd["container"]')" = $new ] && grep -q "run-in $new xterm" "$entry" && grep -q " $new " "$user_home/.local/bin/xterm"
+    check "menu entry and command lead to the new one" $? "$(grep -m1 '^Exec=' "$entry" 2>&1)"
+    as_user xterm -version 2>&1 | grep -q 'XTerm(388)' && [ "$(as_user hello 2>/dev/null)" = "Hello, world!" ]
+    check "both programs run from there" $? "$(as_user xterm -version 2>&1 | tail -n1 | cut -c1-40), hello says: $(as_user hello 2>&1 | head -c 40)"
+    as_user /usr/libexec/oboro-pkg/run-in $new sh -c '. /etc/os-release; echo "$PRETTY_NAME"' > "$work/os.txt" 2>/dev/null
+    grep -q '26\.04' "$work/os.txt"; check "and it really is the newer Ubuntu" $? "$(cat "$work/os.txt")"
+
+    # --- 6. removing one package; an .rpm in Fedora ------------------------------
+    utool env-remove hello > "$work/r.json" 2>&1
+    [ $? = 0 ] && [ ! -e "$user_home/.local/bin/hello" ] && box $new && [ "$(records)" = "['xterm 388-1 in Ubuntu 26.04']" ]
+    check "hello removed, xterm and its environment stay" $? "$(tail -n1 "$work/r.json" | cut -c1-160)"
+    start=$(date +%s)
+    utool env-install "$downloads/hello-2.12.1-2.fc39.x86_64.rpm" > "$work/i.json" 2>&1
+    check "Fedora's hello installed in Fedora 45" $? "after $(( $(date +%s) - start ))s: $(tail -n1 "$work/i.json" | cut -c1-200)"
+    box $fedora && as_user hello --version 2>&1 | head -n1 | grep -q '2\.12\.1'
+    check "it runs from the Fedora environment" $? "$(as_user hello --version 2>&1 | head -n1), $(as_user /usr/libexec/oboro-pkg/run-in $fedora sh -c '. /etc/os-release; echo "$PRETTY_NAME"' 2>/dev/null)"
+
+    # --- 7. removing the rest ----------------------------------------------------
+    utool env-remove xterm > "$work/r.json" 2>&1
+    [ $? = 0 ] && ! box $new && [ ! -e "$entry" ] && [ ! -e "$user_home/.local/bin/xterm" ] && [ -z "$(find "$user_home/.local/share/icons" -type f 2>/dev/null)" ]
+    check "xterm removed with its environment, menu entry, icons and command" $? "$(tail -n1 "$work/r.json" | cut -c1-160)"
+    utool env-remove hello --kind rpm > "$work/r.json" 2>&1
+    [ $? = 0 ] && [ "$(utool env-list | tr -d ' \n')" = "[]" ] && [ -z "$(as_user podman ps --all --quiet)" ] && [ -z "$(as_user podman images --quiet)" ]
+    check "nothing is left: no package, no environment, no image" $? "containers: $(as_user podman ps --all --quiet | wc -l), images: $(as_user podman images --quiet | wc -l), files: $(find "$user_home/.local/share/oboro-pkg" -type f ! -name lock ! -name last-update.json | wc -l)"
+    as_user /usr/libexec/oboro-pkg/run-in $new true 2> "$work/gone.txt"
+    [ $? = 127 ] && [ -z "$(as_user podman ps --all --quiet)" ]
+    check "a menu entry for a lost environment says so and makes no container" $? "$(cut -c1-110 "$work/gone.txt")"
+
+    # --- 8. installing directly also takes only the file that was shown ----------
+    tool install "$work/hello.deb" --sha256 "${DEB_SHA%?}0" > "$work/i.json" 2>&1
+    [ $? != 0 ] && [ ! -e /usr/bin/hello ]; check "directly, a file other than the one shown is refused too" $? "$(tail -n1 "$work/i.json" | cut -c1-160)"
+
+    units=$(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)
+    mine=$(uctl --failed --no-legend --plain | awk '{print $1}' | xargs)
+    [ -z "$units$mine" ]; check "no failed units, system or user" $? "${units:-none} / ${mine:-none}"
+    finish "packages installed, updated, moved and removed in compatibility environments"
 fi
 
 # --- 1. a real .deb -----------------------------------------------------------

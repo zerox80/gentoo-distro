@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Package Installer: the window that opens for a .deb or .rpm file.
 
-It shows what the package is and whether it can be installed here, and why
-not if it cannot. Looking at a package needs no special rights and changes
-nothing. Installing and removing go through a helper that pkexec starts after
-asking for an administrator's password.
+It shows what the package is, where the file came from, and the two ways it
+can be installed: directly on Oboro OS, or in a compatibility environment.
+Looking at a package needs no special rights and changes nothing. Installing
+directly goes through a helper that pkexec starts after asking for an
+administrator's password; an environment belongs to the user and needs none.
 """
 from __future__ import annotations
 
@@ -14,12 +15,17 @@ from pathlib import Path
 
 import gi
 
+gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 HELPER = "/usr/libexec/oboro-pkg/helper"
+LIBRARY = "/usr/lib/oboro-pkg"
 KINDS = {"deb": "Debian package (.deb)", "rpm": "RPM package (.rpm)"}
+OK = ("object-select-symbolic", "success")
+BAD = ("dialog-warning-symbolic", "error")
+INFO = ("dialog-information-symbolic", None)
 
 
 def escape(text: str) -> str:
@@ -35,43 +41,54 @@ def size_text(size: int) -> str:
     return ""
 
 
-def last_json(text: str) -> dict:
-    """The tool prints one JSON object per line; the last one is the result.
-    Anything else on a line (a warning, a quoted string) is not an answer."""
-    for line in reversed(text.strip().splitlines()):
-        try:
-            value = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(value, dict):
-            return value
-    return {}
+def read_line(line: str):
+    """One line from the tool: a dictionary if it is one, else None."""
+    try:
+        value = json.loads(line)
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def tool(*arguments: str) -> list[str]:
+    return [sys.executable, "-m", "oboro_pkg", *arguments]
 
 
 class Window(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application, path: str | None):
         super().__init__(application=app, title="Package Installer",
-                         default_width=700, default_height=680)
+                         default_width=760, default_height=760)
         self.path = path
         self.analysis: dict = {}
+        self.after_reload: tuple[str, bool] | None = None
+        self.wrong_checksum = False
+        self.working = False           # an installation, removal or look at the file is running
 
         self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24,
                             margin_top=24, margin_bottom=24, margin_start=12, margin_end=12)
-        scrolled = Gtk.ScrolledWindow(vexpand=True, child=Adw.Clamp(maximum_size=620, child=self.body))
+        scrolled = Gtk.ScrolledWindow(vexpand=True, child=Adw.Clamp(maximum_size=660, child=self.body))
         scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
 
-        self.status = Gtk.Label(xalign=0, wrap=True, hexpand=True)
+        self.status = Gtk.Label(xalign=0, wrap=True)
+        self.detail = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END, visible=False)
+        self.detail.add_css_class("dim-label")
+        self.detail.add_css_class("caption")
+        texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True, valign=Gtk.Align.CENTER)
+        texts.append(self.status)
+        texts.append(self.detail)
         self.spinner = Gtk.Spinner()
         self.remove_button = Gtk.Button(label="Remove", visible=False)
         self.remove_button.add_css_class("destructive-action")
         self.remove_button.connect("clicked", self.on_remove)
         self.install_button = Gtk.Button(label="Install", visible=False)
-        self.install_button.add_css_class("suggested-action")
         self.install_button.connect("clicked", self.on_install)
+        self.environment_button = Gtk.Button(label="Install in an environment", visible=False)
+        self.environment_button.connect("clicked", self.on_install_in_environment)
         bar = Gtk.ActionBar()
         bar.pack_start(self.spinner)
-        bar.pack_start(self.status)
+        bar.pack_start(texts)
         bar.pack_end(self.install_button)
+        bar.pack_end(self.environment_button)
         bar.pack_end(self.remove_button)
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -82,42 +99,65 @@ class Window(Adw.ApplicationWindow):
         self.set_content(view)
 
         if path:
-            self.message("Looking at the package…", busy=True)
-            self.run([sys.executable, "-m", "oboro_pkg", "analyze", path], self.on_analyzed,
-                     env={"PYTHONPATH": "/usr/lib/oboro-pkg"})
+            self.reload()
         else:
             self.show_installed()
 
     # --- running the tool ------------------------------------------------------
 
-    def run(self, argv: list[str], done, env: dict | None = None) -> None:
+    def run(self, argv: list[str], done) -> None:
+        """Start the tool. It prints one JSON object per line: progress while
+        it works, and its answer last."""
         launcher = Gio.SubprocessLauncher.new(
             Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE)
-        for key, value in (env or {}).items():
-            launcher.setenv(key, value, True)
+        launcher.setenv("PYTHONPATH", LIBRARY, True)
         try:
             process = launcher.spawnv(argv)
         except GLib.Error as exc:
             done({"error": exc.message})
             return
-        process.communicate_utf8_async(None, None, lambda p, result: self._finished(p, result, done))
+        lines = Gio.DataInputStream.new(process.get_stdout_pipe())
+        seen = {"answer": {}, "other": []}
 
-    def _finished(self, process, result, done) -> None:
+        def on_line(stream, result):
+            try:
+                raw, _length = stream.read_line_finish(result)
+            except GLib.Error:
+                raw = None
+            if raw is None:
+                process.wait_async(None, lambda p, r: self._finished(p, r, seen, done))
+                return
+            text = raw.decode("utf-8", "replace")
+            value = read_line(text)
+            if value is None:
+                seen["other"] = (seen["other"] + [text.strip()])[-4:]
+            elif "progress" in value:
+                self.message(value["progress"], busy=True, detail=value.get("detail", ""))
+            else:
+                seen["answer"] = value
+            stream.read_line_async(GLib.PRIORITY_DEFAULT, None, on_line)
+
+        lines.read_line_async(GLib.PRIORITY_DEFAULT, None, on_line)
+
+    def _finished(self, process, result, seen: dict, done) -> None:
         try:
-            _ok, output, _ = process.communicate_utf8_finish(result)
+            process.wait_finish(result)
         except GLib.Error as exc:
             done({"error": exc.message})
             return
-        data = last_json(output or "")
+        data = seen["answer"]
         if not data and not process.get_successful():
             # pkexec says nothing when the password dialog is dismissed.
-            data = {"error": "Not authorised." if process.get_exit_status() in (126, 127)
-                    else (output or "").strip()[-300:] or "It did not work."}
+            status = process.get_exit_status() if process.get_if_exited() else -1
+            data = {"error": "Not authorised." if status in (126, 127)
+                    else " ".join(seen["other"])[-300:] or "It did not work."}
         done(data)
 
-    def message(self, text: str, busy: bool = False, error: bool = False) -> None:
+    def message(self, text: str, busy: bool = False, error: bool = False, detail: str = "") -> None:
         self.status.set_label(text)
         (self.status.add_css_class if error else self.status.remove_css_class)("error")
+        self.detail.set_label(detail)
+        self.detail.set_visible(bool(detail))
         self.spinner.set_visible(busy)
         self.spinner.set_spinning(busy)
 
@@ -139,15 +179,28 @@ class Window(Adw.ApplicationWindow):
 
     # --- one package -----------------------------------------------------------
 
+    def reload(self, message: str = "", error: bool = False) -> None:
+        """Look at the file (again). What the window shows always comes from
+        the system, never from what the window believes it did."""
+        self.after_reload = (message, error) if message else None
+        self.working = True
+        self.set_buttons_sensitive(False)
+        self.message(message or "Looking at the package…", busy=True, error=error)
+        self.run(tool("analyze", self.path), self.on_analyzed)
+
     def on_analyzed(self, data: dict) -> None:
         self.analysis = data
+        self.working = False
         self.clear()
-        if "error" in data and "name" not in data:
+        if "name" not in data:
             self.body.append(Adw.StatusPage(icon_name="dialog-warning-symbolic",
                                             title="This file cannot be read",
-                                            description=escape(data["error"])))
+                                            description=escape(data.get("error", ""))))
+            for button in (self.install_button, self.environment_button, self.remove_button):
+                button.set_visible(False)
             self.message("")
             return
+        environment = data.get("environment") or {}
 
         header = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         icon = Gtk.Image.new_from_icon_name("package-x-generic")
@@ -167,99 +220,227 @@ class Window(Adw.ApplicationWindow):
         if data.get("files"):
             about.add(self.row("Contents", f"{data['files']} files, {size_text(data['size'])}"))
         if data.get("homepage"):
-            about.add(self.row("From", data["homepage"]))
+            about.add(self.row("Website named in the package", data["homepage"]))
         self.body.append(about)
 
-        check = Adw.PreferencesGroup(title="Can it be installed here?")
-        ok, bad = ("object-select-symbolic", "success"), ("dialog-warning-symbolic", "error")
-        if data["installable"]:
-            check.add(self.row("Yes", "It fits this system: it replaces no existing file and "
-                                      "finds every library it needs.", *ok))
-        for problem in data.get("problems", []):
-            check.add(self.row("No", problem, *bad))
-        for note in data.get("notes", []):
-            check.add(self.row(note, "", "dialog-information-symbolic"))
-        self.body.append(check)
+        self.body.append(self.origin_group(data))
 
-        caution = Gtk.Label(wrap=True, xalign=0,
-                            label="Oboro OS has not checked this software and cannot update it. "
-                                  "Install it only if you trust where the file came from. "
-                                  "It is installed as a normal package and can be removed here again.")
+        ways = Adw.PreferencesGroup(title="How it can be installed")
+        if data["installable"]:
+            ways.add(self.row("Directly on Oboro OS", "It fits this system: it replaces no existing "
+                              "file and finds every library it needs.", *OK))
+        for problem in data.get("problems", []):
+            ways.add(self.row("Not directly on Oboro OS", problem, *BAD))
+        label = environment.get("label", "")
+        if environment.get("available"):
+            ways.add(self.row(
+                f"In a compatibility environment ({label})",
+                f"It is installed into a small {label} system in your home folder, together with "
+                f"everything it needs from {label.split()[0]}, and its setup scripts run there. "
+                "It still appears among your applications. Setting the environment up the first "
+                "time downloads a few hundred MB and takes some minutes.", *OK))
+        elif environment.get("reason"):
+            ways.add(self.row("Not in a compatibility environment", environment["reason"], *INFO))
+        for note in data.get("notes", []):
+            ways.add(self.row(note, "", *INFO))
+        self.body.append(ways)
+
+        caution = Gtk.Label(
+            wrap=True, xalign=0,
+            label="Oboro OS has not checked this software. Install it only if you trust where the "
+                  "file came from. Installed directly, it is a normal package that can be removed "
+                  "here again, but Oboro OS cannot update it. In a compatibility environment it is "
+                  "updated every day together with the libraries it uses, if its publisher provides "
+                  "updates; it can read and change your personal files like any program you start, "
+                  "but not the system.")
         caution.add_css_class("dim-label")
         self.body.append(caution)
 
-        installed = data.get("installed_version")
-        self.remove_button.set_visible(bool(installed))
-        self.install_button.set_visible(True)
-        self.install_button.set_sensitive(bool(data["installable"]))
-        self.install_button.set_label("Install this version" if installed else "Install")
-        self.message(f"Version {installed} is installed." if installed else "")
+        direct, inside = data.get("installed_version"), environment.get("installed_version")
+        self.install_button.set_visible(bool(data["installable"]))
+        self.install_button.set_label("Install this version" if direct else "Install")
+        self.environment_button.set_visible(bool(environment.get("available")))
+        self.environment_button.set_label(
+            "Install this version in the environment" if inside else "Install in an environment")
+        # The direct way is the suggested one whenever it is possible.
+        (self.install_button.add_css_class if data["installable"] else
+         self.install_button.remove_css_class)("suggested-action")
+        (self.environment_button.remove_css_class if data["installable"] else
+         self.environment_button.add_css_class)("suggested-action")
+        self.remove_button.set_visible(bool(direct or inside))
+        self.set_buttons_sensitive(True)
+
+        if self.after_reload:
+            self.message(*self.after_reload)
+        elif direct:
+            self.message(f"Version {direct} is installed.")
+        elif inside:
+            self.message(f"Version {inside} is installed in {label}.")
+        else:
+            self.message("")
+        self.after_reload = None
+
+    def origin_group(self, data: dict) -> Adw.PreferencesGroup:
+        """Where the file came from, as far as that can be known."""
+        group = Adw.PreferencesGroup(
+            title="Where the file comes from",
+            description="A package file carries no proof of who made it. If its publisher gives a "
+                        "checksum, comparing it shows that the file arrived unchanged.")
+        if data.get("origin"):
+            group.add(self.row("Downloaded from", data["origin"]))
+        else:
+            group.add(self.row("Downloaded from", "Not recorded with the file."))
+        checksum = self.row("SHA-256 checksum of this file", data.get("sha256", ""))
+        checksum.set_subtitle_selectable(True)
+        copy = Gtk.Button(icon_name="edit-copy-symbolic", valign=Gtk.Align.CENTER,
+                          tooltip_text="Copy the checksum")
+        copy.add_css_class("flat")
+        copy.connect("clicked", lambda _b: Gdk.Display.get_default().get_clipboard().set(data.get("sha256", "")))
+        checksum.add_suffix(copy)
+        group.add(checksum)
+
+        entry = Adw.EntryRow(title="Paste the publisher's checksum to compare", show_apply_button=True)
+        verdict = self.row("", "")
+        verdict.set_visible(False)
+        self.wrong_checksum = False
+
+        def show(result: dict | None) -> None:
+            while (old := getattr(verdict, "mark", None)) is not None:
+                verdict.remove(old)
+                verdict.mark = None
+            self.wrong_checksum = bool(result) and result.get("matches") is False
+            verdict.set_visible(result is not None)
+            if result is not None:
+                name = (result.get("algorithm") or "").upper().replace("SHA", "SHA-")
+                if result.get("matches") is None:
+                    icon, title, text = INFO, "This is not a checksum", \
+                        "A checksum is 32, 40, 64 or 128 digits and the letters a to f."
+                elif result["matches"]:
+                    icon, title, text = OK, "The file matches", \
+                        f"This is exactly the file that {name} checksum describes."
+                else:
+                    icon, title, text = BAD, "The file does not match", \
+                        f"This is not the file that {name} checksum describes. Do not install it; " \
+                        "download it again from its publisher."
+                verdict.set_title(title)
+                verdict.set_subtitle(text)
+                verdict.mark = Gtk.Image.new_from_icon_name(icon[0])
+                if icon[1]:
+                    verdict.mark.add_css_class(icon[1])
+                verdict.add_prefix(verdict.mark)
+            self.set_buttons_sensitive(not self.working)
+
+        def compare(_row) -> None:
+            text = entry.get_text().strip()
+            if not text:
+                show(None)
+                return
+            self.run(tool("checksum", self.path, text), show)
+
+        entry.connect("apply", compare)
+        entry.connect("changed", lambda row: show(None) if not row.get_text().strip() else None)
+        group.add(entry)
+        group.add(verdict)
+        return group
+
+    def set_buttons_sensitive(self, sensitive: bool) -> None:
+        """The install buttons stay off while a wrong checksum is on the page."""
+        self.remove_button.set_sensitive(sensitive)
+        for button in (self.install_button, self.environment_button):
+            button.set_sensitive(sensitive and not self.wrong_checksum)
 
     def busy(self, text: str) -> None:
-        self.install_button.set_sensitive(False)
-        self.remove_button.set_sensitive(False)
+        self.working = True
+        self.set_buttons_sensitive(False)
         self.message(text, busy=True)
 
     def on_install(self, _button) -> None:
         self.busy("Installing…")
-        self.run(["pkexec", HELPER, "install", self.path], self.on_installed)
+        self.run(["pkexec", HELPER, "install", self.path, "--sha256", self.analysis.get("sha256", "")],
+                 self.on_installed)
+
+    def on_install_in_environment(self, _button) -> None:
+        self.busy("Installing…")
+        self.run(tool("env-install", self.path, "--sha256", self.analysis.get("sha256", "")),
+                 self.on_installed)
 
     def on_installed(self, data: dict) -> None:
-        self.remove_button.set_sensitive(True)
-        if "installed" in data:
-            menu = bool(data["installed"].get("desktop_files"))
-            self.message("Installed. " + ("You find it in the application menu." if menu else
-                                          "Start it from a terminal."))
-            self.remove_button.set_visible(True)
-            self.install_button.set_visible(False)
-            self.analysis["installed_version"] = data["installed"]["version"]
+        if "installed" not in data:
+            self.reload(data.get("error", "The installation did not work."), error=True)
+            return
+        done = data["installed"]
+        if done.get("desktop_files"):
+            where = "You find it among your applications."
+        elif done.get("programs"):
+            where = "Start it from a terminal: " + ", ".join(done["programs"][:4]) + "."
         else:
-            self.install_button.set_sensitive(bool(self.analysis.get("installable")))
-            self.message(data.get("error", "The installation did not work."), error=True)
+            where = "Start it from a terminal."
+        notes = " ".join(done.get("notes", []))
+        self.reload(f"Installed. {where} {notes}".strip())
 
-    def on_remove(self, _button, name: str | None = None) -> None:
+    def on_remove(self, _button) -> None:
         self.busy("Removing…")
-        self.run(["pkexec", HELPER, "remove", name or self.analysis["name"]],
-                 self.on_removed if name is None else lambda data: self.show_installed(data))
+        if self.analysis.get("installed_version"):
+            self.run(["pkexec", HELPER, "remove", self.analysis["name"]], self.on_removed)
+        else:
+            self.run(tool("env-remove", self.analysis["name"], "--kind", self.analysis["kind"]),
+                     self.on_removed)
 
     def on_removed(self, data: dict) -> None:
         if "removed" in data:
-            self.message("Removed.")
-            self.remove_button.set_visible(False)
-            self.install_button.set_visible(True)
-            self.install_button.set_label("Install")
-            self.install_button.set_sensitive(bool(self.analysis.get("installable")))
+            self.reload("Removed.")
         else:
-            self.remove_button.set_sensitive(True)
-            self.message(data.get("error", "It could not be removed."), error=True)
+            self.reload(data.get("error", "It could not be removed."), error=True)
 
     # --- without a file: what is installed -------------------------------------
 
     def show_installed(self, result: dict | None = None) -> None:
         self.clear()
-        self.install_button.set_visible(False)
-        self.remove_button.set_visible(False)
+        for button in (self.install_button, self.environment_button, self.remove_button):
+            button.set_visible(False)
         error = (result or {}).get("error")
         self.message(error or "", error=bool(error))
+        direct, inside = [], []
         try:
-            sys.path.insert(0, "/usr/lib/oboro-pkg")
-            from oboro_pkg import manage
-            packages = manage.installed()
+            sys.path.insert(0, LIBRARY)
+            from oboro_pkg import container, manage
+            direct, inside = manage.installed(), container.installed()
         except Exception:  # noqa: BLE001 - an empty list is the right fallback
-            packages = []
-        if not packages:
+            pass
+        if not direct and not inside:
             self.body.append(Adw.StatusPage(
                 icon_name="package-x-generic", title="Nothing installed from files",
                 description="Open a .deb or .rpm file to install it."))
             return
-        group = Adw.PreferencesGroup(title="Installed from .deb and .rpm files")
-        for package in packages:
-            row = self.row(f"{package['name']} {package['version']}", package["description"])
+
+        def add(group, package: dict, text: str, argv: list[str], problem: str = "") -> None:
+            row = self.row(f"{package['name']} {package['version']}", problem or text,
+                           *(BAD if problem else (None, None)))
             button = Gtk.Button(label="Remove", valign=Gtk.Align.CENTER)
-            button.connect("clicked", self.on_remove, package["name"])
+
+            def on_clicked(_button) -> None:
+                self.message(f"Removing {package['name']}…", busy=True)
+                self.run(argv, self.show_installed)
+
+            button.connect("clicked", on_clicked)
             row.add_suffix(button)
             group.add(row)
-        self.body.append(group)
+
+        if direct:
+            group = Adw.PreferencesGroup(title="Installed directly on Oboro OS")
+            for package in direct:
+                add(group, package, package["description"], ["pkexec", HELPER, "remove", package["name"]])
+            self.body.append(group)
+        if inside:
+            group = Adw.PreferencesGroup(
+                title="Installed in a compatibility environment",
+                description="These are updated automatically every day, together with the "
+                            "libraries they use.")
+            for package in inside:
+                text = " · ".join(t for t in (package["description"], package["environment"]) if t)
+                add(group, package, text,
+                    tool("env-remove", package["name"], "--kind", package["kind"]), package["problem"])
+            self.body.append(group)
 
 
 class App(Adw.Application):

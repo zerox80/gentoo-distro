@@ -20,7 +20,8 @@ Early. The table says what exists and how far it has been verified.
 | GDX Dock and scroll shim (`overlay/`) | Preinstalled and checked by the boot test; no settings GUI for the shim yet |
 | Installer (`installer/`) | Installs on UEFI in three ways, each verified end to end in a VM: see below |
 | Installer on legacy BIOS | Layout and rules are written and unit-tested, never run |
-| Installer for `.deb` and `.rpm` files (`pkgtool/`) | Works in a VM for packages that fit the system; others are refused with the reason. See below |
+| Installer for `.deb` and `.rpm` files (`pkgtool/`) | Directly on the system: works in a VM for packages that fit; others are refused with the reason. See below |
+| The same in a compatibility environment (Ubuntu or Fedora container) | Written and unit-tested against a stand-in for podman; **not yet run in a VM** |
 | CI workflow (`.github/workflows/build-iso.yml`) | Written, never run |
 | Updater (`updater/`) | Works in a VM: finds and installs updates, resumes after a power cut, restore points can be started and kept. See below |
 | NVIDIA driver and media formats from the medium | Install and are checked in a VM; the driver has never driven a real card |
@@ -42,6 +43,7 @@ scripts/test-install.sh isolated     # install unattended and verify (also: whol
 scripts/try-installer.sh     # try the installer by hand against simulated disks
 scripts/test-update.sh       # updater: power cut in mid-update, resume, restore point
 scripts/test-pkg.sh          # .deb/.rpm installer: real packages from Debian and Fedora
+scripts/test-pkg.sh --env    # the same in compatibility environments (Ubuntu, Fedora)
 python3 -m pytest installer/tests updater/tests pkgtool/tests
 ```
 
@@ -78,6 +80,9 @@ this repository writes to a physical disk.
     cards the current one has dropped (GeForce GTX 700 to 1000). The legacy
     series is pinned so an update cannot replace it. Cards older than that
     stay on the open-source driver.
+- **Software from other distributions.** "Package Installer" opens `.deb` and
+  `.rpm` files. podman and Distrobox are installed for the packages that only
+  work in the system they were made for; see below.
 - **Administration.** The user created by the installer is an administrator
   and confirms administrative actions with their own password. The root
   account is locked.
@@ -241,13 +246,16 @@ Known limits:
 ## Software from .deb and .rpm files
 
 Opening a `.deb` or `.rpm` file starts "Package Installer". It shows what the
-package is and whether it can be installed here, and installs it after an
-administrator's password.
+package is, what is known about where the file came from, and the two ways it
+can be installed.
+
+### Directly on Oboro OS
 
 The package is installed into the system itself, as a package Portage knows
 about: its files are recorded, it shows up in `emerge` like any other package,
 and it can be removed completely, here or with `emerge --unmerge`. Nothing is
-built; the files are unpacked as they are.
+built; the files are unpacked as they are. This takes an administrator's
+password.
 
 Before that, the package is unpacked into a temporary directory and checked:
 
@@ -259,32 +267,79 @@ Before that, the package is unpacked into a temporary directory and checked:
   can be added from Gentoo first.
 
 A package that fails a check is refused with the reason. It is not installed
-half-working.
+half-working. Two things this way cannot do: the package's setup scripts are
+not run, because they are written for Debian or Fedora, and Oboro OS cannot
+update the program; a newer file has to be opened, which replaces the older
+version.
 
-What it does not do:
+### In a compatibility environment
 
-- **It does not run the package's setup scripts.** They are written for
-  Debian or Fedora. Most programs do not need them; one that does will not
-  work fully.
-- **It cannot tell whether the software is trustworthy.** `.deb` files carry
-  no signature and an `.rpm`'s is not checked. The window says so.
-- **It does not update what it installed.** A newer file has to be opened to
-  update, which replaces the older version.
-- **A package that needs libraries this system cannot provide is refused.**
-  Running such packages in a container with the system they were built for is
-  planned.
-- Only the libraries a program is linked against are checked. A program that
-  loads others later, or calls programs that are not installed, can still fail
-  when it runs.
+A package the direct way has to refuse, or one that relies on its setup
+scripts, is installed where it was made for: a small Ubuntu (for `.deb`) or
+Fedora (for `.rpm`) system that is kept in the user's home folder as a
+rootless container, made with Distrobox and podman. `apt` or `dnf` install the
+package there together with everything it needs, and its setup scripts run.
 
-`scripts/test-pkg.sh` checks this on an installed system in a VM. It fetches
-GNU hello as Debian and as Fedora ship it, installs the `.deb`, runs it,
-installs the `.rpm` over it as the newer version, and removes it without a
-trace. It also installs, updates and removes a small program with a menu
-entry, and tries a package that would replace `/usr/bin/bash` and one whose
-program needs a library that does not exist; both must be refused and leave
-the system as it was. The window was clicked through by hand, including the
-password prompt and an installation.
+- **The program appears like any other.** Its menu entry and icon are written
+  to `~/.local/share`, its commands to `~/.local/bin`; each starts the program
+  inside the environment. The home folder is shared, so documents and
+  settings are where one expects them.
+- **No administrator is needed and the system is not changed.** Everything
+  lies in the home folder. A command or menu entry that already exists keeps
+  its place; the window says which commands were left out for that reason.
+- **It is kept up to date.** A timer in the user's session updates each
+  environment once a day with `apt` or `dnf`. A package that registers its
+  publisher's package source in its setup script gets new versions this way;
+  for any other, at least the libraries it uses are kept current.
+- **It moves to newer bases by itself.** Every package file is kept. When a
+  release of Oboro OS names a newer Ubuntu or Fedora in
+  [`container.py`](pkgtool/oboro_pkg/container.py), the daily update makes a
+  new environment, installs the kept files into it and removes the old one. A
+  package the new one refuses stays where it works and is offered again a
+  week later.
+- **Nothing is left behind.** Removing a package removes its menu entry,
+  icons and commands; removing the last one of an environment removes the
+  environment and its image.
+
+An environment is not a sandbox. A program in it can read and change the
+user's files like any other program the user starts. It cannot change the
+system. The first installation downloads a few hundred MB and takes some
+minutes; an administrator can name other images in
+`/etc/oboro-pkg/environments.json`.
+
+### Where a file came from
+
+Neither way can prove who made a package: a `.deb` file carries no signature,
+and an `.rpm`'s could only be checked against a key that would have to be
+trusted first. The window shows what can be known and lets the user check the
+rest:
+
+- the address the file was downloaded from, if the browser recorded it with
+  the file;
+- the file's SHA-256 checksum, with a field to paste the checksum its
+  publisher gives (SHA-256, SHA-512, SHA-1 or MD5). If they differ, the
+  install buttons are switched off;
+- the file that gets installed is the one whose checksum was shown. Both ways
+  refuse a file that changed in between.
+
+What an environment adds to that: everything the package needs comes from
+Ubuntu's or Fedora's signed package sources, not from the file.
+
+### Limits
+
+- Directly installed programs get no updates and their setup scripts do not
+  run; the window offers the environment as the alternative.
+- Only the libraries a program is linked against are checked for the direct
+  way. A program that loads others later, or calls programs that are not
+  installed, can still fail when it runs.
+- A program in an environment starts a little slower, and the first one after
+  switching the computer on has to start the environment, which takes a few
+  seconds. Programs that need to change the system itself (drivers, system
+  services) cannot work from an environment.
+- With the proprietary NVIDIA driver, the environment is made with
+  Distrobox's NVIDIA integration. That has never been run on a real card.
+- The Updates window does not show the environments; their daily update runs
+  on its own.
 
 ## Planned
 
@@ -295,9 +350,8 @@ password prompt and an installation.
   been installed and booted in a VM before any user is offered it.
 - A notification when updates are found.
 - Secure Boot support.
-- For `.deb` and `.rpm` files that need libraries this system cannot provide:
-  install them with their native package manager in a container (Distrobox),
-  invisibly to the user, with the launcher exported to the application menu.
+- The compatibility environments in the Updates window, beside the system's
+  own updates.
 
 ## Layout
 
@@ -319,7 +373,7 @@ installer/tests/        unit tests
 updater/oboro_updater/  the updater's service: looking, installing, restore points
 updater/gui/            the "Updates" window (GTK 4)
 updater/tests/          unit tests
-pkgtool/oboro_pkg/      installer for .deb and .rpm files
+pkgtool/oboro_pkg/      installer for .deb and .rpm files, directly or in a container
 pkgtool/gui/            its window (GTK 4)
 pkgtool/tests/          unit tests
 scripts/test-qemu.sh    boot test

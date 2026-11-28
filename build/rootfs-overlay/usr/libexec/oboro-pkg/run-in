@@ -1,0 +1,17 @@
+#!/bin/sh
+# Starts a program inside a compatibility environment:
+#     run-in <environment> <program> [arguments]
+# The menu entries and commands the package installer writes all go through
+# here, so that how a program is started can change with the system.
+container=${1:?usage: run-in <environment> <program> [arguments]}
+shift
+# distrobox-enter would make a new, empty container under this name if the
+# environment were gone. Say what happened instead.
+if ! podman container exists "$container"; then
+    message="The environment $container does not exist any more. Install the package again with the Package Installer."
+    echo "$message" >&2
+    [ -t 2 ] || ! command -v notify-send >/dev/null 2>&1 ||
+        notify-send --app-name="Package Installer" --icon=package-x-generic "This program cannot start" "$message"
+    exit 127
+fi
+exec distrobox-enter --name "$container" -- "$@"

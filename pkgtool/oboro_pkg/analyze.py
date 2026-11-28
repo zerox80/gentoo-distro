@@ -45,6 +45,7 @@ class Analysis:
     size: int = 0
     desktop_files: list[str] = field(default_factory=list)
     has_scripts: bool = False
+    foreign_architecture: bool = False       # built for another kind of machine
     libraries_needed: int = 0
     # soname -> Gentoo package that provides it and is not installed yet
     to_add: dict[str, str] = field(default_factory=dict)
@@ -101,6 +102,7 @@ def analyze(path: Path, *, root: Path = Path("/"), ldconfig_output: str | None =
                       arch=meta.arch, summary=meta.summary, description=meta.description,
                       homepage=meta.homepage, has_scripts=meta.has_scripts)
     if meta.arch and meta.arch.lower() not in OUR_ARCHITECTURES:
+        result.foreign_architecture = True
         result.problems.append(f"It is built for {meta.arch} machines; this one is x86-64.")
         return result
 
@@ -174,7 +176,8 @@ def analyze(path: Path, *, root: Path = Path("/"), ldconfig_output: str | None =
                             + ", ".join(sorted(set(result.to_add.values()))) + ".")
     if result.has_scripts:
         result.notes.append("The package brings its own setup scripts. They are written for "
-                            "another system and are not run.")
+                            "another system, so they are not run when it is installed directly; "
+                            "in a compatibility environment they are.")
     if not result.desktop_files:
         result.notes.append("It adds no entry to the application menu; start it from a terminal.")
     return result

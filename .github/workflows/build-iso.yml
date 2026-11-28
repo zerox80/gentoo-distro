@@ -89,7 +89,15 @@ jobs:
       - name: Package installer test (.deb and .rpm)
         run: |
           scripts/test-pkg.sh
-          rm -f out/update/*.img out/pkgtest/*.img out/install-isolated/*.img
+          rm -f out/pkgtest/*.img
+
+      # Debian's xterm, which the system itself has to refuse, goes into an
+      # Ubuntu container as the test user; then the daily update, the move to
+      # a newer Ubuntu, and Fedora's hello in a Fedora container.
+      - name: Package installer test (compatibility environments)
+        run: |
+          scripts/test-pkg.sh --env
+          rm -f out/update/*.img out/pkgtest-env/*.img out/install-isolated/*.img
 
       - name: Upload test evidence
         if: always()
@@ -105,6 +113,7 @@ jobs:
             out/update/*.png
             out/update/serial-*.log
             out/pkgtest/serial.log
+            out/pkgtest-env/serial.log
             out/*.sha256
           retention-days: 14
           if-no-files-found: ignore

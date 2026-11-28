@@ -1,9 +1,20 @@
 """Command line of the package installer. The window uses it too.
 
-    python -m oboro_pkg analyze FILE     look at a package; prints JSON (no root)
-    python -m oboro_pkg list             installed foreign packages as JSON (no root)
-    python -m oboro_pkg install FILE     install it (root)
-    python -m oboro_pkg remove NAME      remove it again (root)
+    python -m oboro_pkg analyze FILE            look at a package; prints JSON (no root)
+    python -m oboro_pkg checksum FILE TEXT      compare the file with a checksum someone gives
+    python -m oboro_pkg list                    packages installed directly, as JSON (no root)
+    python -m oboro_pkg install FILE            install it directly (root)
+    python -m oboro_pkg remove NAME             remove it again (root)
+
+In a compatibility environment (as the user, never root):
+
+    python -m oboro_pkg env-list                packages installed in environments, as JSON
+    python -m oboro_pkg env-install FILE        install it into the environment for its kind
+    python -m oboro_pkg env-remove NAME         remove it again (--kind deb|rpm if both exist)
+    python -m oboro_pkg env-upgrade             update the environments and what is in them
+
+install and env-install take --sha256 HEX: the checksum of the file that was
+looked at. A file that has changed since is not installed.
 """
 from __future__ import annotations
 
@@ -11,7 +22,18 @@ import json
 import sys
 from pathlib import Path
 
-from . import archive, manage
+from . import archive, container, manage, provenance
+
+
+def take(options: list[str], flag: str) -> str | None:
+    """Remove ``flag VALUE`` from the options and return the value."""
+    if flag in options:
+        at = options.index(flag)
+        if at + 1 < len(options):
+            value = options[at + 1]
+            del options[at:at + 2]
+            return value
+    return None
 
 
 def main(argv: list[str]) -> int:
@@ -19,31 +41,49 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     command, options = argv[1], argv[2:]
+    checksum = take(options, "--sha256")
+    kind = take(options, "--kind")
 
-    def report(message: str) -> None:
-        print(json.dumps({"progress": message}), flush=True)
+    def report(message: str, detail: str = "") -> None:
+        print(json.dumps({"progress": message, "detail": detail}), flush=True)
+
+    def answer(data) -> int:
+        # Every answer is one line of JSON, so a reader can take the last line.
+        print(json.dumps(data), flush=True)
+        return 0
 
     try:
-        # Every answer is one line of JSON, so a reader can take the last line.
         if command == "list":
-            print(json.dumps(manage.installed()))
-            return 0
+            return answer(manage.installed())
+        if command == "env-list":
+            return answer(container.installed())
         if command == "analyze" and options:
-            found = manage.analyze(Path(options[0]))
+            path = Path(options[0])
+            found = manage.analyze(path)
             data = found.as_dict()
             data["installed_version"] = next(
                 (p["version"] for p in manage.installed()
                  if p["name"] == manage.ebuild.portage_name(found.name)), None)
-            print(json.dumps(data))
-            return 0
+            data["sha256"] = provenance.digest(path)
+            data["origin"] = provenance.origin(path)
+            data["environment"] = container.status(found.kind, found.name)
+            if found.foreign_architecture:
+                data["environment"].update(available=False, reason="It is built for another kind of machine.")
+            return answer(data)
+        if command == "checksum" and len(options) >= 2:
+            return answer(provenance.compare(Path(options[0]), options[1]))
         if command == "install" and options:
-            print(json.dumps({"installed": manage.install(Path(options[0]), report)}), flush=True)
-            return 0
+            return answer({"installed": manage.install(Path(options[0]), report, expected_sha256=checksum)})
         if command == "remove" and options:
             manage.remove(options[0], report)
-            print(json.dumps({"removed": options[0]}), flush=True)
-            return 0
-    except (manage.InstallError, archive.PackageError) as exc:
+            return answer({"removed": options[0]})
+        if command == "env-install" and options:
+            return answer({"installed": container.install(Path(options[0]), report, expected_sha256=checksum)})
+        if command == "env-remove" and options:
+            return answer({"removed": options[0], **container.remove(options[0], report, kind=kind)})
+        if command == "env-upgrade":
+            return answer({"upgraded": container.upgrade(report)})
+    except (manage.InstallError, archive.PackageError, container.ContainerError) as exc:
         print(json.dumps({"error": str(exc)}), flush=True)
         return 1
     except OSError as exc:

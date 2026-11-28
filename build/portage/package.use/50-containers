@@ -1,0 +1,2 @@
+# podman's network back end talks to nftables through its JSON interface.
+net-firewall/nftables json

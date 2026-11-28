@@ -14,7 +14,7 @@ import subprocess
 from pathlib import Path
 
 from . import analyze as analysis_module
-from . import ebuild
+from . import ebuild, provenance
 
 REPO = Path("/var/db/repos/oboro-foreign")
 REPO_CONF = Path("/etc/portage/repos.conf/oboro-foreign.conf")
@@ -101,7 +101,9 @@ def analyze(path: Path) -> analysis_module.Analysis:
     return analysis_module.analyze(path, owned=owned_paths(name))
 
 
-def install(path: Path, report=lambda message: None) -> dict:
+def install(path: Path, report=lambda message: None, *, expected_sha256: str | None = None) -> dict:
+    """``expected_sha256`` is the checksum of the file the user was shown; a
+    file that has changed since is not installed."""
     report("Looking at the package")
     # Work on a copy only root can change, so that what is checked is what
     # gets installed.
@@ -111,6 +113,8 @@ def install(path: Path, report=lambda message: None) -> dict:
     distfile = None
     directory = None
     try:
+        if expected_sha256 and provenance.digest(staged) != expected_sha256.lower():
+            raise InstallError("The file changed after it was checked. Open it again.")
         found = analyze(staged)
         if not found.installable:
             raise InstallError(" ".join(found.problems))
