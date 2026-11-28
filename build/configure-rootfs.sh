@@ -15,7 +15,7 @@ ln -sf ../usr/share/zoneinfo/UTC /etc/localtime
 # make-iso.sh) and NetworkManager hands it the name servers of each network.
 systemctl enable gdm.service NetworkManager.service systemd-resolved.service bluetooth.service \
     systemd-timesyncd.service distro-live-setup.service distro-selftest.service \
-    distro-installtest.service distro-test-overlay.service distro-updatetest.service \
+    distro-installtest.service distro-test-overlay.service distro-updatetest.service distro-pkgtest.service \
     oboro-updater-check.timer oboro-updater-resume.service oboro-updater-boot.service
 systemctl set-default graphical.target
 
@@ -45,6 +45,7 @@ mkdir -p /etc/calamares
 cp -r /usr/lib/oboro-installer/calamares/config/. /etc/calamares/
 python3 -m compileall -q /usr/lib/oboro-installer
 python3 -m compileall -q /usr/lib/oboro-updater
+python3 -m compileall -q /usr/lib/oboro-pkg
 
 # --- live initramfs --------------------------------------------------------
 # A second initramfs that can find and mount the squashfs on the ISO. The

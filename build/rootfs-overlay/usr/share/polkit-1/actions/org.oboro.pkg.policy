@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <!-- Software from a .deb or .rpm file is not checked by Oboro OS. Installing
+       or removing it always needs an administrator's password. -->
+  <action id="org.oboro.pkg.manage">
+    <description>Install or remove a .deb or .rpm package</description>
+    <message>Authentication is required to install or remove software that does not come from Oboro OS</message>
+    <icon_name>package-x-generic</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/oboro-pkg/helper</annotate>
+  </action>
+</policyconfig>

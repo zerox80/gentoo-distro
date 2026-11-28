@@ -89,6 +89,8 @@ COPY installer/calamares/ /usr/lib/oboro-installer/calamares/
 COPY installer/wizard/ /usr/lib/oboro-installer/wizard/
 COPY updater/oboro_updater/ /usr/lib/oboro-updater/oboro_updater/
 COPY updater/gui/ /usr/lib/oboro-updater/gui/
+COPY pkgtool/oboro_pkg/ /usr/lib/oboro-pkg/oboro_pkg/
+COPY pkgtool/gui/ /usr/lib/oboro-pkg/gui/
 COPY build/portage/repos.conf/gentoo.conf /etc/portage/repos.conf/gentoo.conf
 COPY build/rootfs-overlay/ /
 RUN --mount=type=bind,source=build/configure-rootfs.sh,target=/run/configure-rootfs.sh \

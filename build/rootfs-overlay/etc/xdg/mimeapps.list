@@ -3,3 +3,7 @@ x-scheme-handler/http=org.chromium.Chromium.desktop
 x-scheme-handler/https=org.chromium.Chromium.desktop
 text/html=org.chromium.Chromium.desktop
 application/xhtml+xml=org.chromium.Chromium.desktop
+application/vnd.debian.binary-package=org.oboro.PackageInstaller.desktop
+application/x-deb=org.oboro.PackageInstaller.desktop
+application/x-rpm=org.oboro.PackageInstaller.desktop
+application/x-redhat-package-manager=org.oboro.PackageInstaller.desktop

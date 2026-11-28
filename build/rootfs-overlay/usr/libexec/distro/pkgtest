@@ -1,0 +1,154 @@
+#!/bin/bash
+# Tests the installer for .deb and .rpm files on an installed system. Reports
+# on the first serial port; lines start with DISTRO-PKGTEST and the last one
+# is PASS or FAIL.
+#
+# Modes (the credential's value):
+#   run   install, use and remove real and made-up packages, and try the
+#         packages that must be refused
+#   gui   leave a real package in the test user's Downloads, for screenshots
+#
+# The real packages are GNU hello as Debian and as Fedora ship it, fetched
+# from their archives and checked against the checksums below.
+out=/dev/ttyS0
+say() { echo "DISTRO-PKGTEST: $*" > "$out"; }
+export PYTHONPATH=/usr/lib/oboro-pkg
+mode=$(cat /run/credentials/@system/distro.pkgtest 2>/dev/null)
+work=/var/tmp/oboro-pkgtest
+failed=0
+
+DEB_URL="https://snapshot.debian.org/archive/debian/20240101T000000Z/pool/main/h/hello/hello_2.10-3_amd64.deb"
+DEB_SHA="2e6e2f1a0007dc43bc91c273fd36e91e40a4f1c2765a03eca68b70a42103878a"
+RPM_URL="https://archives.fedoraproject.org/pub/archive/fedora/linux/releases/39/Everything/x86_64/os/Packages/h/hello-2.12.1-2.fc39.x86_64.rpm"
+RPM_SHA="10f9944f95ca54f224133cffab1cfab0c40e3adb64e4190d3d9e8f9dbed680f9"
+
+tool() { python3 -m oboro_pkg "$@"; }
+field() { # <json file> <python expression on d>
+    python3 -c 'import json, sys
+d = json.loads(open(sys.argv[1]).read().strip().splitlines()[-1] if sys.argv[3] == "last" else open(sys.argv[1]).read())
+print(eval(sys.argv[2]))' "$1" "$2" "${3:-whole}" 2>/dev/null
+}
+check() { # <name> <0 = ok> <detail>
+    if [ "$2" = 0 ]; then say "CHECK ok $1: $3"; else say "CHECK fail $1: $3"; failed=1; fi
+}
+finish() {
+    if [ "$failed" = 0 ]; then say "PASS $1"; else say "FAIL $1"; fi
+    sync
+    systemctl poweroff
+    exit 0
+}
+fetch() { # <url> <sha256> <file>
+    for _ in 1 2 3; do
+        curl -fsSL --max-time 120 -o "$3" "$1" && break
+        sleep 5
+    done
+    echo "$2  $3" | sha256sum -c --status
+}
+owner() { qfile -q "$1" 2>/dev/null | head -n1 | cut -d: -f1; }
+make_deb() { # <file> <name> <version> <data directory>
+    local dir
+    dir=$(mktemp -d "$work/deb.XXXXXX")
+    printf 'Package: %s\nVersion: %s\nArchitecture: amd64\nMaintainer: Test <test@example.org>\nDescription: Package made by the installer test\n' "$2" "$3" > "$dir/control"
+    tar -C "$dir" -czf "$dir/control.tar.gz" ./control
+    tar -C "$4" -czf "$dir/data.tar.gz" .
+    echo 2.0 > "$dir/debian-binary"
+    rm -f "$1"
+    (cd "$dir" && ar rc "$1" debian-binary control.tar.gz data.tar.gz)
+}
+demo_tree() { # <directory> <version>: a self-contained program with a menu entry
+    mkdir -p "$1/opt/oboro-demo" "$1/usr/share/applications"
+    printf '#!/bin/sh\necho "demo version %s"\n' "$2" > "$1/opt/oboro-demo/run"
+    chmod 755 "$1/opt/oboro-demo/run"
+    printf '[Desktop Entry]\nType=Application\nName=Oboro Demo\nExec=/opt/oboro-demo/run\nIcon=package-x-generic\n' \
+        > "$1/usr/share/applications/oboro-demo.desktop"
+}
+
+rm -rf "$work"
+mkdir -p "$work"
+say "START mode ${mode:-missing}"
+for _ in $(seq 1 60); do getent hosts snapshot.debian.org >/dev/null 2>&1 && break; sleep 2; done
+
+fetch "$DEB_URL" "$DEB_SHA" "$work/hello.deb"; check "Debian package fetched and its checksum matches" $? "hello_2.10-3_amd64.deb"
+fetch "$RPM_URL" "$RPM_SHA" "$work/hello.rpm"; check "Fedora package fetched and its checksum matches" $? "hello-2.12.1-2.fc39.x86_64.rpm"
+[ "$failed" = 0 ] || finish "the test packages could not be fetched"
+
+if [ "$mode" = gui ]; then
+    install -d -o tester -g tester /home/tester/Downloads
+    install -o tester -g tester -m 644 "$work/hello.deb" /home/tester/Downloads/hello_2.10-3_amd64.deb
+    for _ in $(seq 1 60); do pgrep -u tester -x gnome-shell >/dev/null && break; sleep 2; done
+    sleep 8
+    say "GUI-READY"
+    exit 0
+fi
+
+# --- 1. a real .deb -----------------------------------------------------------
+tool analyze "$work/hello.deb" > "$work/a.json"
+[ "$(field "$work/a.json" 'd["installable"]')" = True ]; check "Debian hello can be installed" $? "$(field "$work/a.json" '"%s %s, %d files, problems %s" % (d["name"], d["version"], d["files"], d["problems"])')"
+tool install "$work/hello.deb" > "$work/i.json" 2>&1; check "Debian hello installed" $? "$(tail -n1 "$work/i.json" | cut -c1-200)"
+[ "$(hello 2>&1)" = "Hello, world!" ]; check "it runs" $? "hello says: $(hello 2>&1 | head -c 60)"
+[ "$(owner /usr/bin/hello)" = "foreign-pkg/hello" ]; check "Portage knows whose file it is" $? "/usr/bin/hello belongs to $(owner /usr/bin/hello)"
+[ "$(tool list | field /dev/stdin '[p["name"] + "-" + p["version"] for p in d]')" = "['hello-2.10']" ]
+check "listed as installed" $? "$(tool list | tr -d '\n ' | cut -c1-120)"
+
+# --- 2. a real .rpm, as a newer version of the same program -------------------
+tool analyze "$work/hello.rpm" > "$work/a.json"
+[ "$(field "$work/a.json" 'd["installable"]')" = True ]; check "Fedora hello can be installed over it" $? "$(field "$work/a.json" '"%s %s, %d files, installed %s, problems %s" % (d["name"], d["version"], d["files"], d["installed_version"], d["problems"])')"
+tool install "$work/hello.rpm" > "$work/i.json" 2>&1; check "Fedora hello installed" $? "$(tail -n1 "$work/i.json" | cut -c1-200)"
+hello --version 2>&1 | head -n1 | grep -q '2\.12\.1'; check "the newer version runs" $? "$(hello --version 2>&1 | head -n1)"
+[ "$(ls -d /var/db/pkg/foreign-pkg/hello-* | wc -l)" = 1 ]; check "the older version was replaced, not kept beside it" $? "$(ls /var/db/pkg/foreign-pkg/ | xargs)"
+tool remove hello > "$work/r.json" 2>&1; check "removed" $? "$(tail -n1 "$work/r.json" | cut -c1-160)"
+[ ! -e /usr/bin/hello ] && [ ! -e /usr/share/man/man1/hello.1.gz ] && [ ! -d /var/db/repos/oboro-foreign/foreign-pkg/hello ]
+check "nothing of it is left" $? "/usr/bin/hello $([ -e /usr/bin/hello ] && echo still there || echo gone), recipe $([ -d /var/db/repos/oboro-foreign/foreign-pkg/hello ] && echo still there || echo gone)"
+
+# --- 3. a program with a menu entry, and updating it --------------------------
+demo_tree "$work/demo1" 1; make_deb "$work/demo1.deb" oboro-demo 1.0 "$work/demo1"
+demo_tree "$work/demo2" 2; make_deb "$work/demo2.deb" oboro-demo 2.0 "$work/demo2"
+tool install "$work/demo1.deb" > "$work/i.json" 2>&1; check "demo 1.0 installed" $? "$(tail -n1 "$work/i.json" | cut -c1-160)"
+[ "$(/opt/oboro-demo/run)" = "demo version 1" ] && [ -f /usr/share/applications/oboro-demo.desktop ]
+check "program and menu entry are there" $? "$(/opt/oboro-demo/run 2>&1)"
+tool install "$work/demo2.deb" > "$work/i.json" 2>&1; check "demo 2.0 installed over it" $? "$(tail -n1 "$work/i.json" | cut -c1-160)"
+[ "$(/opt/oboro-demo/run)" = "demo version 2" ]; check "the update took effect" $? "$(/opt/oboro-demo/run 2>&1)"
+tool remove oboro-demo > "$work/r.json" 2>&1
+[ ! -e /opt/oboro-demo/run ] && [ ! -e /usr/share/applications/oboro-demo.desktop ]
+check "demo removed with its menu entry" $? "$(tail -n1 "$work/r.json" | cut -c1-120)"
+
+# --- 4. a package that would replace a system file ----------------------------
+before=$(sha256sum /usr/bin/bash | cut -d' ' -f1)
+mkdir -p "$work/evil/bin" "$work/evil/opt/evil"
+printf '#!/bin/sh\necho not bash\n' > "$work/evil/bin/bash"; chmod 755 "$work/evil/bin/bash"
+echo data > "$work/evil/opt/evil/file"
+make_deb "$work/evil.deb" evil-shell 1.0 "$work/evil"
+tool analyze "$work/evil.deb" > "$work/a.json"
+[ "$(field "$work/a.json" 'd["installable"]')" = False ] && [ "$(field "$work/a.json" 'd["conflicts"]')" = "['/usr/bin/bash']" ]
+check "a package replacing /usr/bin/bash is recognised" $? "$(field "$work/a.json" 'd["problems"]')"
+tool install "$work/evil.deb" > "$work/i.json" 2>&1; [ $? != 0 ]; check "and refused" $? "$(tail -n1 "$work/i.json" | cut -c1-200)"
+[ "$(sha256sum /usr/bin/bash | cut -d' ' -f1)" = "$before" ] && [ ! -e /opt/evil/file ]
+check "the system file is untouched and nothing of the package was installed" $? "bash checksum $([ "$(sha256sum /usr/bin/bash | cut -d' ' -f1)" = "$before" ] && echo same || echo CHANGED)"
+
+# --- 5. a program whose library does not exist here ---------------------------
+mkdir -p "$work/build" "$work/nolib/opt/nolib"
+echo 'int answer(void) { return 42; }' > "$work/build/lib.c"
+echo 'int answer(void); int main(void) { return answer() == 42 ? 0 : 1; }' > "$work/build/main.c"
+gcc -shared -fPIC -Wl,-soname,libnotongentoo.so.9 -o "$work/build/libnotongentoo.so.9" "$work/build/lib.c" 2> "$work/gcc.log" &&
+    gcc -o "$work/nolib/opt/nolib/program" "$work/build/main.c" -L"$work/build" -l:libnotongentoo.so.9 2>> "$work/gcc.log"
+check "test program built" $? "$(tail -n1 "$work/gcc.log" | cut -c1-120)"
+make_deb "$work/nolib.deb" needs-a-library 1.0 "$work/nolib"
+tool analyze "$work/nolib.deb" > "$work/a.json"
+[ "$(field "$work/a.json" 'd["installable"]')" = False ] && [ "$(field "$work/a.json" 'd["missing"]')" = "['libnotongentoo.so.9']" ]
+check "the missing library is named" $? "$(field "$work/a.json" 'd["problems"]')"
+tool install "$work/nolib.deb" > "$work/i.json" 2>&1; [ $? != 0 ] && [ ! -e /opt/nolib/program ]
+check "and the package is refused instead of installed broken" $? "$(tail -n1 "$work/i.json" | cut -c1-200)"
+
+# --- 6. the same program with its library inside ------------------------------
+mkdir -p "$work/withlib/opt/withlib"
+cp "$work/build/libnotongentoo.so.9" "$work/withlib/opt/withlib/"
+gcc -o "$work/withlib/opt/withlib/program" "$work/build/main.c" -L"$work/build" -l:libnotongentoo.so.9 -Wl,-rpath,/opt/withlib 2>> "$work/gcc.log"
+make_deb "$work/withlib.deb" brings-its-library 1.0 "$work/withlib"
+tool install "$work/withlib.deb" > "$work/i.json" 2>&1; check "a program that brings its library is installed" $? "$(tail -n1 "$work/i.json" | cut -c1-160)"
+/opt/withlib/program; check "and runs" $? "exit status $?"
+tool remove brings-its-library > /dev/null 2>&1
+
+[ "$(tool list | tr -d ' \n')" = "[]" ]; check "nothing is left installed" $? "$(tool list | tr -d ' \n' | cut -c1-100)"
+units=$(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)
+[ -z "$units" ]; check "no failed units" $? "${units:-none}"
+finish "real .deb and .rpm installed, updated and removed; unsafe ones refused"

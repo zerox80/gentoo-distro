@@ -37,10 +37,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            python3-pytest qemu-system-x86 qemu-utils ovmf
+            python3-pytest qemu-system-x86 qemu-utils ovmf libarchive-tools
 
       - name: Unit tests
-        run: python3 -m pytest -q installer/tests updater/tests
+        run: python3 -m pytest -q installer/tests updater/tests pkgtool/tests
 
       - name: Enable KVM
         run: |
@@ -82,9 +82,14 @@ jobs:
       # Installs once more, starts an update and kills the VM in the middle
       # of it. The update must finish by itself after the next start.
       - name: Updater test (power cut, resume, restore point)
+        run: scripts/test-update.sh
+
+      # Fetches GNU hello as a .deb from Debian's and as an .rpm from Fedora's
+      # archive and installs both on the system the updater test left behind.
+      - name: Package installer test (.deb and .rpm)
         run: |
-          scripts/test-update.sh
-          rm -f out/update/*.img out/install-isolated/*.img
+          scripts/test-pkg.sh
+          rm -f out/update/*.img out/pkgtest/*.img out/install-isolated/*.img
 
       - name: Upload test evidence
         if: always()
@@ -99,6 +104,7 @@ jobs:
             out/install-*/windows-*.json
             out/update/*.png
             out/update/serial-*.log
+            out/pkgtest/serial.log
             out/*.sha256
           retention-days: 14
           if-no-files-found: ignore

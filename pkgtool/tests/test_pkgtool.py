@@ -1,0 +1,240 @@
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+from oboro_pkg import analyze as analysis, archive, ebuild, elf, manage
+from packages import make_deb, make_rpm_header_only
+
+needs_bsdtar = pytest.mark.skipif(shutil.which("bsdtar") is None, reason="bsdtar is not installed")
+LS = Path("/bin/ls")
+LDCONFIG = """\tlibc.so.6 (libc6,x86-64) => /usr/lib64/libc.so.6
+\tlibc.so.6 (libc6) => /usr/lib/libc.so.6
+\tlibselinux.so.1 (libc6,x86-64) => /usr/lib64/libselinux.so.1
+\tlibcap.so.2 (libc6,x86-64) => /usr/lib64/libcap.so.2
+"""
+
+
+# --- reading programs ---------------------------------------------------------
+
+def test_a_program_names_the_libraries_it_needs():
+    info = elf.read(LS)
+    assert info.bits == 64 and info.machine == "x86-64"
+    assert "libc.so.6" in info.needed and "ld-linux" in info.interpreter
+
+
+def test_files_that_are_not_programs_are_not_elf(tmp_path):
+    script = tmp_path / "s"
+    script.write_text("#!/bin/sh\n")
+    assert elf.read(script) is None
+    (tmp_path / "short").write_bytes(b"\x7fELF")
+    assert elf.read(tmp_path / "short") is None
+    assert elf.read(tmp_path / "missing") is None
+
+
+# --- reading packages ---------------------------------------------------------
+
+def test_deb_metadata(tmp_path):
+    deb = make_deb(tmp_path / "x.deb", name="Demo.App", version="1:2.10-3+b1",
+                   depends="libc6 (>= 2.34), libgtk-3-0", scripts=("postinst",))
+    meta = archive.metadata(deb)
+    assert (meta.kind, meta.name, meta.version, meta.arch) == ("deb", "Demo.App", "1:2.10-3+b1", "amd64")
+    assert meta.summary == "A demo package" and "Longer text." in meta.description
+    assert meta.depends == ("libc6 (>= 2.34)", "libgtk-3-0") and meta.has_scripts
+    assert meta.homepage == "https://example.org/demo"
+
+
+def test_rpm_metadata(tmp_path):
+    rpm = make_rpm_header_only(tmp_path / "x.rpm", scripts=True)
+    meta = archive.metadata(rpm)
+    assert (meta.kind, meta.name, meta.version, meta.arch) == ("rpm", "demo", "2.0-1.fc39", "x86_64")
+    assert meta.summary == "A demo" and meta.homepage == "https://example.org/rpm"
+    assert meta.depends == ("libc.so.6()(64bit)",)        # rpm's own features are left out
+    assert meta.has_scripts
+    assert not archive.metadata(make_rpm_header_only(tmp_path / "y.rpm")).has_scripts
+
+
+def test_other_files_are_rejected(tmp_path):
+    other = tmp_path / "x.deb"
+    other.write_bytes(b"PK\x03\x04 this is a zip")
+    with pytest.raises(archive.PackageError, match="neither"):
+        archive.metadata(other)
+    broken = tmp_path / "y.deb"
+    broken.write_bytes(b"!<arch>\n" + b"garbage" * 20)
+    with pytest.raises(archive.PackageError):
+        archive.metadata(broken)
+
+
+# --- where files end up -------------------------------------------------------
+
+def test_paths_follow_the_merged_usr_layout():
+    assert analysis.installed_path("./bin/tool") == "/usr/bin/tool"
+    assert analysis.installed_path("sbin/tool") == "/usr/bin/tool"
+    assert analysis.installed_path("usr/sbin/tool") == "/usr/bin/tool"
+    assert analysis.installed_path("lib/x86_64-linux-gnu/libz.so") == "/usr/lib/x86_64-linux-gnu/libz.so"
+    assert analysis.installed_path("lib64/libz.so") == "/usr/lib64/libz.so"
+    assert analysis.installed_path("opt/app/bin/app") == "/opt/app/bin/app"
+    assert analysis.installed_path("usr/libexec/x") == "/usr/libexec/x"     # not "lib"
+
+
+def test_host_libraries_are_read_per_machine_type():
+    libs = analysis.host_libraries("2 libs found in cache\n" + LDCONFIG)
+    assert libs["libc.so.6"] == {"x86-64": "/usr/lib64/libc.so.6", "i386": "/usr/lib/libc.so.6"}
+    assert "i386" not in libs["libcap.so.2"]
+
+
+# --- deciding -----------------------------------------------------------------
+
+@needs_bsdtar
+def test_a_self_contained_package_can_be_installed(tmp_path):
+    deb = make_deb(tmp_path / "x.deb", files={
+        "opt/demo/run": "#!/bin/sh\necho demo\n",
+        "usr/share/applications/demo.desktop": "[Desktop Entry]\nName=Demo\nExec=/opt/demo/run\n",
+    })
+    found = analysis.analyze(deb, root=tmp_path / "empty-system", ldconfig_output=LDCONFIG)
+    assert found.installable and found.files == 2
+    assert found.desktop_files == ["/usr/share/applications/demo.desktop"]
+    assert found.missing == [] and found.conflicts == []
+
+
+@needs_bsdtar
+def test_a_program_is_checked_against_the_libraries_of_this_system(tmp_path):
+    deb = make_deb(tmp_path / "x.deb", files={"usr/bin/demo-ls": LS.read_bytes()})
+    real = analysis.analyze(deb, root=tmp_path / "empty-system")
+    assert real.installable and real.libraries_needed >= 1 and real.uses
+
+    bare = analysis.analyze(deb, root=tmp_path / "empty-system", ldconfig_output="")
+    assert not bare.installable
+    assert any("libc.so.6" in m for m in bare.missing)
+    assert "libraries that are not available" in bare.problems[0]
+
+
+@needs_bsdtar
+def test_a_library_inside_the_package_counts(tmp_path):
+    needed = elf.read(LS).needed
+    files = {"opt/demo/ls": LS.read_bytes()}
+    files.update({f"opt/demo/lib/{name}": b"not really a library" for name in needed})
+    deb = make_deb(tmp_path / "x.deb", files=files)
+    found = analysis.analyze(deb, root=tmp_path / "empty-system", ldconfig_output="")
+    assert found.installable and found.missing == []
+
+
+@needs_bsdtar
+def test_a_library_gentoo_can_add_is_not_a_reason_to_refuse(tmp_path, monkeypatch):
+    needed = elf.read(LS).needed
+    monkeypatch.setattr(analysis.sonames, "PACKAGES", {name: "sys-libs/provider" for name in needed})
+    deb = make_deb(tmp_path / "x.deb", files={"usr/bin/demo-ls": LS.read_bytes()})
+    found = analysis.analyze(deb, root=tmp_path / "empty-system", ldconfig_output="")
+    assert found.installable and set(found.to_add) == set(needed)
+    assert any("added from Gentoo" in note for note in found.notes)
+
+
+@needs_bsdtar
+def test_a_package_never_replaces_a_file_that_is_already_there(tmp_path):
+    system = tmp_path / "system"
+    (system / "usr/bin").mkdir(parents=True)
+    (system / "usr/bin/bash").write_text("the real one")
+    deb = make_deb(tmp_path / "x.deb", files={"bin/bash": "#!/bin/sh\n", "opt/demo/run": "x"})
+    found = analysis.analyze(deb, root=system, ldconfig_output=LDCONFIG)
+    assert not found.installable and found.conflicts == ["/usr/bin/bash"]
+    assert "would replace 1 file" in found.problems[0]
+    # Unless the file belongs to the version of this package that is installed.
+    again = analysis.analyze(deb, root=system, ldconfig_output=LDCONFIG, owned={"/usr/bin/bash"})
+    assert again.installable
+
+
+@needs_bsdtar
+def test_packages_for_other_machines_are_refused_without_unpacking(tmp_path):
+    deb = make_deb(tmp_path / "x.deb", arch="arm64")
+    found = analysis.analyze(deb, root=tmp_path, ldconfig_output=LDCONFIG)
+    assert not found.installable and "arm64" in found.problems[0] and found.files == 0
+
+
+@needs_bsdtar
+def test_setup_scripts_and_missing_menu_entry_are_mentioned(tmp_path):
+    deb = make_deb(tmp_path / "x.deb", scripts=("postinst",))
+    found = analysis.analyze(deb, root=tmp_path / "empty-system", ldconfig_output=LDCONFIG)
+    assert found.installable
+    assert any("not run" in n for n in found.notes) and any("application menu" in n for n in found.notes)
+
+
+# --- the Portage side ---------------------------------------------------------
+
+@pytest.mark.parametrize("original, expected", [
+    ("google-chrome-stable", "google-chrome-stable"),
+    ("Demo.App", "demo-app"),
+    ("lib_foo+bar", "lib_foo+bar"),
+    ("tool-2", "tool-2-pkg"),           # must not end in something that reads as a version
+    ("--weird--", "weird"),
+    ("", "package"),
+])
+def test_package_names_become_valid_portage_names(original, expected):
+    assert ebuild.portage_name(original) == expected
+
+
+@pytest.mark.parametrize("original, expected", [
+    ("1:2.10-3+b1", "2.10"),
+    ("130.0.6723.58-1", "130.0.6723.58"),
+    ("2.12.1-2.fc39", "2.12.1"),
+    ("v1.0", "0"),
+    ("", "0"),
+])
+def test_versions_become_valid_portage_versions(original, expected):
+    assert ebuild.portage_version(original) == expected
+
+
+def test_recipe_installs_the_files_unchanged_and_names_what_it_uses():
+    text = ebuild.render(name="Demo.App", version="1.2-3", kind="deb", summary='Say "hi" $HOME `x`',
+                         homepage="javascript:alert(1)", source_name="demo_1.2-3_amd64.deb",
+                         depends=["sys-libs/glibc", "x11-libs/gtk+:3", "sys-libs/glibc"])
+    assert 'SRC_URI="oboro-foreign-demo-app-1.2.deb"' in text
+    assert 'RESTRICT="fetch mirror strip bindist"' in text and 'LICENSE="foreign-package"' in text
+    assert text.count("sys-libs/glibc") == 1 and "x11-libs/gtk+:3" in text
+    assert 'DESCRIPTION="Say \\"hi\\" \\$HOME \\`x\\` (deb 1.2-3)"' in text      # nothing can break out
+    assert 'HOMEPAGE="https://wiki.gentoo.org/"' in text                         # only real web addresses
+    assert "data.tar*" in text and "bin:usr/bin" in text
+    rpm = ebuild.render(name="demo", version="2.0-1", kind="rpm", summary="x", homepage="https://e.org/",
+                        source_name="demo.rpm", depends=[])
+    assert "data.tar" not in rpm and 'HOMEPAGE="https://e.org/"' in rpm
+
+
+def test_owners_of_libraries_are_read_from_qfile():
+    assert manage.parse_owners("sys-libs/glibc: /usr/lib64/libc.so.6\nx11-libs/gtk+: /usr/lib64/libgtk-3.so.0\nsys-libs/glibc\n\n") == \
+        ["sys-libs/glibc", "x11-libs/gtk+"]
+    assert manage.parse_owners("") == []
+
+
+# --- what the window reads ----------------------------------------------------
+
+def _gui_last_json():
+    """The window's reader, without importing GTK."""
+    import ast
+    source = (Path(__file__).resolve().parents[1] / "gui/oboro_pkg_gui.py").read_text()
+    tree = ast.parse(source)
+    function = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "last_json")
+    scope: dict = {"json": __import__("json")}
+    exec(compile(ast.Module([function], []), "gui", "exec"), scope)
+    return scope["last_json"]
+
+
+def test_window_reads_the_last_answer_and_nothing_else():
+    last_json = _gui_last_json()
+    assert last_json('{"progress": "Installing"}\n{"installed": {"name": "x"}}\n') == {"installed": {"name": "x"}}
+    # A line that is valid JSON but not an answer must not be taken for one.
+    assert last_json('{"name": "x"}\n"It adds no entry to the application menu."\n') == {"name": "x"}
+    assert last_json('{"error": "no"}\nsome warning from a library\n') == {"error": "no"}
+    assert last_json("") == {} and last_json("not json at all") == {}
+
+
+@needs_bsdtar
+def test_command_line_answers_in_one_line(tmp_path, monkeypatch, capsys):
+    from oboro_pkg import __main__ as cli
+    monkeypatch.setattr(manage, "INSTALLED", tmp_path / "none")
+    deb = make_deb(tmp_path / "x.deb")
+    assert cli.main(["oboro_pkg", "analyze", str(deb)]) == 0
+    output = capsys.readouterr().out.strip()
+    assert "\n" not in output
+    assert _gui_last_json()(output)["name"] == "demo"
+    assert cli.main(["oboro_pkg", "list"]) == 0
+    assert capsys.readouterr().out.strip() == "[]"

@@ -20,6 +20,7 @@ Early. The table says what exists and how far it has been verified.
 | GDX Dock and scroll shim (`overlay/`) | Preinstalled and checked by the boot test; no settings GUI for the shim yet |
 | Installer (`installer/`) | Installs on UEFI in three ways, each verified end to end in a VM: see below |
 | Installer on legacy BIOS | Layout and rules are written and unit-tested, never run |
+| Installer for `.deb` and `.rpm` files (`pkgtool/`) | Works in a VM for packages that fit the system; others are refused with the reason. See below |
 | CI workflow (`.github/workflows/build-iso.yml`) | Written, never run |
 | Updater (`updater/`) | Works in a VM: finds and installs updates, resumes after a power cut, restore points can be started and kept. See below |
 | NVIDIA driver and media formats from the medium | Install and are checked in a VM; the driver has never driven a real card |
@@ -40,7 +41,8 @@ scripts/test-qemu.sh --bios --usb   # legacy BIOS, ISO presented as a USB stick
 scripts/test-install.sh isolated     # install unattended and verify (also: whole-disk, alongside)
 scripts/try-installer.sh     # try the installer by hand against simulated disks
 scripts/test-update.sh       # updater: power cut in mid-update, resume, restore point
-python3 -m pytest installer/tests updater/tests
+scripts/test-pkg.sh          # .deb/.rpm installer: real packages from Debian and Fedora
+python3 -m pytest installer/tests updater/tests pkgtool/tests
 ```
 
 Almost every package comes as a signed binary from the official Gentoo binary
@@ -76,6 +78,9 @@ this repository writes to a physical disk.
     cards the current one has dropped (GeForce GTX 700 to 1000). The legacy
     series is pinned so an update cannot replace it. Cards older than that
     stay on the open-source driver.
+- **Administration.** The user created by the installer is an administrator
+  and confirms administrative actions with their own password. The root
+  account is locked.
 - **Packages of our own** live in [`overlay/`](overlay), a Portage repository
   named `oboro`. Each ebuild pins an upstream commit and its checksum.
 
@@ -233,6 +238,54 @@ Known limits:
   merged; the app does not mention them.
 - No desktop notification yet when updates are found.
 
+## Software from .deb and .rpm files
+
+Opening a `.deb` or `.rpm` file starts "Package Installer". It shows what the
+package is and whether it can be installed here, and installs it after an
+administrator's password.
+
+The package is installed into the system itself, as a package Portage knows
+about: its files are recorded, it shows up in `emerge` like any other package,
+and it can be removed completely, here or with `emerge --unmerge`. Nothing is
+built; the files are unpacked as they are.
+
+Before that, the package is unpacked into a temporary directory and checked:
+
+- It has to be built for this kind of machine.
+- It must not replace a file that is already on the system. Portage enforces
+  the same rule again while installing.
+- Every program in it has to find the shared libraries it asks for: in the
+  package itself, on this system, or among a list of common libraries that
+  can be added from Gentoo first.
+
+A package that fails a check is refused with the reason. It is not installed
+half-working.
+
+What it does not do:
+
+- **It does not run the package's setup scripts.** They are written for
+  Debian or Fedora. Most programs do not need them; one that does will not
+  work fully.
+- **It cannot tell whether the software is trustworthy.** `.deb` files carry
+  no signature and an `.rpm`'s is not checked. The window says so.
+- **It does not update what it installed.** A newer file has to be opened to
+  update, which replaces the older version.
+- **A package that needs libraries this system cannot provide is refused.**
+  Running such packages in a container with the system they were built for is
+  planned.
+- Only the libraries a program is linked against are checked. A program that
+  loads others later, or calls programs that are not installed, can still fail
+  when it runs.
+
+`scripts/test-pkg.sh` checks this on an installed system in a VM. It fetches
+GNU hello as Debian and as Fedora ship it, installs the `.deb`, runs it,
+installs the `.rpm` over it as the newer version, and removes it without a
+trace. It also installs, updates and removes a small program with a menu
+entry, and tries a package that would replace `/usr/bin/bash` and one whose
+program needs a library that does not exist; both must be refused and leave
+the system as it was. The window was clicked through by hand, including the
+password prompt and an installation.
+
 ## Planned
 
 - Disk encryption, and the disk plan on the installer's summary page.
@@ -242,12 +295,9 @@ Known limits:
   been installed and booted in a VM before any user is offered it.
 - A notification when updates are found.
 - Secure Boot support.
-- A graphical installer for `.deb` and `.rpm` files: double-click, install,
-  and the program appears in the application menu like any other. A package
-  that brings everything it needs is installed into the system and tracked by
-  Portage. One that depends on libraries Gentoo does not have is installed
-  with its native package manager in a container (Distrobox), invisibly to
-  the user, with its launcher exported to the application menu.
+- For `.deb` and `.rpm` files that need libraries this system cannot provide:
+  install them with their native package manager in a container (Distrobox),
+  invisibly to the user, with the launcher exported to the application menu.
 
 ## Layout
 
@@ -269,8 +319,12 @@ installer/tests/        unit tests
 updater/oboro_updater/  the updater's service: looking, installing, restore points
 updater/gui/            the "Updates" window (GTK 4)
 updater/tests/          unit tests
+pkgtool/oboro_pkg/      installer for .deb and .rpm files
+pkgtool/gui/            its window (GTK 4)
+pkgtool/tests/          unit tests
 scripts/test-qemu.sh    boot test
 scripts/test-install.sh installation tests against a simulated Windows disk
 scripts/try-installer.sh  the same VM with a window, for trying by hand
 scripts/test-update.sh  updater tests on an installed system
+scripts/test-pkg.sh     .deb/.rpm installer tests on an installed system
 ```

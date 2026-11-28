@@ -1,0 +1,15 @@
+[Unit]
+Description=Package installer test driven by the VM harness
+# Started only when the harness asks for it through a systemd credential
+# (QEMU: -smbios type=11,value=io.systemd.credential:distro.pkgtest=<mode>).
+ConditionCredential=distro.pkgtest
+ConditionKernelCommandLine=!rd.live.image
+After=multi-user.target network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/distro/pkgtest
+
+[Install]
+WantedBy=graphical.target

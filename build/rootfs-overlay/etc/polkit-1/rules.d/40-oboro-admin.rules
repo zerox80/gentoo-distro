@@ -1,0 +1,7 @@
+// Who counts as an administrator. The root account is locked on Oboro OS, so
+// asking for root's password, which is polkit's fallback, could never be
+// answered. Members of the wheel group, which is what the installer makes the
+// first user, authenticate with their own password instead.
+polkit.addAdminRule(function(action, subject) {
+    return ["unix-group:wheel"];
+});

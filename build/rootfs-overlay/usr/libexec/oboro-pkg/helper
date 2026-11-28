@@ -1,0 +1,5 @@
+#!/bin/bash
+# The package installer's privileged side. The window starts it through
+# pkexec, which asks for an administrator's password every time.
+export PYTHONPATH=/usr/lib/oboro-pkg
+exec /usr/bin/python3 -m oboro_pkg "$@"
