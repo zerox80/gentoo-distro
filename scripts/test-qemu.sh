@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Boots the ISO in a throwaway QEMU VM and checks that the desktop comes up.
 #
-# The VM never sees a real disk: its only disk is an image file under out/test.
+# The VM never sees a real disk: its only disk is an image file under out/test
+# (out/vm with --gui, so a window left open does not disturb a test run).
 #
 #   scripts/test-qemu.sh                 headless self-test, exit 0 on success
 #   scripts/test-qemu.sh --gui           open a window and use the VM by hand
@@ -32,6 +33,7 @@ done
 [ -f "$iso" ] || { echo "ISO not found: $iso (run build/build.sh first)" >&2; exit 2; }
 
 work=out/test
+[ "$gui" = 0 ] || work=out/vm
 rm -rf "$work"
 mkdir -p "$work"
 qemu-img create -q -f qcow2 "$work/disk.qcow2" 32G
@@ -95,13 +97,15 @@ screenshot() { # <name>; PNG where QEMU supports it, PPM otherwise
 
 echo "booting $iso ($firmware, $([ "$usb" = 1 ] && echo USB || echo DVD)), waiting up to ${timeout}s"
 result=timeout
-for ((elapsed = 0; elapsed < timeout; elapsed += 5)); do
+SECONDS=0
+while [ "$SECONDS" -lt "$timeout" ]; do
     sleep 5
     kill -0 "$pid" 2>/dev/null || { result="qemu exited"; break; }
-    [ $((elapsed % 30)) -ne 0 ] || screenshot "progress"
+    [ $((SECONDS % 30)) -ge 5 ] || screenshot "progress"
     if grep -q 'DISTRO-SELFTEST: PASS' "$work/serial.log" 2>/dev/null; then result=pass; break; fi
     if grep -q 'DISTRO-SELFTEST: FAIL' "$work/serial.log" 2>/dev/null; then result=fail; break; fi
 done
+elapsed=$SECONDS
 # Give the shell a moment to draw before the final picture.
 [ "$result" != pass ] || sleep 15
 screenshot "final"

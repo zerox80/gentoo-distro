@@ -15,13 +15,16 @@ Early. The table says what exists and how far it has been verified.
 
 | Part | State |
 | --- | --- |
-| Live ISO build (`build/`) | Written, first full build in progress, not yet verified |
-| Boot test in QEMU (`scripts/test-qemu.sh`) | Written, not yet run against an ISO |
-| Installer safety rules (`installer/diskguard`) | Implemented as a library, 42 unit tests pass |
+| Live ISO build (`build/`) | Works: GNOME 50 on Wayland, Flatpak with Flathub, Firefox; 3.4 GB image |
+| Boot test in QEMU (`scripts/test-qemu.sh`) | Passes on UEFI and legacy BIOS, as DVD and as USB stick |
+| Installer safety rules (`installer/diskguard`) | Implemented as a library, 42 unit tests pass; not wired into an installer |
 | CI workflow (`.github/workflows/build-iso.yml`) | Written, never run |
 | Graphical installer (Calamares) | Not started |
 | GDX Dock and scroll shim preinstalled | Not started |
 | Proprietary driver detection | Not started |
+
+The live session has only been booted in a virtual machine, never on real
+hardware. The ISO cannot install anything yet.
 
 ## Building and testing
 
@@ -31,13 +34,16 @@ Nothing needs root.
 ```sh
 build/build.sh            # ISO from the pinned Gentoo snapshot, into ./out
 build/build.sh --latest   # ISO from today's Gentoo
-scripts/test-qemu.sh      # boot the ISO headless, pass or fail
-scripts/test-qemu.sh --gui  # boot the ISO in a window
+scripts/test-qemu.sh         # boot the ISO headless, pass or fail
+scripts/test-qemu.sh --gui   # boot the ISO in a window
+scripts/test-qemu.sh --bios --usb   # legacy BIOS, ISO presented as a USB stick
 python3 -m pytest installer/tests
 ```
 
 Almost every package comes as a signed binary from the official Gentoo binary
-package host. The few that are compiled are listed by the build log.
+package host; about a dozen are compiled. A first build takes roughly an hour
+on a 14-core machine, mostly installing packages. Later builds reuse the cached
+layers and only redo what changed.
 
 The test VM only ever sees a disk image file under `out/test`. No script in
 this repository writes to a physical disk.
