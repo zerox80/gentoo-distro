@@ -113,6 +113,19 @@ for extra in $(cat /var/lib/oboro-installer/extras 2>/dev/null); do
                 check "nvidia driver" ok "module $version built for $(uname -r), nouveau kept out"
             else
                 check "nvidia driver" fail "module=${version:-missing} nouveau-blocked=$blocked"
+            fi
+            # What an update would install must be the series that is
+            # installed. For a legacy series this is what the package mask is
+            # for: without it the next update would move to a driver that no
+            # longer supports the card.
+            have=$(portageq best_version / x11-drivers/nvidia-drivers 2>/dev/null)
+            next=$(portageq best_visible / x11-drivers/nvidia-drivers 2>/dev/null)
+            series() { echo "${1##*nvidia-drivers-}" | cut -d. -f1; }
+            if [ -n "$have" ] && [ "$(series "$have")" = "$(series "$next")" ] &&
+               [ "$(series "$have")" = "${version%%.*}" ]; then
+                check "nvidia series" ok "an update stays on $(series "$have") (installed ${have##*/}, newest allowed ${next##*/})"
+            else
+                check "nvidia series" fail "installed ${have:-nothing}, an update would install ${next:-nothing}"
             fi ;;
         *) check "extra $extra" fail "no check for this component" ;;
     esac
