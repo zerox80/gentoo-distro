@@ -87,6 +87,9 @@ COPY installer/diskguard/ /usr/lib/oboro-installer/diskguard/
 COPY installer/oboro_installer/ /usr/lib/oboro-installer/oboro_installer/
 COPY installer/calamares/ /usr/lib/oboro-installer/calamares/
 COPY installer/wizard/ /usr/lib/oboro-installer/wizard/
+COPY updater/oboro_updater/ /usr/lib/oboro-updater/oboro_updater/
+COPY updater/gui/ /usr/lib/oboro-updater/gui/
+COPY build/portage/repos.conf/gentoo.conf /etc/portage/repos.conf/gentoo.conf
 COPY build/rootfs-overlay/ /
 RUN --mount=type=bind,source=build/configure-rootfs.sh,target=/run/configure-rootfs.sh \
     DRACUT_NO_MKNOD=1 bash /run/configure-rootfs.sh

@@ -39,8 +39,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             python3-pytest qemu-system-x86 qemu-utils ovmf
 
-      - name: Installer safety tests
-        run: python3 -m pytest -q installer/tests
+      - name: Unit tests
+        run: python3 -m pytest -q installer/tests updater/tests
 
       - name: Enable KVM
         run: |
@@ -79,6 +79,13 @@ jobs:
           scripts/test-install.sh alongside
           rm -f out/install-alongside/*.img
 
+      # Installs once more, starts an update and kills the VM in the middle
+      # of it. The update must finish by itself after the next start.
+      - name: Updater test (power cut, resume, restore point)
+        run: |
+          scripts/test-update.sh
+          rm -f out/update/*.img out/install-isolated/*.img
+
       - name: Upload test evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -90,6 +97,8 @@ jobs:
             out/install-*/*.png
             out/install-*/serial-*.log
             out/install-*/windows-*.json
+            out/update/*.png
+            out/update/serial-*.log
             out/*.sha256
           retention-days: 14
           if-no-files-found: ignore

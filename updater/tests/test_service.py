@@ -1,0 +1,233 @@
+"""The updater's phases against a pretend Portage."""
+import json
+
+import pytest
+
+from oboro_updater import service, state
+
+PENDING = "[binary     U  ] dev-libs/glib-2.86.3-1:2::gentoo [2.86.2:2::gentoo] 5,112 KiB\n"
+NOTHING = "Total: 0 packages, Size of downloads: 0 KiB\n"
+
+
+class Machine:
+    """Stands in for the commands the updater runs and records them."""
+
+    def __init__(self):
+        self.calls = []
+        self.pretend = PENDING
+        self.results = {}          # first word(s) of a command -> (code, output)
+        self.power_cut_at = None   # substring of a command: stop there, like a power cut
+
+    def __call__(self, argv, on_line=None):
+        line = " ".join(argv)
+        self.calls.append(line)
+        if self.power_cut_at and self.power_cut_at in line:
+            raise KeyboardInterrupt("power cut")
+        if argv[0] == "findmnt":
+            return 0, "/dev/sda2 ext4 0000\n"      # no btrfs: restore points are skipped
+        if "--pretend" in argv:
+            return 0, self.pretend
+        for key, result in self.results.items():
+            if key in line:
+                code, output = result
+                for text in output.splitlines():
+                    if on_line:
+                        on_line(text)
+                return code, output
+        return 0, ""
+
+    def ran(self, text):
+        return [c for c in self.calls if text in c]
+
+
+@pytest.fixture
+def machine(paths):
+    return Machine()
+
+
+def updater(machine):
+    return service.Updater(run=machine, sleep=lambda seconds: None)
+
+
+def test_check_lists_what_is_pending(machine):
+    machine.results["flatpak remote-ls"] = (0, "org.chromium.Chromium\t131\tstable\t100 MB\n")
+    status = updater(machine).check()
+    assert status["phase"] == "ready"
+    assert [u["name"] for u in status["updates"]["system"]] == ["dev-libs/glib"]
+    assert [u["name"] for u in status["updates"]["flatpak"]] == ["org.chromium.Chromium"]
+    assert machine.ran("emerge --sync") and status["checked_at"]
+    assert state.read_json(state.LAST_CHECK_FILE)["phase"] == "ready"
+
+
+def test_check_without_updates_and_without_sync(machine):
+    machine.pretend = NOTHING
+    status = updater(machine).check(sync=False)
+    assert status["phase"] == "idle" and not machine.ran("--sync")
+
+
+def test_check_says_so_when_the_machine_is_offline(machine):
+    machine.results["emerge --sync"] = (1, "!!! could not resolve host\n")
+    status = updater(machine).check()
+    assert status["phase"] == "failed" and "online" in status["error"]
+
+
+def test_offline_is_not_reported_as_up_to_date(machine):
+    """emerge-webrsync and emerge both exit 0 without a network; the only
+    trace is one line about the package server."""
+    machine.pretend = ("!!! [gentoo] Error fetching binhost package info from 'https://example'\n"
+                       "!!! [gentoo] <urlopen error [Errno -3] Temporary failure in name resolution>\n"
+                       + NOTHING)
+    up = updater(machine)
+    up.publish(updates={"system": [{"name": "old/result"}], "flatpak": [], "firmware": []},
+               checked_at="2026-11-27T10:00:00+0000")
+    status = up.check()
+    assert status["phase"] == "failed" and "could not be reached" in status["error"]
+    # The earlier result is still there, with its date.
+    assert status["updates"]["system"] == [{"name": "old/result"}]
+    assert status["checked_at"] == "2026-11-27T10:00:00+0000"
+
+
+def test_a_check_without_refreshing_does_not_need_the_servers(machine):
+    machine.pretend = "!!! [gentoo] Error fetching binhost package info from 'https://example'\n" + PENDING
+    assert updater(machine).check(sync=False)["phase"] == "ready"
+
+
+def test_check_reports_a_dependency_problem_instead_of_an_empty_list(machine):
+    machine.pretend = ""
+    machine.results["--pretend"] = (1, "")
+    def broken(argv, on_line=None):
+        if "--pretend" in argv:
+            return 1, "emerge: there are no ebuilds to satisfy \"x/y\".\n"
+        return Machine.__call__(machine, argv, on_line)
+    status = service.Updater(run=broken, sleep=lambda s: None).check(sync=False)
+    assert status["phase"] == "failed" and "no ebuilds" in status["error"]
+
+
+def test_apply_runs_the_phases_in_order_and_cleans_up(machine):
+    machine.results["emerge --keep-going"] = (0, ">>> Installing (1 of 1) dev-libs/glib-2.86.3-1::gentoo\n")
+    up = updater(machine)
+    machine.pretend = NOTHING
+    status = up.apply()
+    order = [i for i, c in enumerate(machine.calls)]
+    fetch = machine.calls.index(machine.ran("--fetchonly")[0])
+    install = machine.calls.index(machine.ran("--keep-going")[0])
+    flatpak = machine.calls.index(machine.ran("flatpak update")[0])
+    assert fetch < install < flatpak and order
+    assert status["phase"] == "done" and status["finished_at"]
+    assert not state.STATE_FILE.exists()
+    assert status["updates"]["system"] == []
+
+
+def test_progress_is_published_while_installing(machine, paths):
+    seen = []
+    def watching(argv, on_line=None):
+        if "--keep-going=y" in argv:
+            on_line(">>> Installing (2 of 5) dev-libs/glib-2.86.3-1::gentoo")
+            seen.append(state.read_json(state.STATUS_FILE))
+            return 0, ""
+        return machine(argv, on_line)
+    service.Updater(run=watching, sleep=lambda s: None).apply()
+    assert seen[0]["phase"] == "installing"
+    assert seen[0]["progress"] == {"current": 2, "total": 5, "item": "dev-libs/glib 2.86.3-1", "step": "installing"}
+
+
+def test_the_phase_is_on_disk_before_it_starts(machine):
+    """What a power cut during the installation leaves behind."""
+    machine.power_cut_at = "--keep-going"
+    with pytest.raises(KeyboardInterrupt):
+        updater(machine).apply()
+    saved = state.read_json(state.STATE_FILE)
+    assert saved["phase"] == "installing" and saved["started_at"]
+
+
+def test_resume_redoes_the_interrupted_phase_and_skips_the_finished_ones(machine):
+    machine.power_cut_at = "--keep-going"
+    with pytest.raises(KeyboardInterrupt):
+        updater(machine).apply()
+
+    after = Machine()                      # the machine after it was switched on again
+    after.pretend = NOTHING
+    status = updater(after).apply(resume=True)
+    assert not after.ran("--fetchonly")            # downloading was finished before the cut
+    assert after.ran("--keep-going") and after.ran("flatpak update")
+    assert status["phase"] == "done" and not state.STATE_FILE.exists()
+
+
+def test_resume_does_nothing_when_nothing_was_interrupted(machine):
+    status = updater(machine).apply(resume=True)
+    assert machine.calls == [] and status["phase"] == "idle"
+
+
+def test_resume_waits_for_the_network(machine):
+    machine.power_cut_at = "--fetchonly"
+    with pytest.raises(KeyboardInterrupt):
+        updater(machine).apply()
+
+    attempts = []
+    after = Machine()
+    after.pretend = NOTHING
+    def flaky(argv, on_line=None):
+        if "--fetchonly" in argv:
+            attempts.append(1)
+            return (1, "network unreachable\n") if len(attempts) < 3 else (0, "")
+        return after(argv, on_line)
+    status = service.Updater(run=flaky, sleep=lambda s: None).apply(resume=True)
+    assert len(attempts) == 3 and status["phase"] == "done"
+
+
+def test_a_failed_download_is_reported_and_not_retried_at_every_boot(machine):
+    machine.results["--fetchonly"] = (1, "network unreachable\n")
+    status = updater(machine).apply()
+    assert status["phase"] == "failed" and "online" in status["error"]
+    assert not machine.ran("--keep-going")
+    assert not state.STATE_FILE.exists()
+
+
+def test_packages_that_fail_do_not_stop_the_others(machine):
+    machine.results["emerge --keep-going"] = (1, """
+The following packages have failed to build, install, or execute postinst:
+
+ (app-misc/bad-2:0/0::oboro, ebuild scheduled for merge), Log file:
+""")
+    status = updater(machine).apply()
+    assert status["phase"] == "done" and status["failed_packages"] == ["app-misc/bad"]
+    assert machine.ran("flatpak update")
+
+
+def test_an_installation_that_cannot_start_is_a_failure(machine):
+    machine.results["emerge --keep-going"] = (1, "!!! Multiple package instances within a single package slot\n")
+    status = updater(machine).apply()
+    assert status["phase"] == "failed" and "Multiple package instances" in status["error"]
+
+
+def test_two_updaters_do_not_run_at_once(machine):
+    first = updater(machine)
+    held = first._lock()
+    try:
+        with pytest.raises(service.UpdateError, match="already running"):
+            updater(machine).check()
+    finally:
+        held.close()
+
+
+def test_status_is_valid_json_for_the_app(machine):
+    updater(machine).check(sync=False)
+    status = json.loads(state.STATUS_FILE.read_text())
+    assert set(state.empty_status()) <= set(status)
+
+
+def test_a_restore_point_never_carries_on_with_the_update_it_undoes(machine):
+    machine.power_cut_at = "--keep-going"
+    with pytest.raises(KeyboardInterrupt):
+        updater(machine).apply()
+    assert state.STATE_FILE.exists()
+
+    calls = []
+    def in_restore_point(argv, on_line=None):
+        calls.append(" ".join(argv))
+        if argv[0] == "findmnt":
+            return 0, "/dev/sda2[/@snapshots/update-20261128-114431] btrfs 1234\n"
+        return 0, ""
+    status = service.Updater(run=in_restore_point, sleep=lambda s: None).apply(resume=True)
+    assert not any("emerge" in c for c in calls)
+    assert not state.STATE_FILE.exists() and status["phase"] != "done"

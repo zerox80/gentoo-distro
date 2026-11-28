@@ -67,6 +67,7 @@ class Updater:
         self.sleep = sleep
         self.snapshots = snapshots.Snapshots(lambda argv: run(argv))
         self.status = state.load_status()
+        self.server_unreachable = False
 
     # --- status ---------------------------------------------------------------
 
@@ -97,6 +98,7 @@ class Updater:
     def _pending(self) -> tuple[list[dict], str | None]:
         """What Portage would change, and an error if it cannot work it out."""
         code, output = self.run(emerge.pretend_argv())
+        self.server_unreachable = emerge.UNREACHABLE in output
         updates = [u.as_dict() for u in emerge.parse_pretend(output)]
         if code != 0 and not updates:
             tail = [l for l in output.strip().splitlines() if l.strip()][-6:]
@@ -107,13 +109,18 @@ class Updater:
         lock = self._lock()
         try:
             self.publish(phase="checking", message="Looking for updates", progress=None, error=None)
-            notes = []
+            synced = True
             if sync:
                 code, _ = self.run(["emerge", "--sync", "--quiet"])
-                if code != 0:
-                    notes.append("The package information could not be refreshed; "
-                                 "is this computer online?")
+                synced = code == 0
             system, error = self._pending()
+            if not error and (not synced or (sync and self.server_unreachable)):
+                # Without the servers there is no telling what is new. Saying
+                # "up to date" now would be a guess; the last result is kept.
+                self.publish(phase="failed", progress=None, message="",
+                             error="The update servers could not be reached. "
+                                   "Is this computer online?")
+                return self.status
 
             code, output = self.run(flatpak.list_argv())
             apps = flatpak.parse_updates(output) if code == 0 else []
@@ -133,7 +140,7 @@ class Updater:
             total = sum(len(v) for v in updates.values())
             self.publish(
                 phase="failed" if error else ("ready" if total else "idle"),
-                message=" ".join(notes), error=error, updates=updates, checked_at=state.now(),
+                message="", error=error, updates=updates, checked_at=state.now(),
                 running_snapshot=snapshots.running_snapshot(self.snapshots.root()),
                 failed_packages=[],
             )
@@ -150,6 +157,11 @@ class Updater:
             saved = state.read_json(state.STATE_FILE) if resume else {}
             if resume and not saved:
                 return self.status          # nothing was interrupted
+            if resume and snapshots.running_snapshot(self.snapshots.root()):
+                # A restore point is the state from before the update. It never
+                # carries on with the update it exists to undo.
+                state.STATE_FILE.unlink(missing_ok=True)
+                return self.status
             work = saved or {"started_at": state.now(), "snapshot": None, "phase": None}
             start = state.PHASES.index(state.next_phase(work.get("phase")))
             self.publish(error=None, failed_packages=[], finished_at=None,

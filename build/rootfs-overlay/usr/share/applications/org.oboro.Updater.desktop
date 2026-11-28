@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Updates
+Comment=Find and install updates for this system
+Exec=oboro-update
+Icon=software-update-available
+Terminal=false
+Categories=System;Settings;
+StartupNotify=true

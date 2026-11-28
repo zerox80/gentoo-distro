@@ -20,7 +20,9 @@ mkdir -p "$iso/LiveOS" "$iso/boot/grub"
 # --- last touches that need the distro name or cannot be done in a build ----
 # (a container build bind-mounts /etc/hostname and /etc/resolv.conf)
 echo "$DISTRO_ID" > "$root/etc/hostname"
-rm -f "$root/etc/resolv.conf"
+# Name lookups go through systemd-resolved. Without this link nothing on the
+# system can resolve a host name.
+ln -sfn ../run/systemd/resolve/stub-resolv.conf "$root/etc/resolv.conf"
 rm -f "$root/etc/os-release"
 cat > "$root/etc/os-release" <<EOF
 NAME="$DISTRO_NAME"

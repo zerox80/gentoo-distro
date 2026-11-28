@@ -1,6 +1,6 @@
 import pytest
 
-from conftest import ESP, LINUX, disk, inventory, part, usb_ssd, windows_bitlocker_disk
+from disks import ESP, LINUX, disk, inventory, part, usb_ssd, windows_bitlocker_disk
 from diskguard import Firmware, InstallRequest, OpKind, Scenario, check_operations
 from oboro_installer.layout import MIN_ROOT_BYTES, Labels, LayoutError, plan_layout
 

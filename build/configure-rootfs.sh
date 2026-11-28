@@ -11,9 +11,12 @@ echo 'LANG=en_US.UTF-8' > /etc/locale.conf
 ln -sf ../usr/share/zoneinfo/UTC /etc/localtime
 
 # --- services --------------------------------------------------------------
-systemctl enable gdm.service NetworkManager.service bluetooth.service \
+# systemd-resolved answers name lookups; /etc/resolv.conf points at it (see
+# make-iso.sh) and NetworkManager hands it the name servers of each network.
+systemctl enable gdm.service NetworkManager.service systemd-resolved.service bluetooth.service \
     systemd-timesyncd.service distro-live-setup.service distro-selftest.service \
-    distro-installtest.service distro-test-overlay.service
+    distro-installtest.service distro-test-overlay.service distro-updatetest.service \
+    oboro-updater-check.timer oboro-updater-resume.service oboro-updater-boot.service
 systemctl set-default graphical.target
 
 # --- administration ----------------------------------------------------------
@@ -41,6 +44,7 @@ grep -q '^name: *"oboro-unpackfs"' "$unpack/module.desc" && ! grep -q requiredMo
 mkdir -p /etc/calamares
 cp -r /usr/lib/oboro-installer/calamares/config/. /etc/calamares/
 python3 -m compileall -q /usr/lib/oboro-installer
+python3 -m compileall -q /usr/lib/oboro-updater
 
 # --- live initramfs --------------------------------------------------------
 # A second initramfs that can find and mount the squashfs on the ISO. The

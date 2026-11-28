@@ -1,4 +1,4 @@
-from conftest import LINUX, disk, inventory, part, usb_ssd, windows_bitlocker_disk, windows_plain_disk
+from disks import LINUX, disk, inventory, part, usb_ssd, windows_bitlocker_disk, windows_plain_disk
 from diskguard import Firmware, Scenario, evaluate
 from oboro_installer.choices import (
     build_request, choices_for, confirmations_for, disk_summary, selectable, untouched,

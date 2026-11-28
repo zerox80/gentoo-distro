@@ -44,6 +44,16 @@ check "session" "$([ "$session_type" = wayland ] && echo ok || echo fail)" "type
 units=$(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)
 check "system units" "$([ -z "$units" ] && echo ok || echo fail)" "failed: ${units:-none}"
 
+# --- network ----------------------------------------------------------------
+# Not "is the internet reachable", which depends on where the test runs, but
+# "would a name lookup have somewhere to go": the resolver runs and
+# /etc/resolv.conf leads to it.
+if systemctl is-active --quiet systemd-resolved && grep -q '^nameserver' /etc/resolv.conf 2>/dev/null; then
+    check "name resolution" ok "systemd-resolved is running and /etc/resolv.conf points at it"
+else
+    check "name resolution" fail "resolver $(systemctl is-active systemd-resolved), /etc/resolv.conf -> $(readlink /etc/resolv.conf 2>/dev/null || echo missing)"
+fi
+
 # --- dock -------------------------------------------------------------------
 dock_state() { as_user gnome-extensions info "$dock" 2>/dev/null | sed -n 's/^ *State: *//p'; }
 dock_active() { [ "$(dock_state)" = ACTIVE ]; }

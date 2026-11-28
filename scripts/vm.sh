@@ -63,7 +63,10 @@ vm_overlay() {
         --transform 's,^installer/oboro_installer,usr/lib/oboro-installer/oboro_installer,' \
         --transform 's,^installer/calamares,usr/lib/oboro-installer/calamares,' \
         --transform 's,^installer/wizard,usr/lib/oboro-installer/wizard,' \
+        --transform 's,^updater/oboro_updater,usr/lib/oboro-updater/oboro_updater,' \
+        --transform 's,^updater/gui,usr/lib/oboro-updater/gui,' \
         installer/diskguard installer/oboro_installer installer/calamares installer/wizard \
+        updater/oboro_updater updater/gui \
         -C build/rootfs-overlay .
     VM_ARGS+=(-fw_cfg "name=opt/oboro/overlay.tar,file=$1/overlay.tar")
     vm_credential distro.overlay 1
@@ -110,6 +113,19 @@ vm_wait() {
         fi
     done
     VM_ELAPSED=$SECONDS
+}
+
+# vm_wait_for <workdir> <seconds> <text>: waits until the text appears on the
+# serial port. Returns 1 on timeout or if the VM is gone.
+vm_wait_for() {
+    local work=$1 timeout=$2 text=$3
+    SECONDS=0
+    while [ "$SECONDS" -lt "$timeout" ]; do
+        grep -q -a -F "$text" "$work/serial.log" 2>/dev/null && return 0
+        vm_running || return 1
+        sleep 2
+    done
+    return 1
 }
 
 vm_report() { # <workdir> <tag>: print what the guest reported

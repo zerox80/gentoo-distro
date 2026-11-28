@@ -1,0 +1,17 @@
+[Unit]
+Description=Carry on with an interrupted update
+# The state file exists only while an installation is under way. Finding it at
+# boot means the machine was switched off in the middle.
+ConditionPathExists=/var/lib/oboro-updater/state.json
+ConditionKernelCommandLine=!rd.live.image
+After=network-online.target oboro-updater-boot.service
+Wants=network-online.target
+
+[Service]
+Type=exec
+Environment=PYTHONPATH=/usr/lib/oboro-updater
+ExecStart=/usr/bin/systemd-inhibit --what=sleep:idle --who="Oboro OS updater" \
+    --why="Updates are being installed" /usr/bin/python3 -m oboro_updater apply --resume
+
+[Install]
+WantedBy=multi-user.target

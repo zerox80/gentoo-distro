@@ -1,0 +1,12 @@
+[Unit]
+Description=Look for updates
+ConditionKernelCommandLine=!rd.live.image
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+Environment=PYTHONPATH=/usr/lib/oboro-updater
+ExecStart=/usr/bin/python3 -m oboro_updater check
+Nice=10
+IOSchedulingClass=idle

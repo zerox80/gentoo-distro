@@ -1,5 +1,6 @@
 .git
 out
 installer/tests
+updater/tests
 **/__pycache__
 **/.pytest_cache

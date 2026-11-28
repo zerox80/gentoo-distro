@@ -1,6 +1,6 @@
 import pytest
 
-from conftest import inventory, usb_ssd, windows_bitlocker_disk, windows_plain_disk, disk
+from disks import inventory, usb_ssd, windows_bitlocker_disk, windows_plain_disk, disk
 from diskguard import (
     Firmware, InstallRequest, Operation, OpKind, SafetyViolation, Scenario,
     check_operations, evaluate, lock_commands, protection_plan, unlock_commands,

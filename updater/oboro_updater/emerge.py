@@ -14,6 +14,11 @@ WORLD = [
 ]
 
 
+# Printed by emerge when it cannot get the list of ready-made packages. It
+# then goes on with what it has, which looks like "nothing new".
+UNREACHABLE = "Error fetching binhost package info"
+
+
 def pretend_argv() -> list[str]:
     return ["emerge", "--pretend", "--verbose", *WORLD]
 

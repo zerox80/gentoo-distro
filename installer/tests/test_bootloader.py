@@ -1,6 +1,6 @@
 import pytest
 
-from conftest import ESP, disk, inventory, part, windows_bitlocker_disk, windows_plain_disk
+from disks import ESP, disk, inventory, part, windows_bitlocker_disk, windows_plain_disk
 from diskguard import Firmware, InstallRequest, SafetyViolation, Scenario, plan_grub_install
 
 NVME = "/dev/nvme0n1"

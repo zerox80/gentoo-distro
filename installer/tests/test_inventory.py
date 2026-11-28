@@ -1,6 +1,6 @@
 import json
 
-from conftest import ESP, LINUX, disk, inventory, live_usb_stick, part, usb_ssd, windows_bitlocker_disk
+from disks import ESP, LINUX, disk, inventory, live_usb_stick, part, usb_ssd, windows_bitlocker_disk
 from diskguard import from_lsblk_json
 
 

@@ -21,7 +21,7 @@ Early. The table says what exists and how far it has been verified.
 | Installer (`installer/`) | Installs on UEFI in three ways, each verified end to end in a VM: see below |
 | Installer on legacy BIOS | Layout and rules are written and unit-tested, never run |
 | CI workflow (`.github/workflows/build-iso.yml`) | Written, never run |
-| Updater (`updater/`) | Work in progress: the core is written, it is not on the ISO and has never run |
+| Updater (`updater/`) | Works in a VM: finds and installs updates, resumes after a power cut, restore points can be started and kept. See below |
 | NVIDIA driver and media formats from the medium | Install and are checked in a VM; the driver has never driven a real card |
 
 Everything has only been run in virtual machines, never on real hardware.
@@ -39,7 +39,8 @@ scripts/test-qemu.sh --gui   # boot the ISO in a window
 scripts/test-qemu.sh --bios --usb   # legacy BIOS, ISO presented as a USB stick
 scripts/test-install.sh isolated     # install unattended and verify (also: whole-disk, alongside)
 scripts/try-installer.sh     # try the installer by hand against simulated disks
-python3 -m pytest installer/tests
+scripts/test-update.sh       # updater: power cut in mid-update, resume, restore point
+python3 -m pytest installer/tests updater/tests
 ```
 
 Almost every package comes as a signed binary from the official Gentoo binary
@@ -180,15 +181,66 @@ Known limits:
 - The simulated disk is not Windows. That a real Windows starts unharmed
   afterwards follows from the comparison above, but has not been observed.
 
+## Updates
+
+"Updates" in the application menu shows what is pending and installs it with
+one click. The window only displays; the work is done by a system service, so
+closing the window, logging out or restarting does not lose an update.
+
+- **What is looked for.** System packages (Portage, with Gentoo's signed daily
+  snapshot and its binary package host), Flatpak applications, and firmware
+  that `fwupd` reports. Firmware is listed but not installed here. A timer
+  looks once a day; the app looks when it is opened.
+- **How it is installed.** In four recorded phases: restore point, download,
+  install, finish. Everything is downloaded before anything is installed. A
+  package that fails is skipped and named at the end; the others go on.
+- **Carrying on after a power cut.** The phase is written to disk before it
+  starts. If the machine is switched off in the middle, the service finds that
+  note at the next start and redoes the phase. Packages that are already up to
+  date are skipped and a package cut off half-way is installed again.
+- **Restore points.** Before installing, the system subvolume is snapshotted.
+  Each of the last three restore points has an entry in the boot menu under
+  "Oboro OS restore points" and starts with the kernel it was taken with.
+  Started that way, the app offers "Keep this state", which makes the restore
+  point the system again and sets the current one aside. `/home` is a separate
+  subvolume and is never rolled back.
+- **Who may do it.** Administrators at the machine start it without a
+  password; anyone else is asked for an administrator's.
+- **Offline is not "up to date".** If the servers cannot be reached the app
+  says so and keeps the last result.
+
+`scripts/test-update.sh` checks this on an installed system in a VM. It
+installs three test packages, offers an update for each, starts the update and
+kills the VM while the second package is being installed. After switching on
+again the update must finish without anyone starting it; then the restore
+point is started from the boot menu, must show the system as it was before,
+and is kept. With `--sync` it fetches Gentoo's current package information
+instead and reports the real pending updates, and with `--sync-apply` it
+installs them.
+
+Known limits:
+
+- Updates come straight from Gentoo. Nobody has tested a given day's set on
+  Oboro OS before it is offered, and a dependency conflict upstream stops the
+  update with a message instead of being resolved.
+- A few packages have no ready-made build and are compiled on the machine.
+- A restore point covers the system subvolume. It does not cover `/home`, the
+  EFI system partition or Flatpak applications' data.
+- A power cut while a core package is being replaced can leave a system that
+  does not start. That is what the restore point in the boot menu is for; it
+  has been tested with small packages, not by breaking a core one.
+- Configuration files the user changed are left alone by Portage and not
+  merged; the app does not mention them.
+- No desktop notification yet when updates are found.
+
 ## Planned
 
 - Disk encryption, and the disk plan on the installer's summary page.
 - More hardware that needs a proprietary driver (for example Broadcom Wi-Fi).
 - A settings GUI for the scroll shim.
-- A graphical updater: shows pending system, Flatpak and firmware updates,
-  installs them with one click through a background service, and resumes an
-  interrupted update after a power-off. A file system snapshot is taken before
-  each update so a broken one can be rolled back.
+- A package server of our own with tested snapshots, so that an update has
+  been installed and booted in a VM before any user is offered it.
+- A notification when updates are found.
 - Secure Boot support.
 - A graphical installer for `.deb` and `.rpm` files: double-click, install,
   and the program appears in the application menu like any other. A package
@@ -214,7 +266,11 @@ installer/oboro_installer/  partitioning, boot loader and final verification
 installer/wizard/       disk wizard (GTK 4)
 installer/calamares/    Calamares jobs and configuration
 installer/tests/        unit tests
+updater/oboro_updater/  the updater's service: looking, installing, restore points
+updater/gui/            the "Updates" window (GTK 4)
+updater/tests/          unit tests
 scripts/test-qemu.sh    boot test
 scripts/test-install.sh installation tests against a simulated Windows disk
 scripts/try-installer.sh  the same VM with a window, for trying by hand
+scripts/test-update.sh  updater tests on an installed system
 ```

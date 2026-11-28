@@ -1,0 +1,12 @@
+[Unit]
+Description=Updater housekeeping at start
+ConditionKernelCommandLine=!rd.live.image
+After=local-fs.target
+
+[Service]
+Type=oneshot
+Environment=PYTHONPATH=/usr/lib/oboro-updater
+ExecStart=/usr/bin/python3 -m oboro_updater boot
+
+[Install]
+WantedBy=multi-user.target

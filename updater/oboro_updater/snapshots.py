@@ -21,6 +21,8 @@ PREFIX = "update-"
 KEEP = 3
 TOP = Path("/run/oboro-updater/top")
 SUBMENU_ID = "oboro-restore"
+# Updater files that describe the moment of the snapshot, not the restore point.
+LEFTOVERS = ("var/lib/oboro-updater/state.json",)
 
 
 class SnapshotError(Exception):
@@ -145,6 +147,13 @@ class Snapshots:
             raise SnapshotError(f"{argv[0]} failed: {output.strip().splitlines()[-1:] or ['']}")
         return output
 
+    def _delete(self, path: Path) -> None:
+        """Remove a subvolume that is no longer needed. systemd creates
+        subvolumes of its own inside a running system (/var/lib/machines), so
+        the removal has to include nested ones. Failing to clean up is not a
+        reason to fail an update."""
+        self.run(["btrfs", "subvolume", "delete", "--recursive", str(path)])
+
     def root(self) -> dict | None:
         code, output = self.run(["findmnt", "-n", "-o", "SOURCE,FSTYPE,UUID", "/"])
         root = parse_root(output.strip()) if code == 0 else None
@@ -200,8 +209,13 @@ class Snapshots:
                 self._do(["btrfs", "subvolume", "snapshot", top / root["subvol"], target])
                 fstab = target / "etc/fstab"
                 fstab.write_text(fstab_for(fstab.read_text(), f"{SNAPSHOTS}/{name}"))
+                # The snapshot is taken while an update is under way and would
+                # carry the note that says so. Started from the boot menu, the
+                # restore point must not try to finish that update.
+                for leftover in LEFTOVERS:
+                    (target / leftover).unlink(missing_ok=True)
             for old in to_prune(self._names(top)):
-                self._do(["btrfs", "subvolume", "delete", top / SNAPSHOTS / old])
+                self._delete(top / SNAPSHOTS / old)
             self._write_menu(top, root)
             self._do(["sync"])
         finally:
@@ -229,7 +243,7 @@ class Snapshots:
             fstab.write_text(fstab_for(fstab.read_text(), "@"))
             # Only the system just set aside is kept; older ones go.
             for old in sorted(n for n in self._names(top) if n.startswith("replaced-"))[:-1]:
-                self._do(["btrfs", "subvolume", "delete", top / SNAPSHOTS / old])
+                self._delete(top / SNAPSHOTS / old)
             self._write_menu(top, root)
             self.clear_boot_once(top)
             self._do(["sync"])

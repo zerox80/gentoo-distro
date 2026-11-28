@@ -1,0 +1,239 @@
+#!/bin/bash
+# Takes the updater through an update that a power cut interrupts, and through
+# going back to the restore point. Reports on the first serial port; lines
+# start with DISTRO-UPDATETEST and the last one is PASS or FAIL.
+#
+# The credential's value picks the mode:
+#   powercut  the four stages below, across several restarts
+#   gui       leave pending updates for the app, for screenshots
+#   sync      look for real updates: refresh Gentoo's package information
+#             over the network and report what is pending. Installs nothing.
+#   sync-apply  the same, then install whatever was found, through the same
+#             unit the app starts. What gets installed depends on the day.
+#
+# Stages of "powercut" (the stage number is kept in /home, which is its own
+# subvolume and therefore the same from every restore point):
+#   1  install three test packages, offer an update for each, start the
+#      update; the second package signals the harness, which cuts the power
+#   2  after the cut: the updater must finish on its own. Then start the
+#      restore point once.
+#   3  in the restore point: the system must be as before the update. Keep it.
+#   4  after the restart: the kept state must be the system.
+out=/dev/ttyS0
+say() { echo "DISTRO-UPDATETEST: $*" > "$out"; }
+export PYTHONPATH=/usr/lib/oboro-updater
+
+mode=$(cat /run/credentials/@system/distro.updatetest 2>/dev/null)
+stage_file=/home/.oboro-updatetest-stage
+cut_marker=/home/.oboro-updatetest-cut
+repo=/var/db/repos/oboro
+failed=0
+
+backend() { python3 -m oboro_updater "$@"; }
+status() { # <key>: one field of the public status
+    python3 -c 'import json, sys
+s = json.load(open("/run/oboro-updater/status.json"))
+v = s.get(sys.argv[1])
+print(json.dumps(v) if isinstance(v, (dict, list)) else ("" if v is None else v))' "$1" 2>/dev/null
+}
+versions() { echo "$(cat /usr/share/oboro-test/alpha 2>/dev/null || echo -)$(cat /usr/share/oboro-test/bravo 2>/dev/null || echo -)$(cat /usr/share/oboro-test/charlie 2>/dev/null || echo -)"; }
+root_subvol() { findmnt -n -o SOURCE / | sed -n 's/.*\[\/\(.*\)\]/\1/p'; }
+check() { # <name> <condition result: 0 ok> <detail>
+    if [ "$2" = 0 ]; then say "CHECK ok $1: $3"; else say "CHECK fail $1: $3"; failed=1; fi
+}
+finish() { # ends the test
+    if [ "$failed" = 0 ]; then say "PASS $1"; else say "FAIL $1"; fi
+    sync
+    systemctl poweroff
+    exit 0
+}
+
+ebuild_file() { # <name> <version> <runtime dependency> <slow: 0|1>
+    local dir=$repo/oboro-test/$1
+    mkdir -p "$dir"
+    {
+        cat <<EBUILD
+EAPI=8
+DESCRIPTION="Package for testing the updater"
+HOMEPAGE="https://example.org/"
+S="\${WORKDIR}"
+LICENSE="MIT"
+SLOT="0"
+KEYWORDS="amd64"
+RDEPEND="$3"
+src_install() {
+	echo "\${PV}" > "\${T}/$1" || die
+	insinto /usr/share/oboro-test
+	doins "\${T}/$1"
+}
+EBUILD
+        if [ "$4" = 1 ]; then
+            # Stops in the middle of the installation, once, and tells the
+            # harness that this is the moment to cut the power.
+            cat <<EBUILD
+pkg_preinst() {
+	if [[ ! -e $cut_marker ]]; then
+		touch $cut_marker
+		sync
+		echo "DISTRO-UPDATETEST: READY-FOR-POWERCUT" > /dev/ttyS0
+		sleep 1800
+	fi
+}
+EBUILD
+        fi
+    } > "$dir/$1-$2.ebuild"
+    (cd "$dir" && ebuild "$1-$2.ebuild" manifest >/dev/null 2>&1)
+}
+make_packages() { # <version> <slow second package: 0|1>
+    grep -qx oboro-test "$repo/profiles/categories" 2>/dev/null || echo oboro-test >> "$repo/profiles/categories"
+    ebuild_file alpha "$1" "" 0
+    ebuild_file bravo "$1" "oboro-test/alpha" "$2"
+    ebuild_file charlie "$1" "oboro-test/bravo" 0
+}
+pending_names() { status updates | python3 -c 'import json, sys
+u = json.load(sys.stdin)["system"]
+print(" ".join(sorted("%s:%s>%s" % (p["name"].split("/")[1], p["old"], p["new"]) for p in u if p["name"].startswith("oboro-test/"))))'; }
+
+case "$mode" in
+gui)
+    say "START gui mode"
+    if [ ! -e /usr/share/oboro-test/alpha ]; then
+        make_packages 1 0
+        FEATURES=-getbinpkg emerge --quiet --color=n oboro-test/alpha oboro-test/bravo oboro-test/charlie >/dev/null 2>&1
+    fi
+    make_packages "$(( $(cat /usr/share/oboro-test/alpha) + 1 ))" 0
+    backend check --no-sync >/dev/null 2>&1
+    say "INFO pending: $(pending_names)"
+    for _ in $(seq 1 60); do pgrep -u tester -x gnome-shell >/dev/null && break; sleep 2; done
+    sleep 8
+    say "GUI-READY"
+    exit 0 ;;
+sync|sync-apply)
+    say "START $mode mode: asking Gentoo what is new"
+    # The real unit, which waits for the network like it does on a user's machine.
+    started=$(date +%s)
+    systemctl start oboro-updater-check.service
+    for _ in $(seq 1 600); do
+        systemctl is-active --quiet oboro-updater-check.service || break
+        sleep 2
+    done
+    say "INFO check took $(( $(date +%s) - started )) s, unit result $(systemctl show -p Result --value oboro-updater-check.service), phase $(status phase)"
+    say "INFO name resolution: $(getent hosts distfiles.gentoo.org >/dev/null 2>&1 && echo works || echo FAILS), resolv.conf: $(grep -c nameserver /etc/resolv.conf 2>/dev/null) nameserver(s)"
+    say "INFO message: $(status message) $(status error | head -c 300)"
+    python3 - <<'PY' | while read -r line; do say "INFO $line"; done
+import json
+s = json.load(open("/run/oboro-updater/status.json"))
+u = s["updates"]
+print("pending: %d system, %d flatpak, %d firmware" % (len(u["system"]), len(u["flatpak"]), len(u["firmware"])))
+print("binary %d, built here %d, download %d MB" % (
+    sum(1 for p in u["system"] if p["binary"]), sum(1 for p in u["system"] if not p["binary"]),
+    sum(p["size_kib"] for p in u["system"]) // 1024))
+for p in u["system"][:12]:
+    print("  %s %s -> %s (%s%s)" % (p["name"], p["old"] or "-", p["new"], p["action"], "" if p["binary"] else ", built here"))
+for p in u["flatpak"][:6]:
+    print("  flatpak %s %s %s" % (p["name"], p["new"], p["size"]))
+PY
+    grep -a -E "rror|!!!|Verif|signature|snapshot" /var/log/oboro-updater.log | tail -n 8 | cut -c1-200 |
+        while read -r line; do say "LOG $line"; done
+    [ "$(status phase)" = ready ] || [ "$(status phase)" = idle ]; check "check completed" $? "phase $(status phase)"
+    [ -n "$(status checked_at)" ]; check "time of the check recorded" $? "$(status checked_at)"
+    [ "$mode" = sync-apply ] || finish "real package information fetched and read"
+    [ "$failed" = 0 ] || finish "could not look for updates"
+
+    wanted=$(status updates | python3 -c 'import json, sys
+print(" ".join(sorted(p["name"] + "-" + p["new"] for p in json.load(sys.stdin)["system"])))')
+    [ -n "$wanted" ] || finish "nothing was pending today, so nothing was installed"
+    started=$(date +%s)
+    systemctl start oboro-updater-apply.service
+    for _ in $(seq 1 900); do
+        systemctl is-active --quiet oboro-updater-apply.service || break
+        sleep 2
+    done
+    say "INFO installing took $(( $(date +%s) - started )) s, unit result $(systemctl show -p Result --value oboro-updater-apply.service)"
+    [ "$(status phase)" = done ]; check "real updates installed" $? "phase $(status phase) $(status error | head -c 300)"
+    [ "$(status failed_packages)" = "[]" ]; check "no package failed" $? "failed: $(status failed_packages)"
+    remaining=$(status updates | python3 -c 'import json, sys; print(len(json.load(sys.stdin)["system"]))')
+    [ "$remaining" = 0 ]; check "nothing left pending" $? "$remaining left"
+    for item in $wanted; do
+        # The binary package's build number is not part of the installed version.
+        base=$(echo "$item" | sed -E 's/-[0-9]+$//')
+        if [ -d "/var/db/pkg/$item" ] || [ -d "/var/db/pkg/$base" ]; then
+            say "INFO installed: $item"
+        else
+            check "installed $item" 1 "not in the package database"
+        fi
+    done
+    say "INFO restore point $(status snapshot), restart required: $(status restart_required)"
+    units=$(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)
+    [ -z "$units" ]; check "no failed units" $? "${units:-none}"
+    finish "real updates from Gentoo found and installed" ;;
+powercut) ;;
+*) say "FAIL unknown mode: $mode"; exit 1 ;;
+esac
+
+stage=$(cat "$stage_file" 2>/dev/null || echo 1)
+say "START stage $stage, root subvolume $(root_subvol), packages $(versions)"
+
+case "$stage" in
+1)
+    make_packages 1 0
+    FEATURES=-getbinpkg emerge --quiet --color=n oboro-test/alpha oboro-test/bravo oboro-test/charlie >/dev/null 2>&1
+    [ "$(versions)" = 111 ]; check "test packages installed" $? "versions $(versions)"
+    make_packages 2 1
+    backend check --no-sync >/dev/null 2>&1
+    [ "$(status phase)" = ready ]; check "updates found" $? "phase $(status phase)"
+    [ "$(pending_names)" = "alpha:1>2 bravo:1>2 charlie:1>2" ]; check "all three listed" $? "$(pending_names)"
+    [ "$failed" = 0 ] || finish "could not set up the update"
+    echo 2 > "$stage_file"; sync
+    say "INFO starting the update; the harness cuts the power when the second package is being installed"
+    systemctl start --no-block oboro-updater-apply.service
+    exit 0 ;;
+2)
+    [ -e /var/lib/oboro-updater/state.json ]
+    check "interruption recorded" $? "phase on disk: $(python3 -c 'import json; print(json.load(open("/var/lib/oboro-updater/state.json")).get("phase"))' 2>/dev/null)"
+    say "INFO right after the cut the packages are at $(versions); waiting for the updater to finish by itself"
+    for _ in $(seq 1 300); do
+        phase=$(status phase)
+        [ "$phase" = done ] || [ "$phase" = failed ] && break
+        sleep 2
+    done
+    [ "$(status phase)" = done ]; check "update finished without anyone starting it" $? "phase $(status phase) $(status error)"
+    [ "$(versions)" = 222 ]; check "all packages updated" $? "versions $(versions)"
+    [ ! -e /var/lib/oboro-updater/state.json ]; check "nothing left to resume" $? "state file removed"
+    [ -z "$(pending_names)" ]; check "nothing pending" $? "pending: $(pending_names)"
+    snapshot=$(status snapshot)
+    btrfs subvolume list / | grep -q "@snapshots/$snapshot\$"
+    check "restore point exists" $? "$snapshot"
+    grep -q "oboro-$snapshot" /boot/grub/custom.cfg 2>/dev/null
+    check "restore point in the boot menu" $? "$(grep -c menuentry /boot/grub/custom.cfg 2>/dev/null) entries"
+    [ "$failed" = 0 ] || finish "the update did not recover from the power cut"
+    echo "$snapshot" > /home/.oboro-updatetest-snapshot
+    echo 3 > "$stage_file"
+    backend boot-snapshot "$snapshot"; check "restore point chosen for the next start" $? "$snapshot"
+    sync
+    systemctl reboot
+    exit 0 ;;
+3)
+    snapshot=$(cat /home/.oboro-updatetest-snapshot)
+    [ "$(root_subvol)" = "@snapshots/$snapshot" ]; check "started from the restore point" $? "root is $(root_subvol)"
+    [ "$(versions)" = 111 ]; check "system is as before the update" $? "versions $(versions)"
+    [ "$(status running_snapshot)" = "$snapshot" ]; check "updater knows it runs a restore point" $? "$(status running_snapshot)"
+    [ "$failed" = 0 ] || finish "the restore point did not start"
+    echo 4 > "$stage_file"
+    kept=$(backend keep-snapshot 2>&1); code=$?
+    check "restore point kept" $code "$(echo "$kept" | tail -n 2 | tr '\n' ' ')"
+    sync
+    systemctl reboot
+    exit 0 ;;
+4)
+    [ "$(root_subvol)" = "@" ]; check "back on the system subvolume" $? "root is $(root_subvol)"
+    [ "$(versions)" = 111 ]; check "the kept state is the system" $? "versions $(versions)"
+    btrfs subvolume list / | grep -q '@snapshots/replaced-'
+    check "the replaced system was set aside" $? "$(btrfs subvolume list / | grep -c '@snapshots/')" 
+    units=$(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)
+    [ -z "$units" ]; check "no failed units" $? "${units:-none}"
+    rm -f "$stage_file"
+    finish "interrupted update resumed, restore point started and kept" ;;
+*)
+    failed=1; finish "unknown stage $stage" ;;
+esac
