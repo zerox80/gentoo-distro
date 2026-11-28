@@ -1,5 +1,8 @@
 # Oboro OS
 
+<img width="1305" height="595" alt="image" src="https://github.com/user-attachments/assets/8b78cf9b-cdd7-40cf-8aa1-592ed631e2b8" />
+
+
 A desktop distribution built on Gentoo: GNOME on Wayland, a graphical
 installer, binary packages by default, and an installer that is not allowed to
 harm a system that is already on the machine.
