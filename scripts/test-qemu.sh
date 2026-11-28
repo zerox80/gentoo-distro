@@ -96,20 +96,27 @@ screenshot() { # <name>; PNG where QEMU supports it, PPM otherwise
 }
 
 echo "booting $iso ($firmware, $([ "$usb" = 1 ] && echo USB || echo DVD)), waiting up to ${timeout}s"
+# One notch of the mouse wheel, sent when the self-test asks for it.
+wheel='{"events": [{"type": "btn", "data": {"down": true, "button": "wheel-down"}},
+                   {"type": "btn", "data": {"down": false, "button": "wheel-down"}}]}'
+
 result=timeout
 SECONDS=0
 while [ "$SECONDS" -lt "$timeout" ]; do
-    sleep 5
+    sleep 2
     kill -0 "$pid" 2>/dev/null || { result="qemu exited"; break; }
-    [ $((SECONDS % 30)) -ge 5 ] || screenshot "progress"
+    [ $((SECONDS % 30)) -ge 2 ] || screenshot "progress"
     if grep -q 'DISTRO-SELFTEST: PASS' "$work/serial.log" 2>/dev/null; then result=pass; break; fi
     if grep -q 'DISTRO-SELFTEST: FAIL' "$work/serial.log" 2>/dev/null; then result=fail; break; fi
+    if grep -q 'DISTRO-SELFTEST: REQUEST scroll' "$work/serial.log" 2>/dev/null; then
+        scripts/qmp.py "$work/qmp.sock" input-send-event "$wheel" >/dev/null 2>&1 || true
+    fi
 done
 elapsed=$SECONDS
 # Give the shell a moment to draw before the final picture.
 [ "$result" != pass ] || sleep 15
 screenshot "final"
 
-grep -a 'DISTRO-SELFTEST' "$work/serial.log" 2>/dev/null | tr -d '\r' || true
+grep -a 'DISTRO-SELFTEST' "$work/serial.log" 2>/dev/null | tr -d '\r' | grep -v 'REQUEST' || true
 echo "result: $result after ${elapsed}s (screenshots and serial log in $work)"
 [ "$result" = pass ]

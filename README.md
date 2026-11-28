@@ -15,12 +15,12 @@ Early. The table says what exists and how far it has been verified.
 
 | Part | State |
 | --- | --- |
-| Live ISO build (`build/`) | Works: GNOME 50 on Wayland, Flatpak with Flathub, Firefox; 3.4 GB image |
-| Boot test in QEMU (`scripts/test-qemu.sh`) | Passes on UEFI and legacy BIOS, as DVD and as USB stick |
+| Live ISO build (`build/`) | Works: GNOME 50 on Wayland, Flatpak with Flathub, Chromium |
+| Boot test in QEMU (`scripts/test-qemu.sh`) | Passes on UEFI and legacy BIOS, as DVD and as USB stick; checks session, dock, pinned apps, Chromium and the applied scroll scale |
 | Installer safety rules (`installer/diskguard`) | Implemented as a library, 42 unit tests pass; not wired into an installer |
 | CI workflow (`.github/workflows/build-iso.yml`) | Written, never run |
 | Graphical installer (Calamares) | Not started |
-| GDX Dock and scroll shim preinstalled | Not started |
+| GDX Dock and scroll shim (`overlay/`) | Preinstalled and checked by the boot test; no settings GUI for the shim yet |
 | Proprietary driver detection | Not started |
 
 The live session has only been booted in a virtual machine, never on real
@@ -47,6 +47,24 @@ layers and only redo what changed.
 
 The test VM only ever sees a disk image file under `out/test`. No script in
 this repository writes to a physical disk.
+
+## What is on the ISO
+
+- **Desktop:** GNOME on Wayland with [GDX Dock](https://github.com/zerox80/gdx-dock)
+  enabled for every user by default. It can be turned off in Extensions.
+- **Scrolling:** the [libinput scroll shim](https://github.com/zerox80/LD_PRELOAD-shim)
+  is loaded into GNOME Shell with a vertical scale of 0.4. A user changes it in
+  `~/.config/libinput-scroll-shim/settings.conf`, for example `SCROLL_SCALE_Y=0.6`
+  or `SCROLL_DISABLE=1`; the change applies while scrolling, without logging out.
+- **Applications:** Flatpak with Flathub and GNOME Software as the app store.
+  Chromium is installed as a Flatpak, pinned to the dock and set as the default
+  browser. Flatpak applications are whatever Flathub serves on the day of the
+  build and update themselves afterwards.
+- **Packages of our own** live in [`overlay/`](overlay), a Portage repository
+  named `oboro`. Each ebuild pins an upstream commit and its checksum.
+
+The dock declares which GNOME Shell releases it supports. Its package carries
+the same bound, so a GNOME upgrade is held back until the dock supports it.
 
 ## Installer safety rules
 
@@ -96,9 +114,11 @@ recovery key at its next start.
   selection. English is the default system language.
 - A checkbox in the installer for proprietary multimedia components.
 - Proprietary drivers installed automatically when matching hardware is found.
-- [GDX Dock](https://github.com/zerox80/gdx-dock) preinstalled and enabled.
-- The [libinput scroll shim](https://github.com/zerox80/LD_PRELOAD-shim)
-  preinstalled with a default scale of 0.4, plus a settings GUI.
+- A settings GUI for the scroll shim.
+- A graphical updater: shows pending system, Flatpak and firmware updates,
+  installs them with one click through a background service, and resumes an
+  interrupted update after a power-off. A file system snapshot is taken before
+  each update so a broken one can be rolled back.
 - Secure Boot support.
 
 ## Layout
@@ -107,7 +127,9 @@ recovery key at its next start.
 distro.conf             name, version, pinned Gentoo snapshot
 build/Containerfile     the live system as cached container layers
 build/portage/          package sets, USE flags, make.conf
+build/flatpak-apps      Flatpak applications installed into the image
 build/rootfs-overlay/   files copied into the system as they are
+overlay/                Portage repository with our own packages
 build/build.sh          image -> squashfs -> hybrid ISO
 installer/diskguard/    safety rules for the installer
 installer/tests/        their tests

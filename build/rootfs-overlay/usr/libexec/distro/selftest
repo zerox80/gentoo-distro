@@ -1,20 +1,99 @@
 #!/bin/bash
 # Tells the test harness on the first serial port whether the live desktop
-# came up. Every line starts with DISTRO-SELFTEST so the harness can find it.
+# came up as intended. Every line starts with DISTRO-SELFTEST so the harness
+# can find it; the last line is PASS or FAIL.
 out=/dev/ttyS0
 [ -w "$out" ] || out=/dev/console
 say() { echo "DISTRO-SELFTEST: $*" > "$out"; }
 
+user=live
+dock=gdx-dock@zerox80.github.io
+failed=0
+check() { # <name> <ok|fail> <detail>
+    say "CHECK $2 $1: $3"
+    [ "$2" = ok ] || failed=1
+}
+as_user() {
+    runuser -u "$user" -- env LC_ALL=C XDG_RUNTIME_DIR="/run/user/$uid" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" "$@"
+}
+wait_for() { # <seconds> <command...>
+    local limit=$1; shift
+    for ((i = 0; i < limit; i += 2)); do "$@" && return 0; sleep 2; done
+    return 1
+}
+
 say "START $(. /etc/os-release && echo "$PRETTY_NAME") kernel $(uname -r)"
-for _ in $(seq 1 150); do
-    if pgrep -u live -x gnome-shell >/dev/null 2>&1; then
-        say "INFO session type: $(loginctl show-user live -p Display --value 2>/dev/null | xargs -r -I{} loginctl show-session {} -p Type --value 2>/dev/null)"
-        say "INFO failed units: $(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)"
-        say "PASS gnome-shell is running for the live user"
-        exit 0
-    fi
+
+# --- desktop ----------------------------------------------------------------
+if ! wait_for 300 pgrep -u "$user" -x gnome-shell >/dev/null 2>&1; then
+    say "INFO failed units: $(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)"
+    say "FAIL no gnome-shell for the live user after 300 s"
+    exit 1
+fi
+uid=$(id -u "$user")
+shell_pid=$(pgrep -u "$user" -x gnome-shell | head -n1)
+session=$(loginctl show-user "$user" -p Display --value 2>/dev/null)
+session_type=$(loginctl show-session "$session" -p Type --value 2>/dev/null)
+check "session" "$([ "$session_type" = wayland ] && echo ok || echo fail)" "type ${session_type:-unknown}"
+
+units=$(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)
+check "system units" "$([ -z "$units" ] && echo ok || echo fail)" "failed: ${units:-none}"
+
+# --- dock -------------------------------------------------------------------
+dock_state() { as_user gnome-extensions info "$dock" 2>/dev/null | sed -n 's/^ *State: *//p'; }
+dock_active() { [ "$(dock_state)" = ACTIVE ]; }
+wait_for 60 dock_active
+state=$(dock_state)
+check "dock" "$([ "$state" = ACTIVE ] && echo ok || echo fail)" "state ${state:-not found}"
+
+favorites=$(as_user gsettings get org.gnome.shell favorite-apps 2>/dev/null)
+case "$favorites" in
+    *org.chromium.Chromium.desktop*) check "pinned apps" ok "$favorites" ;;
+    *) check "pinned apps" fail "${favorites:-unreadable}" ;;
+esac
+
+# --- flatpak ----------------------------------------------------------------
+if flatpak info --system org.chromium.Chromium >/dev/null 2>&1 &&
+   [ -f /var/lib/flatpak/exports/share/applications/org.chromium.Chromium.desktop ]; then
+    check "chromium flatpak" ok "installed and exported"
+else
+    check "chromium flatpak" fail "not installed system-wide"
+fi
+
+# --- scroll shim ------------------------------------------------------------
+if grep -q liblibinput_scroll_shim "/proc/$shell_pid/maps" 2>/dev/null; then
+    check "shim loaded" ok "mapped into gnome-shell ($shell_pid)"
+else
+    check "shim loaded" fail "not mapped into gnome-shell ($shell_pid)"
+fi
+scale=$(tr '\0' '\n' < "/proc/$shell_pid/environ" | sed -n 's/^SCROLL_SCALE_Y=//p')
+check "shim default" "$([ "$scale" = 0.4 ] && echo ok || echo fail)" "SCROLL_SCALE_Y=${scale:-unset}"
+
+# End to end: turn on the shim's log through the per-user settings file, ask
+# the harness for wheel events, and read the scale the shim actually applied.
+conf="/home/$user/.config/libinput-scroll-shim"
+runuser -u "$user" -- mkdir -p "$conf"
+runuser -u "$user" -- sh -c "echo SCROLL_DEBUG=1 > '$conf/settings.conf'"
+since=$(date '+%Y-%m-%d %H:%M:%S')
+applied=""
+for _ in $(seq 1 30); do
+    say "REQUEST scroll"
     sleep 2
+    applied=$(journalctl "_PID=$shell_pid" --since "$since" --no-pager -o cat 2>/dev/null |
+        grep -a 'libinput_scroll_shim.*axis=vertical' | tail -n1)
+    [ -z "$applied" ] || break
 done
-say "INFO failed units: $(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)"
-say "FAIL no gnome-shell for the live user after 300 s"
-exit 1
+rm -f "$conf/settings.conf"
+case "$applied" in
+    *scale=0.400*) check "shim scaling" ok "${applied#*] }" ;;
+    "") check "shim scaling" fail "no scroll was logged by the shim" ;;
+    *) check "shim scaling" fail "${applied#*] }" ;;
+esac
+
+if [ "$failed" = 0 ]; then
+    say "PASS all checks"
+else
+    say "FAIL at least one check failed"
+fi
+exit "$failed"

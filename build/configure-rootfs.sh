@@ -15,6 +15,12 @@ systemctl enable gdm.service NetworkManager.service bluetooth.service \
     systemd-timesyncd.service distro-live-setup.service distro-selftest.service
 systemctl set-default graphical.target
 
+# --- desktop defaults --------------------------------------------------------
+# Enabled for every user by default; anyone can still turn it off in Extensions.
+eselect gnome-shell-extensions enable gdx-dock@zerox80.github.io
+# Picks up the overrides under /usr/share/glib-2.0/schemas (pinned apps).
+glib-compile-schemas /usr/share/glib-2.0/schemas
+
 # --- live initramfs --------------------------------------------------------
 # A second initramfs that can find and mount the squashfs on the ISO. The
 # regular one, built by the kernel package, stays for the installed system.
