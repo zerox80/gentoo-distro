@@ -1,0 +1,242 @@
+"""The updater's work: looking for updates and installing them.
+
+``check`` refreshes the package information and lists what is pending.
+``apply`` installs it in phases: restore point, download, install, finish.
+The phase is written to disk before it starts. If the machine is switched off
+in the middle, ``apply(resume=True)`` at the next start redoes that phase and
+goes on from there. Every phase is safe to repeat: packages that are already
+up to date are skipped, and a package cut off half-way is installed again.
+"""
+from __future__ import annotations
+
+import fcntl
+import json
+import os
+import re
+import subprocess
+import time
+from pathlib import Path
+
+from . import emerge, flatpak, snapshots, state
+
+LOCK_FILE = Path("/run/oboro-updater/lock")
+DOWNLOAD_ATTEMPTS = 6
+DOWNLOAD_RETRY_SECONDS = 30
+
+
+class UpdateError(Exception):
+    """An update step failed in a way the user should be told about."""
+
+
+def run_logged(argv: list[str], on_line=None) -> tuple[int, str]:
+    """Run a command, append its output to the log, return (code, output)."""
+    state.LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    output: list[str] = []
+    with open(state.LOG_FILE, "a") as log:
+        log.write(f"\n[{state.now()}] $ {' '.join(argv)}\n")
+        log.flush()
+        try:
+            process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                       stdin=subprocess.DEVNULL, text=True, errors="replace")
+        except OSError as exc:
+            log.write(f"{exc}\n")
+            return 127, str(exc)
+        for line in process.stdout:
+            log.write(line)
+            output.append(line)
+            if on_line:
+                on_line(line.rstrip("\n"))
+        code = process.wait()
+        log.write(f"[exit {code}]\n")
+    return code, "".join(output)
+
+
+def newest_kernel(modules_dir: Path = Path("/lib/modules")) -> str | None:
+    def key(name: str):
+        return [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", name)]
+    try:
+        names = sorted((p.name for p in modules_dir.iterdir() if p.is_dir()), key=key)
+    except OSError:
+        return None
+    return names[-1] if names else None
+
+
+class Updater:
+    def __init__(self, run=run_logged, sleep=time.sleep):
+        self.run = run
+        self.sleep = sleep
+        self.snapshots = snapshots.Snapshots(lambda argv: run(argv))
+        self.status = state.load_status()
+
+    # --- status ---------------------------------------------------------------
+
+    def publish(self, **changes) -> None:
+        self.status.update(changes)
+        state.write_json(state.STATUS_FILE, self.status)
+
+    def _progress(self, phase_message: str):
+        def on_line(line: str) -> None:
+            found = emerge.parse_progress(line)
+            if found:
+                step, current, total, item = found
+                self.publish(message=phase_message,
+                             progress={"current": current, "total": total, "item": item, "step": step})
+        return on_line
+
+    def _lock(self):
+        LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(LOCK_FILE, "w")
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise UpdateError("the updater is already running") from None
+        return handle
+
+    # --- looking --------------------------------------------------------------
+
+    def _pending(self) -> tuple[list[dict], str | None]:
+        """What Portage would change, and an error if it cannot work it out."""
+        code, output = self.run(emerge.pretend_argv())
+        updates = [u.as_dict() for u in emerge.parse_pretend(output)]
+        if code != 0 and not updates:
+            tail = [l for l in output.strip().splitlines() if l.strip()][-6:]
+            return [], "\n".join(tail) or "Portage could not work out the updates"
+        return updates, None
+
+    def check(self, sync: bool = True) -> dict:
+        lock = self._lock()
+        try:
+            self.publish(phase="checking", message="Looking for updates", progress=None, error=None)
+            notes = []
+            if sync:
+                code, _ = self.run(["emerge", "--sync", "--quiet"])
+                if code != 0:
+                    notes.append("The package information could not be refreshed; "
+                                 "is this computer online?")
+            system, error = self._pending()
+
+            code, output = self.run(flatpak.list_argv())
+            apps = flatpak.parse_updates(output) if code == 0 else []
+
+            firmware = []
+            code, output = self.run(["fwupdmgr", "get-updates", "--json", "--no-unreported-check"])
+            if code == 0:
+                try:
+                    for device in json.loads(output).get("Devices", []):
+                        for release in device.get("Releases", [])[:1]:
+                            firmware.append({"name": device.get("Name", "Device"),
+                                             "new": release.get("Version", "")})
+                except ValueError:
+                    pass
+
+            updates = {"system": system, "flatpak": apps, "firmware": firmware}
+            total = sum(len(v) for v in updates.values())
+            self.publish(
+                phase="failed" if error else ("ready" if total else "idle"),
+                message=" ".join(notes), error=error, updates=updates, checked_at=state.now(),
+                running_snapshot=snapshots.running_snapshot(self.snapshots.root()),
+                failed_packages=[],
+            )
+            state.write_json(state.LAST_CHECK_FILE, self.status)
+            return self.status
+        finally:
+            lock.close()
+
+    # --- installing -----------------------------------------------------------
+
+    def apply(self, resume: bool = False) -> dict:
+        lock = self._lock()
+        try:
+            saved = state.read_json(state.STATE_FILE) if resume else {}
+            if resume and not saved:
+                return self.status          # nothing was interrupted
+            work = saved or {"started_at": state.now(), "snapshot": None, "phase": None}
+            start = state.PHASES.index(state.next_phase(work.get("phase")))
+            self.publish(error=None, failed_packages=[], finished_at=None,
+                         snapshot=work.get("snapshot"))
+            try:
+                for phase in state.PHASES[start:]:
+                    # Recorded first: after a power cut this is the phase to redo.
+                    work["phase"] = phase
+                    state.write_json(state.STATE_FILE, work, mode=0o600)
+                    getattr(self, f"_phase_{phase}")(work, resume)
+            except UpdateError as exc:
+                state.STATE_FILE.unlink(missing_ok=True)
+                self.publish(phase="failed", error=str(exc), progress=None, message="")
+                return self.status
+            state.STATE_FILE.unlink(missing_ok=True)
+
+            system, _ = self._pending()
+            self.status["updates"]["system"] = system
+            self.status["updates"]["flatpak"] = []
+            running = os.uname().release
+            newest = newest_kernel()
+            self.publish(phase="done", progress=None, finished_at=state.now(),
+                         restart_required=bool(newest and newest != running),
+                         message="")
+            state.write_json(state.LAST_CHECK_FILE, self.status)
+            return self.status
+        finally:
+            lock.close()
+
+    def _phase_snapshot(self, work: dict, resume: bool) -> None:
+        self.publish(phase="snapshot", message="Creating a restore point", progress=None)
+        name = work.get("snapshot")
+        if name and self.snapshots.exists(name):
+            return                          # taken before the interruption
+        name = snapshots.snapshot_name(time.localtime())
+        try:
+            created = self.snapshots.create(name)
+        except snapshots.SnapshotError as exc:
+            raise UpdateError(f"The restore point could not be created: {exc}") from exc
+        work["snapshot"] = name if created else None
+        state.write_json(state.STATE_FILE, work, mode=0o600)
+        self.publish(snapshot=work["snapshot"])
+
+    def _phase_downloading(self, work: dict, resume: bool) -> None:
+        self.publish(phase="downloading", message="Downloading updates", progress=None)
+        # Right after a restart the network may not be up yet.
+        attempts = DOWNLOAD_ATTEMPTS if resume else 1
+        for attempt in range(attempts):
+            code, _ = self.run(emerge.fetch_argv(), self._progress("Downloading updates"))
+            if code == 0:
+                return
+            if attempt + 1 < attempts:
+                self.publish(message="Waiting for the network")
+                self.sleep(DOWNLOAD_RETRY_SECONDS)
+        raise UpdateError("The updates could not be downloaded. Is this computer online?")
+
+    def _phase_installing(self, work: dict, resume: bool) -> None:
+        self.publish(phase="installing", message="Installing updates", progress=None)
+        code, output = self.run(emerge.install_argv(), self._progress("Installing updates"))
+        failed = emerge.parse_failed(output)
+        if code != 0 and not failed:
+            tail = [l for l in output.strip().splitlines() if l.strip()][-6:]
+            raise UpdateError("The updates could not be installed:\n" + "\n".join(tail))
+        self.publish(failed_packages=failed)
+
+    def _phase_finishing(self, work: dict, resume: bool) -> None:
+        self.publish(phase="finishing", message="Finishing", progress=None)
+        self.run(["emerge", "--ask=n", "--getbinpkg", "--quiet-build=y", "--color=n",
+                  "@preserved-rebuild"])
+        self.run(flatpak.update_argv())
+        # A new kernel only starts once the boot menu knows about it.
+        if Path("/boot/grub/grub.cfg").exists():
+            self.run(["grub-mkconfig", "-o", "/boot/grub/grub.cfg"])
+
+    # --- restore points -------------------------------------------------------
+
+    def keep_snapshot(self, name: str | None = None) -> str:
+        lock = self._lock()
+        try:
+            kept = self.snapshots.keep(name)
+            self.publish(message=f"The restore point of {snapshots.label(kept)} is now the "
+                                 "system. Restart to finish.", restart_required=True)
+            return kept
+        finally:
+            lock.close()
+
+    def boot(self) -> None:
+        """Housekeeping at every start."""
+        self.snapshots.clear_boot_once()
+        self.publish(running_snapshot=snapshots.running_snapshot(self.snapshots.root()))

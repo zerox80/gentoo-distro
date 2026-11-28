@@ -1,0 +1,258 @@
+"""Restore points: a snapshot of the system taken before each update.
+
+The installer puts the system on btrfs in the subvolume ``@`` and user data
+in ``@home``. A restore point is a writable snapshot of ``@`` under
+``@snapshots``; ``@home`` is not part of it, so going back to a restore point
+never touches the user's files. Each restore point gets an entry in the boot
+menu and starts with the kernel it was taken with.
+
+Going back is two steps. Starting a restore point from the boot menu only
+runs it. ``keep`` then makes it the system for good: the current ``@`` is set
+aside under ``@snapshots`` and the restore point becomes the new ``@``.
+"""
+from __future__ import annotations
+
+import re
+import time
+from pathlib import Path
+
+SNAPSHOTS = "@snapshots"
+PREFIX = "update-"
+KEEP = 3
+TOP = Path("/run/oboro-updater/top")
+SUBMENU_ID = "oboro-restore"
+
+
+class SnapshotError(Exception):
+    pass
+
+
+# --- pure helpers ------------------------------------------------------------
+
+def parse_root(findmnt_line: str) -> dict | None:
+    """``findmnt -n -o SOURCE,FSTYPE,UUID /`` -> device, subvolume, type, UUID."""
+    fields = findmnt_line.split()
+    if len(fields) != 3:
+        return None
+    match = re.match(r"^(?P<device>[^\[]+)(?:\[(?P<subvol>[^\]]*)\])?$", fields[0])
+    if not match:
+        return None
+    return {
+        "device": match["device"],
+        "subvol": (match["subvol"] or "").lstrip("/"),
+        "fstype": fields[1],
+        "uuid": fields[2],
+    }
+
+
+def running_snapshot(root: dict | None) -> str | None:
+    """Name of the restore point the system was started from, if any."""
+    if root and root["subvol"].startswith(SNAPSHOTS + "/"):
+        return root["subvol"].split("/", 1)[1]
+    return None
+
+
+def snapshot_name(when: time.struct_time) -> str:
+    return PREFIX + time.strftime("%Y%m%d-%H%M%S", when)
+
+
+def label(name: str) -> str:
+    """'update-20261128-140355' -> '2026-11-28 14:03'."""
+    match = re.match(rf"^{PREFIX}(\d{{4}})(\d\d)(\d\d)-(\d\d)(\d\d)\d\d$", name)
+    return "{}-{}-{} {}:{}".format(*match.groups()) if match else name
+
+
+def fstab_for(text: str, subvol: str) -> str:
+    """fstab with the root entry pointing at ``subvol``. A system started from
+    a snapshot would otherwise be told by its own fstab that it is ``@``."""
+    lines = []
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) >= 4 and not line.lstrip().startswith("#") and fields[1] == "/":
+            fields[3] = re.sub(r"subvol=[^,]+", f"subvol={subvol}", fields[3])
+            line = "  ".join(fields)
+        lines.append(line)
+    return "\n".join(lines) + "\n"
+
+
+def kernel_args(cmdline: str) -> list[str]:
+    """The running kernel's arguments, minus the ones that name the root."""
+    skip = ("BOOT_IMAGE=", "root=", "rootflags=", "initrd=")
+    return [a for a in cmdline.split() if not a.startswith(skip) and a not in ("ro", "rw")]
+
+
+def boot_files(names: list[str]) -> tuple[str, list[str]] | None:
+    """Newest kernel in a /boot listing and the initrds that go with it,
+    microcode first."""
+    def version_key(name: str):
+        return [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", name)]
+
+    kernels = sorted((n for n in names if re.match(r"^(kernel|vmlinuz)-", n) and not n.endswith(".old")),
+                     key=version_key)
+    if not kernels:
+        return None
+    kernel = kernels[-1]
+    version = kernel.split("-", 1)[1]
+    initrds = [n for n in ("intel-uc.img", "amd-uc.img") if n in names]
+    for candidate in (f"initramfs-{version}.img", f"initrd.img-{version}"):
+        if candidate in names:
+            initrds.append(candidate)
+            break
+    return kernel, initrds
+
+
+def custom_cfg(uuid: str, entries: list[dict], args: list[str]) -> str:
+    """GRUB's custom.cfg with one boot entry per restore point, newest first.
+    ``entries``: {"name", "kernel", "initrds"}."""
+    lines = ["# Written by the Oboro OS updater; replaced whenever restore points change."]
+    if not entries:
+        return lines[0] + "\n"
+    lines.append(f'submenu "Oboro OS restore points" --id {SUBMENU_ID} {{')
+    for entry in entries:
+        base = f"/{SNAPSHOTS}/{entry['name']}/boot"
+        subvol = f"{SNAPSHOTS}/{entry['name']}"
+        lines += [
+            f'menuentry "Before the update of {label(entry["name"])}" --id oboro-{entry["name"]} {{',
+            "    insmod part_gpt",
+            "    insmod btrfs",
+            f"    search --no-floppy --fs-uuid --set=root {uuid}",
+            f"    linux {base}/{entry['kernel']} root=UUID={uuid} ro rootflags=subvol={subvol} "
+            + " ".join(args),
+        ]
+        if entry["initrds"]:
+            lines.append("    initrd " + " ".join(f"{base}/{i}" for i in entry["initrds"]))
+        lines.append("}")
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def to_prune(names: list[str], keep: int = KEEP) -> list[str]:
+    """Restore points beyond the newest ``keep``."""
+    ours = sorted(n for n in names if n.startswith(PREFIX))
+    return ours[:-keep] if keep else ours
+
+
+# --- operations (need root) --------------------------------------------------
+
+class Snapshots:
+    def __init__(self, run):
+        """``run(argv) -> (returncode, output)``."""
+        self.run = run
+
+    def _do(self, argv) -> str:
+        code, output = self.run([str(a) for a in argv])
+        if code != 0:
+            raise SnapshotError(f"{argv[0]} failed: {output.strip().splitlines()[-1:] or ['']}")
+        return output
+
+    def root(self) -> dict | None:
+        code, output = self.run(["findmnt", "-n", "-o", "SOURCE,FSTYPE,UUID", "/"])
+        root = parse_root(output.strip()) if code == 0 else None
+        return root if root and root["fstype"] == "btrfs" else None
+
+    def _mount_top(self, root: dict) -> Path:
+        TOP.mkdir(parents=True, exist_ok=True)
+        if not TOP.is_mount():
+            self._do(["mount", "-o", "subvolid=5", root["device"], TOP])
+        return TOP
+
+    def _unmount_top(self) -> None:
+        if TOP.is_mount():
+            self.run(["umount", str(TOP)])
+
+    def _names(self, top: Path) -> list[str]:
+        directory = top / SNAPSHOTS
+        return sorted(p.name for p in directory.iterdir()) if directory.is_dir() else []
+
+    def _write_menu(self, top: Path, root: dict) -> None:
+        entries = []
+        for name in sorted((n for n in self._names(top) if n.startswith(PREFIX)), reverse=True):
+            boot = top / SNAPSHOTS / name / "boot"
+            files = boot_files([p.name for p in boot.iterdir()]) if boot.is_dir() else None
+            if files:
+                entries.append({"name": name, "kernel": files[0], "initrds": files[1]})
+        args = kernel_args(Path("/proc/cmdline").read_text())
+        target = top / "@/boot/grub/custom.cfg"
+        if target.parent.is_dir():
+            target.write_text(custom_cfg(root["uuid"], entries, args))
+
+    def exists(self, name: str) -> bool:
+        root = self.root()
+        if root is None:
+            return False
+        try:
+            return (self._mount_top(root) / SNAPSHOTS / name).is_dir()
+        finally:
+            self._unmount_top()
+
+    def create(self, name: str) -> bool:
+        """Snapshot the running system. Returns False where that is not
+        possible (root is not btrfs); the update then goes ahead without."""
+        root = self.root()
+        if root is None or not root["subvol"]:
+            return False
+        try:
+            top = self._mount_top(root)
+            if not (top / SNAPSHOTS).is_dir():
+                self._do(["btrfs", "subvolume", "create", top / SNAPSHOTS])
+            target = top / SNAPSHOTS / name
+            if not target.is_dir():
+                self._do(["btrfs", "subvolume", "snapshot", top / root["subvol"], target])
+                fstab = target / "etc/fstab"
+                fstab.write_text(fstab_for(fstab.read_text(), f"{SNAPSHOTS}/{name}"))
+            for old in to_prune(self._names(top)):
+                self._do(["btrfs", "subvolume", "delete", top / SNAPSHOTS / old])
+            self._write_menu(top, root)
+            self._do(["sync"])
+        finally:
+            self._unmount_top()
+        return True
+
+    def keep(self, name: str | None = None) -> str:
+        """Make a restore point the permanent system. Without a name: the one
+        the system is running from. Takes effect at the next start."""
+        root = self.root()
+        if root is None:
+            raise SnapshotError("the system is not on btrfs")
+        name = name or running_snapshot(root)
+        if not name:
+            raise SnapshotError("no restore point was named and none is running")
+        try:
+            top = self._mount_top(root)
+            source = top / SNAPSHOTS / name
+            if not source.is_dir():
+                raise SnapshotError(f"there is no restore point {name}")
+            replaced = top / SNAPSHOTS / ("replaced-" + time.strftime("%Y%m%d-%H%M%S"))
+            (top / "@").rename(replaced)
+            self._do(["btrfs", "subvolume", "snapshot", source, top / "@"])
+            fstab = top / "@/etc/fstab"
+            fstab.write_text(fstab_for(fstab.read_text(), "@"))
+            # Only the system just set aside is kept; older ones go.
+            for old in sorted(n for n in self._names(top) if n.startswith("replaced-"))[:-1]:
+                self._do(["btrfs", "subvolume", "delete", top / SNAPSHOTS / old])
+            self._write_menu(top, root)
+            self.clear_boot_once(top)
+            self._do(["sync"])
+        finally:
+            self._unmount_top()
+        return name
+
+    def clear_boot_once(self, top: Path | None = None) -> None:
+        """Forget a one-time boot choice. GRUB cannot write to btrfs, so a
+        "start this entry once" would otherwise be used at every start."""
+        root = self.root()
+        if root is None:
+            return
+        mounted_here = top is None
+        try:
+            top = top or self._mount_top(root)
+            env = top / "@/boot/grub/grubenv"
+            if env.exists() and b"next_entry=" in env.read_bytes():
+                self.run(["grub-editenv", str(env), "unset", "next_entry"])
+        finally:
+            if mounted_here:
+                self._unmount_top()
+
+    def boot_once(self, name: str) -> None:
+        """Start a restore point at the next boot (and only that one)."""
+        self._do(["grub-reboot", f"{SUBMENU_ID}>oboro-{name}"])

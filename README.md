@@ -21,6 +21,7 @@ Early. The table says what exists and how far it has been verified.
 | Installer (`installer/`) | Installs on UEFI in three ways, each verified end to end in a VM: see below |
 | Installer on legacy BIOS | Layout and rules are written and unit-tested, never run |
 | CI workflow (`.github/workflows/build-iso.yml`) | Written, never run |
+| Updater (`updater/`) | Work in progress: the core is written, it is not on the ISO and has never run |
 | NVIDIA driver and media formats from the medium | Install and are checked in a VM; the driver has never driven a real card |
 
 Everything has only been run in virtual machines, never on real hardware.
