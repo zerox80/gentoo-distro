@@ -16,15 +16,14 @@ Early. The table says what exists and how far it has been verified.
 | Part | State |
 | --- | --- |
 | Live ISO build (`build/`) | Works: GNOME 50 on Wayland, Flatpak with Flathub, Chromium |
-| Boot test in QEMU (`scripts/test-qemu.sh`) | Passes on UEFI and legacy BIOS, as DVD and as USB stick; checks session, dock, pinned apps, Chromium and the applied scroll scale |
-| Installer safety rules (`installer/diskguard`) | Implemented as a library, 42 unit tests pass; not wired into an installer |
-| CI workflow (`.github/workflows/build-iso.yml`) | Written, never run |
-| Graphical installer (Calamares) | Not started |
+| Boot test (`scripts/test-qemu.sh`) | Passes on UEFI and legacy BIOS, as DVD and as USB stick; checks session, dock, pinned apps, Chromium and the applied scroll scale |
 | GDX Dock and scroll shim (`overlay/`) | Preinstalled and checked by the boot test; no settings GUI for the shim yet |
+| Installer (`installer/`) | Installs on UEFI in three ways, each verified end to end in a VM: see below |
+| Installer on legacy BIOS | Layout and rules are written and unit-tested, never run |
+| CI workflow (`.github/workflows/build-iso.yml`) | Written, never run |
 | Proprietary driver detection | Not started |
 
-The live session has only been booted in a virtual machine, never on real
-hardware. The ISO cannot install anything yet.
+Everything has only been run in virtual machines, never on real hardware.
 
 ## Building and testing
 
@@ -37,6 +36,8 @@ build/build.sh --latest   # ISO from today's Gentoo
 scripts/test-qemu.sh         # boot the ISO headless, pass or fail
 scripts/test-qemu.sh --gui   # boot the ISO in a window
 scripts/test-qemu.sh --bios --usb   # legacy BIOS, ISO presented as a USB stick
+scripts/test-install.sh isolated     # install unattended and verify (also: whole-disk, alongside)
+scripts/try-installer.sh     # try the installer by hand against simulated disks
 python3 -m pytest installer/tests
 ```
 
@@ -66,20 +67,41 @@ this repository writes to a physical disk.
 The dock declares which GNOME Shell releases it supports. Its package carries
 the same bound, so a GNOME upgrade is held back until the dock supports it.
 
-## Installer safety rules
+## The installer
 
-The installer must work for every case: a whole disk, dual boot next to
-Windows, a second internal disk, an external SSD. In none of them may a system
-that is already installed break unless the user explicitly chose to erase it.
-These are the rules. They live in [`installer/diskguard`](installer/diskguard)
-as pure functions and each one has a test.
+"Install Oboro OS" in the live session's dock opens a short disk wizard and
+then [Calamares](https://calamares.io) for language, keyboard, time zone and
+the user account. The wizard asks which disk, how to use it, and for the
+confirmations that choice needs; it writes nothing. The installation itself
+starts only after Calamares' own final confirmation.
+
+Three ways of installing exist:
+
+- **External disk.** The system and its boot loader go on that disk only. It
+  also starts on other computers.
+- **Whole internal disk.**
+- **Next to what is there**, in unallocated space of a disk or in place of a
+  partition the user picks. There is no resizing of existing partitions: space
+  is freed beforehand, for Windows from inside Windows.
+
+The installed system is a copy of the live system on btrfs (subvolumes `@`
+and `@home`, zstd compression) with GRUB as boot loader.
+
+### Safety rules
+
+In none of these may a system that is already installed break unless the user
+explicitly chose to erase it. The rules live in
+[`installer/diskguard`](installer/diskguard) as pure functions, each with a
+test, and [`installer/oboro_installer`](installer/oboro_installer) carries
+them out.
 
 1. **Nothing is erased by default.** Erasing a disk that holds data needs a
    confirmation naming that exact disk. Erasing a disk that holds Windows needs
    a second, separate confirmation.
 2. **Only the target disk is written.** Every other disk is switched to
    read-only at the block layer for the duration of the installation, so the
-   kernel refuses the write whichever tool attempts it.
+   kernel refuses the write whichever tool attempts it. The installer checks
+   that the kernel reports the block before it partitions anything.
 3. **An external disk is installed in isolated mode.** Its boot loader goes to
    its own EFI system partition, in the removable-media path, and no boot entry
    is written to the computer's firmware. The firmware variables are mounted
@@ -89,30 +111,58 @@ as pure functions and each one has a test.
 5. **A shared EFI system partition is never formatted, resized or deleted.**
    The installer adds its own directory. It does not touch `EFI/Microsoft` or
    the fallback loader `EFI/BOOT/BOOTX64.EFI`. The partition's files and every
-   disk's partition table are backed up before the first write.
-6. **BitLocker volumes are never resized, formatted or replaced** in a dual
-   boot installation. Shrinking one has to be done from Windows.
+   disk's partition table are backed up before the first write and kept in
+   `/var/lib/oboro-installer/backup` of the installed system.
+6. **BitLocker volumes are never resized, formatted or replaced** in an
+   installation next to Windows.
 7. **With BitLocker present, the user confirms they have the recovery key**
    before anything that Windows could notice is changed.
 8. **A BitLocker Windows is not chain-loaded from the boot menu.** Starting it
    through another boot loader changes the measured boot path and makes
    Windows ask for the recovery key. It is started from the firmware boot menu.
-9. **Dual boot next to Windows on legacy BIOS is refused**, because it would
+9. **Installing next to Windows on legacy BIOS is refused**, because it would
    overwrite the Windows boot code in the MBR.
+10. **The result is checked before the installer reports success.** Every
+    partition that was to be kept must have the same position, size, type and
+    identifier as before, and after an isolated installation the firmware's
+    boot entries must be unchanged.
 
-The rules are not wired into an installer yet. That happens together with the
-Calamares integration, where each rule also gets an end-to-end test in a VM
-with a simulated Windows and BitLocker disk layout.
+### How this is tested
 
-One limitation to know about today: the ISO is not signed for Secure Boot.
-Turning Secure Boot off on a machine with BitLocker makes Windows ask for the
-recovery key at its next start.
+`scripts/test-install.sh` runs a real installation in a VM for each of the
+three ways. The VM's internal disk is an image built by
+`scripts/make-windows-disk.py`: an EFI system partition with Microsoft's boot
+files, a Microsoft reserved partition, a volume that `blkid` identifies as
+BitLocker, unallocated space and a recovery partition. After installing, and
+again after booting the installed system next to it, the image is compared
+with a snapshot taken before:
+
+| Installation | Windows disk afterwards | Installed system |
+| --- | --- | --- |
+| External disk | every byte identical | boots on a VM with fresh firmware and no other disk |
+| Whole second disk | every byte identical | boots through its firmware entry |
+| Next to Windows | partitions byte-identical, every existing ESP file identical, one new partition, new files only under `EFI/oboro` | boots through its firmware entry |
+
+The unattended test runs the same Calamares jobs as the interactive installer
+without its pages. The pages themselves have been clicked through by hand in
+a VM, not by an automated test.
+
+Known limits:
+
+- The ISO is not signed for Secure Boot. Turning Secure Boot off on a machine
+  with BitLocker makes Windows ask for the recovery key at its next start.
+- Calamares' summary page does not list the disk plan; the wizard's last page
+  does.
+- No disk encryption and no manual partitioning yet.
+- The installer's own packages stay on the installed system; they are not
+  removed after the installation.
+- The simulated disk is not Windows. That a real Windows starts unharmed
+  afterwards follows from the comparison above, but has not been observed.
 
 ## Planned
 
-- Calamares as the graphical installer, with language, keyboard and time zone
-  selection. English is the default system language.
 - A checkbox in the installer for proprietary multimedia components.
+- Disk encryption, and the disk plan on the installer's summary page.
 - Proprietary drivers installed automatically when matching hardware is found.
 - A settings GUI for the scroll shim.
 - A graphical updater: shows pending system, Flatpak and firmware updates,
@@ -120,6 +170,12 @@ recovery key at its next start.
   interrupted update after a power-off. A file system snapshot is taken before
   each update so a broken one can be rolled back.
 - Secure Boot support.
+- A graphical installer for `.deb` and `.rpm` files: double-click, install,
+  and the program appears in the application menu like any other. A package
+  that brings everything it needs is installed into the system and tracked by
+  Portage. One that depends on libraries Gentoo does not have is installed
+  with its native package manager in a container (Distrobox), invisibly to
+  the user, with its launcher exported to the application menu.
 
 ## Layout
 
@@ -132,6 +188,11 @@ build/rootfs-overlay/   files copied into the system as they are
 overlay/                Portage repository with our own packages
 build/build.sh          image -> squashfs -> hybrid ISO
 installer/diskguard/    safety rules for the installer
-installer/tests/        their tests
+installer/oboro_installer/  partitioning, boot loader and final verification
+installer/wizard/       disk wizard (GTK 4)
+installer/calamares/    Calamares jobs and configuration
+installer/tests/        unit tests
 scripts/test-qemu.sh    boot test
+scripts/test-install.sh installation tests against a simulated Windows disk
+scripts/try-installer.sh  the same VM with a window, for trying by hand
 ```

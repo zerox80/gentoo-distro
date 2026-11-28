@@ -1,0 +1,117 @@
+# Shared by the test scripts; source it, do not run it.
+#
+# Starts QEMU virtual machines for testing. A VM only ever sees image files
+# under ./out; nothing here opens a physical disk.
+
+VM_MEMORY=${MEMORY:-4096}
+VM_CPUS=${CPUS:-4}
+VM_PID=""
+
+vm_find_firmware() { # sets VM_OVMF_CODE and VM_OVMF_VARS
+    local dir pair
+    for dir in /usr/share/edk2/ovmf /usr/share/OVMF /usr/share/edk2-ovmf/x64 /usr/share/qemu; do
+        for pair in OVMF_CODE.fd:OVMF_VARS.fd OVMF_CODE_4M.fd:OVMF_VARS_4M.fd; do
+            if [ -f "$dir/${pair%%:*}" ] && [ -f "$dir/${pair##*:}" ]; then
+                VM_OVMF_CODE=$dir/${pair%%:*}
+                VM_OVMF_VARS=$dir/${pair##*:}
+                return 0
+            fi
+        done
+    done
+    echo "UEFI firmware (OVMF) not found" >&2
+    return 1
+}
+
+# vm_args <workdir> <uefi|bios>: fills the array VM_ARGS with everything but
+# the disks. For UEFI the variable store is $workdir/OVMF_VARS.fd; an existing
+# one is kept, which is how a firmware boot entry survives into the next boot.
+vm_args() {
+    local work=$1 firmware=$2
+    VM_ARGS=(
+        -machine q35 -smp "$VM_CPUS" -m "$VM_MEMORY"
+        -device virtio-vga
+        -device qemu-xhci,id=xhci -device usb-tablet
+        -netdev user,id=net0 -device virtio-net-pci,netdev=net0
+        -serial "file:$work/serial.log"
+        -qmp "unix:$work/qmp.sock,server=on,wait=off"
+    )
+    if [ -w /dev/kvm ]; then
+        VM_ARGS+=(-accel kvm -cpu host)
+    else
+        echo "warning: /dev/kvm is not usable, falling back to slow emulation" >&2
+        VM_ARGS+=(-accel tcg -cpu max)
+    fi
+    if [ "$firmware" = uefi ]; then
+        vm_find_firmware || return 1
+        [ -f "$work/OVMF_VARS.fd" ] || cp "$VM_OVMF_VARS" "$work/OVMF_VARS.fd"
+        VM_ARGS+=(-drive "if=pflash,format=raw,unit=0,readonly=on,file=$VM_OVMF_CODE"
+                  -drive "if=pflash,format=raw,unit=1,file=$work/OVMF_VARS.fd")
+    fi
+}
+
+# A systemd credential, readable in the guest under /run/credentials/@system.
+vm_credential() { # <name> <value>
+    VM_ARGS+=(-smbios "type=11,value=io.systemd.credential:$1=$2")
+}
+
+# vm_overlay <workdir>: hand the working tree's installer files and system
+# files to the live system, which lays them over its own at boot. For trying a
+# change without rebuilding the ISO; such a run does not test the ISO as built.
+vm_overlay() {
+    tar -cf "$1/overlay.tar" --owner=0 --group=0 --exclude=__pycache__ \
+        --transform 's,^installer/diskguard,usr/lib/oboro-installer/diskguard,' \
+        --transform 's,^installer/oboro_installer,usr/lib/oboro-installer/oboro_installer,' \
+        --transform 's,^installer/calamares,usr/lib/oboro-installer/calamares,' \
+        --transform 's,^installer/wizard,usr/lib/oboro-installer/wizard,' \
+        installer/diskguard installer/oboro_installer installer/calamares installer/wizard \
+        -C build/rootfs-overlay .
+    VM_ARGS+=(-fw_cfg "name=opt/oboro/overlay.tar,file=$1/overlay.tar")
+    vm_credential distro.overlay 1
+}
+
+vm_start() { # <workdir>; uses VM_ARGS
+    local work=$1
+    rm -f "$work/serial.log" "$work/qmp.sock" "$work/qemu.pid"
+    qemu-system-x86_64 "${VM_ARGS[@]}" -display none -daemonize -pidfile "$work/qemu.pid"
+    VM_PID=$(cat "$work/qemu.pid")
+}
+
+vm_running() { [ -n "$VM_PID" ] && kill -0 "$VM_PID" 2>/dev/null; }
+
+vm_stop() {
+    vm_running && kill "$VM_PID" 2>/dev/null
+    VM_PID=""
+}
+
+vm_screenshot() { # <workdir> <name>; PNG where QEMU supports it, PPM otherwise
+    scripts/qmp.py "$1/qmp.sock" screendump \
+        "{\"filename\": \"$PWD/$1/$2.png\", \"format\": \"png\"}" >/dev/null 2>&1 ||
+    scripts/qmp.py "$1/qmp.sock" screendump \
+        "{\"filename\": \"$PWD/$1/$2.ppm\"}" >/dev/null 2>&1 || true
+}
+
+# vm_wait <workdir> <seconds> <tag>: waits for "<tag>: PASS" or "<tag>: FAIL"
+# on the serial port. Sets VM_RESULT to pass, fail, timeout or "qemu exited",
+# and VM_ELAPSED. Sends a mouse wheel notch whenever the guest asks for one.
+vm_wait() {
+    local work=$1 timeout=$2 tag=$3
+    local wheel='{"events": [{"type": "btn", "data": {"down": true, "button": "wheel-down"}},
+                             {"type": "btn", "data": {"down": false, "button": "wheel-down"}}]}'
+    VM_RESULT=timeout
+    SECONDS=0
+    while [ "$SECONDS" -lt "$timeout" ]; do
+        sleep 2
+        if grep -q -a "$tag: PASS" "$work/serial.log" 2>/dev/null; then VM_RESULT=pass; break; fi
+        if grep -q -a "$tag: FAIL" "$work/serial.log" 2>/dev/null; then VM_RESULT=fail; break; fi
+        vm_running || { VM_RESULT="qemu exited"; break; }
+        [ $((SECONDS % 30)) -ge 2 ] || vm_screenshot "$work" progress
+        if grep -q -a "$tag: REQUEST scroll" "$work/serial.log" 2>/dev/null; then
+            scripts/qmp.py "$work/qmp.sock" input-send-event "$wheel" >/dev/null 2>&1 || true
+        fi
+    done
+    VM_ELAPSED=$SECONDS
+}
+
+vm_report() { # <workdir> <tag>: print what the guest reported
+    grep -a "$2" "$1/serial.log" 2>/dev/null | tr -d '\r' | grep -v 'REQUEST' || true
+}

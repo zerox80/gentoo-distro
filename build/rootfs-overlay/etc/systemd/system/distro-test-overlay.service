@@ -1,0 +1,16 @@
+[Unit]
+Description=Apply the test harness's development overlay
+# Only when the harness asks for it through a systemd credential
+# (QEMU: -smbios type=11,value=io.systemd.credential:distro.overlay=1).
+ConditionCredential=distro.overlay
+ConditionKernelCommandLine=rd.live.image
+After=local-fs.target
+Before=distro-live-setup.service distro-selftest.service distro-installtest.service display-manager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/distro/apply-test-overlay
+
+[Install]
+WantedBy=multi-user.target

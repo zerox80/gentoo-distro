@@ -1,0 +1,162 @@
+"""What the disk wizard offers, as data.
+
+Pure functions between the inventory and the wizard's pages: which ways of
+installing make sense for a disk, which confirmations each one needs, and the
+request that results. The wizard only draws what this module returns, and the
+request is judged again by diskguard before anything is written.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from diskguard import Disk, Firmware, Inventory, Scenario
+
+from .layout import ESP_SIZE_MIB, MIN_ROOT_BYTES
+
+
+@dataclass(frozen=True)
+class Choice:
+    key: str
+    scenario: Scenario
+    title: str
+    detail: str
+    root_partition: str | None = None
+    erases_disk: bool = False
+
+
+@dataclass(frozen=True)
+class Confirmation:
+    key: str  # "erase", "windows", "partition" or "recovery-key"
+    text: str
+
+
+def human_size(size: int) -> str:
+    value = float(size)
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if value < 1024 or unit == "TiB":
+            return f"{value:.0f} {unit}" if unit in ("B", "KiB") else f"{value:.1f} {unit}"
+        value /= 1024
+    return ""
+
+
+def disk_name(disk: Disk) -> str:
+    return f"{disk.model or 'Disk'} ({human_size(disk.size)}, {disk.path})"
+
+
+def disk_summary(disk: Disk) -> str:
+    """One line about a disk for the list the user picks from."""
+    facts = ["External" if disk.is_external else "Internal"]
+    if disk.is_in_use:
+        facts.append("the system you are running now")
+    elif disk.has_bitlocker:
+        facts.append("contains Windows with BitLocker")
+    elif disk.has_windows:
+        facts.append("contains Windows")
+    elif disk.has_data:
+        facts.append("contains data")
+    else:
+        facts.append("empty")
+    return " · ".join(facts)
+
+
+def selectable(disk: Disk) -> bool:
+    return not disk.is_in_use and not disk.read_only
+
+
+def choices_for(inv: Inventory, disk_path: str, firmware: Firmware, free_bytes: int) -> list[Choice]:
+    """Ways of installing to this disk, the least destructive one first."""
+    disk = inv.disk(disk_path)
+    if disk is None or not selectable(disk):
+        return []
+
+    if disk.is_external:
+        return [Choice(
+            key="isolated",
+            scenario=Scenario.ISOLATED,
+            title="Use this external disk",
+            detail="The system and its boot loader go on this disk only. The disks "
+                   "inside this computer and its firmware settings are not changed, "
+                   "and the disk also starts on other computers.",
+            erases_disk=True,
+        )]
+
+    out: list[Choice] = []
+    uefi = firmware is Firmware.UEFI
+    if disk.has_data and uefi and len(disk.esps) <= 1:
+        needed = MIN_ROOT_BYTES + (0 if disk.esps else ESP_SIZE_MIB * 1024**2)
+        if free_bytes >= needed:
+            out.append(Choice(
+                key="free-space",
+                scenario=Scenario.ALONGSIDE,
+                title="Install next to what is there",
+                detail=f"Uses the {human_size(free_bytes)} of unallocated space on this "
+                       "disk. Every existing partition is kept as it is.",
+            ))
+        if disk.esps:
+            for part in disk.partitions:
+                if part.is_protected or part.is_mounted or part.size < MIN_ROOT_BYTES:
+                    continue
+                out.append(Choice(
+                    key=f"replace:{part.path}",
+                    scenario=Scenario.ALONGSIDE,
+                    title=f"Replace {part.path}",
+                    detail=f"{part.fstype or 'unknown contents'}, {human_size(part.size)}. "
+                           "This partition is erased; every other partition is kept.",
+                    root_partition=part.path,
+                ))
+    out.append(Choice(
+        key="whole-disk",
+        scenario=Scenario.WHOLE_DISK,
+        title="Erase the whole disk" if disk.has_data else "Use the whole disk",
+        detail="Everything on this disk is removed and the disk is used for Oboro OS."
+               if disk.has_data else "The disk is empty and will be used completely.",
+        erases_disk=True,
+    ))
+    return out
+
+
+def confirmations_for(inv: Inventory, disk_path: str, choice: Choice) -> list[Confirmation]:
+    """What the user has to tick before this choice may go ahead."""
+    disk = inv.disk(disk_path)
+    needed: list[Confirmation] = []
+    if choice.erases_disk and disk.has_data:
+        needed.append(Confirmation("erase", f"Erase everything on {disk_name(disk)}"))
+    if choice.erases_disk and disk.has_windows:
+        needed.append(Confirmation("windows", "This deletes the Windows installation on this disk"))
+    if choice.root_partition:
+        needed.append(Confirmation("partition", f"Erase the partition {choice.root_partition}"))
+    if inv.has_bitlocker and choice.scenario is not Scenario.ISOLATED:
+        needed.append(Confirmation(
+            "recovery-key", "I have the BitLocker recovery key for Windows at hand"))
+    return needed
+
+
+def build_request(disk_path: str, choice: Choice, ticked: set[str]) -> dict:
+    """The request file's contents. Only what was ticked is confirmed."""
+    raw = {
+        "scenario": choice.scenario.value,
+        "target_disk": disk_path,
+        "confirmed_erase_of": disk_path if "erase" in ticked else None,
+        "confirmed_destroy_windows": "windows" in ticked,
+        "recovery_key_confirmed": "recovery-key" in ticked,
+    }
+    if choice.root_partition and "partition" in ticked:
+        raw["root_partition"] = choice.root_partition
+    return raw
+
+
+def untouched(inv: Inventory, disk_path: str, choice: Choice) -> list[str]:
+    """What stays exactly as it is, for the summary before the go-ahead."""
+    lines = []
+    for disk in inv.disks:
+        if disk.path == disk_path or disk.is_in_use:
+            continue
+        lines.append(f"{disk_name(disk)}: write-protected during the installation")
+    if choice.scenario is Scenario.ISOLATED:
+        lines.append("This computer's firmware boot entries: not changed")
+    target = inv.disk(disk_path)
+    if choice.scenario is Scenario.ALONGSIDE and target:
+        kept = [p.path for p in target.partitions if p.path != choice.root_partition]
+        if kept:
+            lines.append("Kept on this disk: " + ", ".join(kept))
+    return lines

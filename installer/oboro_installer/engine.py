@@ -1,0 +1,435 @@
+"""Carries out the disk side of an installation.
+
+The order is fixed and every stage re-checks the rules in ``diskguard``:
+
+    prepare      check the request, back up, write-block everything that must
+                 survive, partition, format, mount the target
+    mount_api    make the target usable as a chroot (after the system is copied)
+    bootloader   write fstab, install and configure GRUB
+    finish       unmount, verify that protected partitions and firmware boot
+                 entries are what they were, remove the write blocks
+
+``abort`` unmounts and unlocks after a failure at any point.
+
+Nothing here decides *whether* something may be written; that is diskguard's
+job. This module only refuses to continue when diskguard says no.
+"""
+from __future__ import annotations
+
+import json
+import re
+import secrets
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+from diskguard import (
+    Firmware,
+    InstallRequest,
+    Scenario,
+    check_operations,
+    evaluate,
+    lock_commands,
+    plan_grub_install,
+    protection_plan,
+    scan,
+    unlock_commands,
+)
+from diskguard.policy import ProtectionPlan
+
+from .layout import Labels, Layout, plan_layout
+
+STATE_DIR = Path("/run/oboro-installer")
+REQUEST_FILE = STATE_DIR / "request.json"
+STATE_FILE = STATE_DIR / "state.json"
+LOG_FILE = STATE_DIR / "install.log"
+TARGET = Path("/mnt/oboro-target")
+BOOTLOADER_ID = "oboro"
+BTRFS_OPTIONS = "noatime,compress=zstd:1"
+
+
+class InstallError(Exception):
+    """The installation cannot continue. The message is shown to the user."""
+
+
+# --- small helpers ---------------------------------------------------------
+
+def log(message: str) -> None:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    with LOG_FILE.open("a") as handle:
+        handle.write(f"{time.strftime('%H:%M:%S')} {message}\n")
+
+
+def run(argv, *, stdin: str | None = None, check: bool = True) -> str:
+    """Run a command, log it, return its stdout."""
+    argv = [str(a) for a in argv]
+    log("$ " + " ".join(argv))
+    result = subprocess.run(argv, input=stdin, capture_output=True, text=True)
+    for stream in (result.stdout, result.stderr):
+        if stream.strip():
+            log(stream.rstrip())
+    if check and result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip().splitlines()[-1:] or [""]
+        raise InstallError(f"{argv[0]} failed ({result.returncode}): {detail[0]}")
+    return result.stdout
+
+
+def detect_firmware() -> Firmware:
+    return Firmware.UEFI if Path("/sys/firmware/efi").is_dir() else Firmware.BIOS
+
+
+def load_request(path: Path = REQUEST_FILE) -> tuple[InstallRequest, dict]:
+    """Read the request the user confirmed. The firmware type is never taken
+    from the file; it is what this machine actually booted with."""
+    try:
+        raw = json.loads(Path(path).read_text())
+        request = request_from_raw(raw, detect_firmware())
+    except (OSError, KeyError, ValueError) as exc:
+        raise InstallError(f"no valid installation request in {path}: {exc}") from exc
+    return request, raw
+
+
+def request_from_raw(raw: dict, firmware: Firmware) -> InstallRequest:
+    """The request as diskguard judges it. A partition chosen as the new root
+    counts as released for replacement, and only that one does."""
+    replace = set(raw.get("replace_partitions", []))
+    if raw.get("root_partition"):
+        replace.add(raw["root_partition"])
+    return InstallRequest(
+        scenario=Scenario(raw["scenario"]),
+        target_disk=raw["target_disk"],
+        firmware=firmware,
+        confirmed_erase_of=raw.get("confirmed_erase_of"),
+        confirmed_destroy_windows=bool(raw.get("confirmed_destroy_windows", False)),
+        recovery_key_confirmed=bool(raw.get("recovery_key_confirmed", False)),
+        replace_partitions=frozenset(replace),
+    )
+
+
+def save_state(state: dict) -> None:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    STATE_FILE.write_text(json.dumps(state, indent=2))
+
+
+def load_state() -> dict:
+    try:
+        return json.loads(STATE_FILE.read_text())
+    except (OSError, ValueError) as exc:
+        raise InstallError("the disk has not been prepared") from exc
+
+
+def _plan_from_state(state: dict) -> ProtectionPlan:
+    return ProtectionPlan(
+        readonly_devices=tuple(state["readonly_devices"]),
+        lock_firmware_variables=state["lock_firmware_variables"],
+    )
+
+
+def _table_entries(disk: str) -> dict[str, dict]:
+    """Partition table of a disk as {node: {start, size, type, uuid}}."""
+    out = run(["sfdisk", "--json", disk], check=False)
+    try:
+        parts = json.loads(out)["partitiontable"].get("partitions", [])
+    except (ValueError, KeyError):
+        return {}
+    return {
+        p["node"]: {k: p.get(k) for k in ("start", "size", "type", "uuid")} for p in parts
+    }
+
+
+def _firmware_entries() -> list[str]:
+    """Boot entries and boot order as the firmware stores them."""
+    out = run(["efibootmgr"], check=False)
+    return sorted(l.strip() for l in out.splitlines() if re.match(r"Boot(Order|[0-9A-Fa-f]{4})", l))
+
+
+def _lock(state: dict) -> None:
+    """Apply the write blocks and make sure the kernel really enforces them."""
+    for command in lock_commands(_plan_from_state(state)):
+        run(command)
+    for device in state["readonly_devices"]:
+        if run(["blockdev", "--getro", device]).strip() != "1":
+            raise InstallError(f"{device} could not be write-protected")
+
+
+def largest_free_bytes(disk: str) -> int:
+    """Size of the largest unallocated region, from ``sfdisk --list-free``.
+
+    Its table rows are "start end sectors bytes"; only rows made of numbers
+    are read, so the header lines are skipped whatever they say."""
+    out = run(["sfdisk", "--list-free", "--bytes", disk], check=False)
+    return parse_largest_free(out)
+
+
+def parse_largest_free(listing: str) -> int:
+    sizes = []
+    for line in listing.splitlines():
+        fields = line.split()
+        if len(fields) == 4 and all(f.isdigit() for f in fields):
+            sizes.append(int(fields[3]))
+    return max(sizes, default=0)
+
+
+def _settle(disk: str) -> None:
+    run(["partprobe", disk], check=False)
+    run(["udevadm", "settle", "--timeout=30"], check=False)
+
+
+def _find_by_label(disk: str, label: str) -> str:
+    for _ in range(10):
+        inv = scan()
+        target = inv.disk(disk)
+        if target:
+            for part in target.partitions:
+                if part.label == label:
+                    return part.path
+        time.sleep(1)
+        _settle(disk)
+    raise InstallError(f"the new partition {label} did not appear on {disk}")
+
+
+def _uuid(device: str) -> str:
+    value = run(["blkid", "-s", "UUID", "-o", "value", device]).strip()
+    if not value:
+        raise InstallError(f"{device} has no file system UUID")
+    return value
+
+
+# --- stages ----------------------------------------------------------------
+
+def prepare(request_file: Path = REQUEST_FILE) -> dict:
+    req, raw = load_request(request_file)
+    inv = scan()
+
+    verdict = evaluate(inv, req)
+    if not verdict.allowed:
+        raise InstallError("installation refused: " + "; ".join(verdict.blockers))
+
+    root_partition = raw.get("root_partition")
+    free = None
+    if req.scenario is Scenario.ALONGSIDE and not root_partition:
+        free = largest_free_bytes(req.target_disk)
+    labels = Labels(secrets.token_hex(4))
+    layout: Layout = plan_layout(
+        inv, req, labels, root_partition=root_partition, largest_free_bytes=free
+    )
+    violations = check_operations(inv, req, list(layout.operations))
+    if violations:
+        raise InstallError("installation refused: " + "; ".join(violations))
+
+    plan = protection_plan(inv, req)
+    target = inv.disk(req.target_disk)
+
+    # What must be identical afterwards: every partition we do not create or
+    # replace ourselves, on every disk.
+    protected: dict[str, dict] = {}
+    for disk in inv.disks:
+        entries = _table_entries(disk.path)
+        if disk.path == target.path:
+            if req.scenario is not Scenario.ALONGSIDE:
+                continue
+            entries.pop(layout.reuse_root or "", None)
+        protected.update(entries)
+
+    backup = STATE_DIR / "backup"
+    backup.mkdir(parents=True, exist_ok=True)
+    for disk in plan.backup_partition_tables:
+        dump = run(["sfdisk", "--dump", disk], check=False)
+        (backup / f"{Path(disk).name}.sfdisk").write_text(dump)
+    for esp in plan.backup_esps:
+        mnt = STATE_DIR / "esp-backup"
+        mnt.mkdir(exist_ok=True)
+        run(["mount", "-o", "ro", esp, mnt])
+        try:
+            run(["tar", "-C", mnt, "-cf", backup / f"esp-{Path(esp).name}.tar", "."])
+        finally:
+            run(["umount", mnt])
+
+    uefi = req.firmware is Firmware.UEFI
+    state = {
+        "request": raw,
+        "firmware": req.firmware.value,
+        "target_disk": target.path,
+        "readonly_devices": list(plan.readonly_devices),
+        "lock_firmware_variables": plan.lock_firmware_variables and uefi,
+        "protected": protected,
+        "firmware_entries": _firmware_entries() if uefi else None,
+        "locked": False,
+        "target_root": str(TARGET),
+    }
+    save_state(state)
+
+    state["locked"] = True
+    save_state(state)
+    _lock(state)
+
+    # --- partition ---------------------------------------------------------
+    for argv, stdin in layout.commands:
+        run(argv, stdin=stdin)
+    _settle(target.path)
+    # Re-reading a partition table recreates the partition devices and with
+    # them their read-only flag, so the blocks are put in place again.
+    _lock(state)
+    root = layout.reuse_root or _find_by_label(target.path, labels.root)
+    esp = None
+    if uefi:
+        esp = layout.reuse_esp or _find_by_label(target.path, labels.esp)
+
+    # --- format ------------------------------------------------------------
+    if layout.creates_esp:
+        run(["mkfs.vfat", "-F", "32", "-n", "OBORO_EFI", esp])
+    run(["wipefs", "--all", root])
+    run(["mkfs.btrfs", "--force", "--label", "oboro", root])
+
+    # --- mount -------------------------------------------------------------
+    top = STATE_DIR / "btrfs-top"
+    top.mkdir(exist_ok=True)
+    run(["mount", root, top])
+    try:
+        run(["btrfs", "subvolume", "create", top / "@"])
+        run(["btrfs", "subvolume", "create", top / "@home"])
+    finally:
+        run(["umount", top])
+    TARGET.mkdir(parents=True, exist_ok=True)
+    run(["mount", "-o", f"subvol=@,{BTRFS_OPTIONS}", root, TARGET])
+    (TARGET / "home").mkdir(exist_ok=True)
+    run(["mount", "-o", f"subvol=@home,{BTRFS_OPTIONS}", root, TARGET / "home"])
+    if esp:
+        (TARGET / "boot/efi").mkdir(parents=True, exist_ok=True)
+        run(["mount", "-o", "umask=0077", esp, TARGET / "boot/efi"])
+
+    state.update(root_device=root, esp_device=esp, root_uuid=_uuid(root),
+                 esp_uuid=_uuid(esp) if esp else None, mounted=True)
+    save_state(state)
+    return state
+
+
+def mount_api() -> None:
+    """Mount /dev, /proc, /sys and /run into the target. Done after the system
+    has been copied, so that the copy does not have to step around them."""
+    load_state()
+    for name in ("dev", "sys"):
+        run(["mount", "--rbind", f"/{name}", TARGET / name])
+        # Without this, unmounting the target would unmount the host's own.
+        run(["mount", "--make-rslave", TARGET / name])
+    run(["mount", "-t", "proc", "proc", TARGET / "proc"])
+    run(["mount", "--bind", "/run", TARGET / "run"])
+    run(["mount", "--make-slave", TARGET / "run"])
+
+
+def _request_from_state(state: dict) -> InstallRequest:
+    return request_from_raw(state["request"], Firmware(state["firmware"]))
+
+
+def bootloader(distributor: str = "Oboro OS") -> dict:
+    state = load_state()
+    req = _request_from_state(state)
+
+    fstab = [
+        "# Written by the installer.",
+        f"UUID={state['root_uuid']}  /      btrfs  subvol=@,{BTRFS_OPTIONS}      0 0",
+        f"UUID={state['root_uuid']}  /home  btrfs  subvol=@home,{BTRFS_OPTIONS}  0 0",
+    ]
+    if state["esp_uuid"]:
+        fstab.append(f"UUID={state['esp_uuid']}  /boot/efi  vfat  umask=0077  0 2")
+    (TARGET / "etc/fstab").write_text("\n".join(fstab) + "\n")
+
+    # A fresh look at the disks: the new ESP exists only now.
+    plan = plan_grub_install(
+        scan(), req,
+        esp_device=state["esp_device"] or "",
+        esp_mountpoint="/boot/efi",
+        boot_directory="/boot",
+        bootloader_id=BOOTLOADER_ID,
+    )
+
+    defaults = TARGET / "etc/default/grub"
+    existing = defaults.read_text() if defaults.exists() else ""
+    marker = "# --- written by the installer ---"
+    block = "\n".join([
+        marker,
+        f'GRUB_DISTRIBUTOR="{distributor}"',
+        "GRUB_TIMEOUT=5",
+        'GRUB_CMDLINE_LINUX_DEFAULT="quiet"',
+        # With BitLocker present, Windows must be started by the firmware.
+        f"GRUB_DISABLE_OS_PROBER={'false' if plan.probe_other_systems else 'true'}",
+    ]) + "\n"
+    defaults.write_text(existing.split(marker)[0].rstrip("\n") + "\n\n" + block)
+
+    run(["chroot", TARGET, *plan.argv])
+    run(["chroot", TARGET, "grub-mkconfig", "-o", "/boot/grub/grub.cfg"])
+
+    state["bootloader"] = {
+        "argv": list(plan.argv),
+        "writes_firmware_entry": plan.writes_firmware_entry,
+        "probe_other_systems": plan.probe_other_systems,
+    }
+    save_state(state)
+    return state
+
+
+def _release(state: dict) -> list[str]:
+    """Unmount the target and remove the write blocks. Never raises."""
+    problems: list[str] = []
+    if TARGET.is_mount() or any(TARGET.glob("*")):
+        run(["sync"], check=False)
+        try:
+            run(["umount", "--recursive", TARGET])
+        except InstallError as exc:
+            problems.append(str(exc))
+    if state.get("locked"):
+        for command in unlock_commands(_plan_from_state(state)):
+            try:
+                run(command)
+            except InstallError as exc:
+                problems.append(str(exc))
+        state["locked"] = False
+        save_state(state)
+    return problems
+
+
+def finish() -> dict:
+    """Close the installation and prove that nothing else was changed."""
+    state = load_state()
+
+    # Keep the backups and the log with the installed system.
+    keep = TARGET / "var/lib/oboro-installer"
+    try:
+        keep.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(STATE_DIR / "backup", keep / "backup", dirs_exist_ok=True)
+        shutil.copy(LOG_FILE, keep / "install.log")
+    except OSError as exc:
+        log(f"could not keep the backups: {exc}")
+
+    findings: list[str] = []
+    # Checked while the write blocks are still in place.
+    now: dict[str, dict] = {}
+    for disk in {d.path for d in scan().disks}:
+        now.update(_table_entries(disk))
+    for node, before in state["protected"].items():
+        if now.get(node) != before:
+            findings.append(f"partition {node} changed: {before} -> {now.get(node)}")
+    if state["request"]["scenario"] == Scenario.ISOLATED.value and state["firmware_entries"] is not None:
+        if _firmware_entries() != state["firmware_entries"]:
+            findings.append("firmware boot entries changed during an isolated installation")
+
+    findings += _release(state)
+    state["verified"] = not findings
+    state["findings"] = findings
+    save_state(state)
+    if findings:
+        raise InstallError(
+            "the installation finished, but a safety check failed: " + "; ".join(findings)
+            + f". Backups of the partition tables are in {keep / 'backup'}."
+        )
+    return state
+
+
+def abort() -> list[str]:
+    """Undo what can be undone after a failure: unmount and unlock."""
+    try:
+        state = load_state()
+    except InstallError:
+        return []
+    return _release(state)

@@ -1,0 +1,126 @@
+import pytest
+
+from conftest import ESP, LINUX, disk, inventory, part, usb_ssd, windows_bitlocker_disk
+from diskguard import Firmware, InstallRequest, OpKind, Scenario, check_operations
+from oboro_installer.layout import MIN_ROOT_BYTES, Labels, LayoutError, plan_layout
+
+NVME = "/dev/nvme0n1"
+USB = "/dev/sdb"
+LABELS = Labels("t35t")
+GIB = 1024**3
+
+
+def kinds(layout):
+    return [op.kind for op in layout.operations]
+
+
+def test_isolated_layout_creates_esp_and_root_on_the_target_only(laptop):
+    req = InstallRequest(Scenario.ISOLATED, USB)
+    layout = plan_layout(laptop, req, LABELS)
+    (argv, script), = layout.commands
+    assert argv[0] == "sfdisk" and argv[-1] == USB
+    assert "label: gpt" in script
+    assert f'name="{LABELS.esp}"' in script and f'name="{LABELS.root}"' in script
+    assert layout.creates_esp and layout.reuse_esp is None
+    assert OpKind.NVRAM not in kinds(layout)
+    assert check_operations(laptop, req, list(layout.operations)) == []
+
+
+def test_whole_disk_layout_registers_a_firmware_entry():
+    inv = inventory(disk("sda", 500, "sata"))
+    layout = plan_layout(inv, InstallRequest(Scenario.WHOLE_DISK, "/dev/sda"), LABELS)
+    assert OpKind.NVRAM in kinds(layout) and OpKind.BOOT_CODE not in kinds(layout)
+
+
+def test_bios_layout_has_a_bios_boot_partition_and_no_esp():
+    inv = inventory(disk("sda", 500, "sata"))
+    req = InstallRequest(Scenario.WHOLE_DISK, "/dev/sda", firmware=Firmware.BIOS)
+    layout = plan_layout(inv, req, LABELS)
+    script = layout.commands[0][1]
+    assert LABELS.bios in script and LABELS.esp not in script
+    assert not layout.creates_esp and OpKind.BOOT_CODE in kinds(layout)
+    assert check_operations(inv, req, list(layout.operations)) == []
+
+
+def test_alongside_uses_free_space_and_the_existing_esp():
+    inv = inventory(windows_bitlocker_disk())
+    req = InstallRequest(Scenario.ALONGSIDE, NVME, recovery_key_confirmed=True)
+    layout = plan_layout(inv, req, LABELS, largest_free_bytes=200 * GIB)
+    (argv, script), = layout.commands
+    assert argv[0] == "sgdisk" and script is None and argv[-1] == NVME
+    assert "--largest-new=0" in argv
+    assert not any(a.startswith("--new=") for a in argv)      # no second ESP
+    assert not any(a.startswith(("--zap", "--delete", "--clear")) or a in ("-o", "-Z", "-z", "-d") for a in argv)
+    assert layout.reuse_esp == f"{NVME}p1" and not layout.creates_esp
+    assert check_operations(inv, req, list(layout.operations)) == []
+
+
+def test_alongside_without_enough_free_space_says_how_to_get_it():
+    inv = inventory(windows_bitlocker_disk())
+    req = InstallRequest(Scenario.ALONGSIDE, NVME, recovery_key_confirmed=True)
+    for free in (None, 0, MIN_ROOT_BYTES - 1):
+        with pytest.raises(LayoutError, match="from inside Windows"):
+            plan_layout(inv, req, LABELS, largest_free_bytes=free)
+
+
+def test_alongside_can_replace_a_released_partition_without_touching_the_table():
+    inv = inventory(windows_bitlocker_disk(free_linux=True))
+    req = InstallRequest(Scenario.ALONGSIDE, NVME, recovery_key_confirmed=True,
+                         replace_partitions=frozenset({f"{NVME}p5"}))
+    layout = plan_layout(inv, req, LABELS, root_partition=f"{NVME}p5")
+    assert layout.commands == ()
+    assert layout.reuse_root == f"{NVME}p5" and layout.reuse_esp == f"{NVME}p1"
+    assert check_operations(inv, req, list(layout.operations)) == []
+
+
+@pytest.mark.parametrize("victim", ["p1", "p2", "p3", "p4"])
+def test_windows_partitions_are_never_accepted_as_root(victim):
+    inv = inventory(windows_bitlocker_disk(free_linux=True))
+    req = InstallRequest(Scenario.ALONGSIDE, NVME, recovery_key_confirmed=True)
+    with pytest.raises(LayoutError, match="not released"):
+        plan_layout(inv, req, LABELS, root_partition=NVME + victim)
+
+
+def test_root_partition_must_be_on_the_target_disk():
+    inv = inventory(windows_bitlocker_disk(), usb_ssd(empty=False))
+    req = InstallRequest(Scenario.ALONGSIDE, NVME, recovery_key_confirmed=True,
+                         replace_partitions=frozenset({"/dev/sdb1"}))
+    with pytest.raises(LayoutError, match="not a partition of"):
+        plan_layout(inv, req, LABELS, root_partition="/dev/sdb1")
+
+
+def test_alongside_creates_an_esp_only_when_the_disk_has_none():
+    data_disk = disk("sda", 500, "sata", [part("sda1", 100, "ext4", LINUX)])
+    req = InstallRequest(Scenario.ALONGSIDE, "/dev/sda")
+    layout = plan_layout(inventory(data_disk), req, LABELS, largest_free_bytes=300 * GIB)
+    argv = layout.commands[0][0]
+    assert layout.creates_esp and any(a.startswith("--new=0:0:+") for a in argv)
+
+
+def test_two_esps_on_one_disk_are_refused():
+    odd = disk("sda", 500, "sata", [part("sda1", 0.5, "vfat", ESP), part("sda2", 0.5, "vfat", ESP)])
+    with pytest.raises(LayoutError, match="more than one"):
+        plan_layout(inventory(odd), InstallRequest(Scenario.ALONGSIDE, "/dev/sda"), LABELS,
+                    largest_free_bytes=300 * GIB)
+
+
+def test_alongside_on_bios_is_refused():
+    inv = inventory(disk("sda", 500, "sata", [part("sda1", 100, "ext4", LINUX)]))
+    req = InstallRequest(Scenario.ALONGSIDE, "/dev/sda", firmware=Firmware.BIOS)
+    with pytest.raises(LayoutError, match="UEFI"):
+        plan_layout(inv, req, LABELS, largest_free_bytes=300 * GIB)
+
+
+def test_free_space_listing_is_parsed_from_the_numeric_rows():
+    from oboro_installer.engine import parse_largest_free
+    listing = """Unpartitioned space out/windows.img: 18.73 GiB, 20109590528 bytes, 39276544 sectors
+Units: sectors of 1 * 512 = 512 bytes
+Sector size (logical/physical): 512 bytes / 512 bytes
+
+   Start      End  Sectors        Size
+    2048     4095     2048     1048576
+25733120 65009663 39276544 20109590528
+"""
+    assert parse_largest_free(listing) == 20109590528
+    assert parse_largest_free("") == 0
+    assert parse_largest_free("Unpartitioned space /dev/sda: 0 B, 0 bytes, 0 sectors\n") == 0

@@ -35,6 +35,35 @@ AutomaticLoginEnable=True
 AutomaticLogin=$user
 GDM
 
+# The installer appears in the application menu and in the dock, but only in
+# the live session: an installed system never gets this launcher.
+install -d /usr/local/share/applications
+ln -sf /usr/share/oboro-installer/org.oboro.Installer.desktop /usr/local/share/applications/
+pinned=$(gsettings get org.gnome.shell favorite-apps 2>/dev/null | sed "s/^\[/['org.oboro.Installer.desktop', /")
+case "$pinned" in
+    "['org.oboro.Installer.desktop', "*)
+        runuser -u "$user" -- dbus-run-session -- \
+            gsettings set org.gnome.shell favorite-apps "$pinned" 2>/dev/null || true ;;
+esac
+
+# An installation must not be interrupted by the screen turning off, the
+# session locking or the machine going to sleep.
+runuser -u "$user" -- dbus-run-session -- sh -c '
+    gsettings set org.gnome.desktop.session idle-delay 0
+    gsettings set org.gnome.desktop.screensaver lock-enabled false
+    gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type nothing
+    gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type nothing
+' 2>/dev/null || true
+
+# Test harness only: start a program when the live user logs in.
+autostart=$(cat /run/credentials/@system/distro.autostart 2>/dev/null || true)
+if [ -n "$autostart" ]; then
+    install -d -o "$user" -g "$user" "/home/$user/.config" "/home/$user/.config/autostart"
+    printf '[Desktop Entry]\nType=Application\nName=Test autostart\nExec=%s\n' "$autostart" \
+        > "/home/$user/.config/autostart/distro-test.desktop"
+    chown "$user:$user" "/home/$user/.config/autostart/distro-test.desktop"
+fi
+
 # No first-run wizard in the live session.
 install -d -o "$user" -g "$user" "/home/$user/.config"
 echo yes > "/home/$user/.config/gnome-initial-setup-done"

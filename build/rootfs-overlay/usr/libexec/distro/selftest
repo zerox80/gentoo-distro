@@ -6,7 +6,11 @@ out=/dev/ttyS0
 [ -w "$out" ] || out=/dev/console
 say() { echo "DISTRO-SELFTEST: $*" > "$out"; }
 
+# The session to inspect: the live user, or the one named by the credential
+# (the VM tests of an installed system create "tester").
 user=live
+named=$(cat /run/credentials/@system/distro.selftest 2>/dev/null)
+case "$named" in ""|1) ;; *) user=$named ;; esac
 dock=gdx-dock@zerox80.github.io
 failed=0
 check() { # <name> <ok|fail> <detail>
@@ -28,7 +32,7 @@ say "START $(. /etc/os-release && echo "$PRETTY_NAME") kernel $(uname -r)"
 # --- desktop ----------------------------------------------------------------
 if ! wait_for 300 pgrep -u "$user" -x gnome-shell >/dev/null 2>&1; then
     say "INFO failed units: $(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)"
-    say "FAIL no gnome-shell for the live user after 300 s"
+    say "FAIL no gnome-shell for user $user after 300 s"
     exit 1
 fi
 uid=$(id -u "$user")

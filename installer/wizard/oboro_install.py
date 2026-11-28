@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Disk wizard of the Oboro OS installer.
+
+Three pages: which disk, how to use it, and the confirmations that choice
+needs. It writes nothing to any disk. Its only output is the request file that
+the installer's disk job later reads, checks again and carries out.
+
+Runs as root (it has to read partition tables), started by
+/usr/libexec/oboro-installer/session. Exit status 0 means a request was
+written; anything else means the user closed the window.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+
+sys.path.insert(0, "/usr/lib/oboro-installer")
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, GLib, Gtk  # noqa: E402
+
+from diskguard import evaluate, scan  # noqa: E402
+from oboro_installer import choices, engine  # noqa: E402
+
+# Short, friendly versions of diskguard's blockers and warnings.
+EXPLANATIONS = {
+    "bitlocker-present": "Keep your BitLocker recovery key within reach. Windows asks for it "
+                         "when firmware settings such as Secure Boot are changed.",
+    "bitlocker-no-chainload": "Windows will not appear in the Oboro OS boot menu, because "
+                              "BitLocker only unlocks when the firmware starts Windows directly. "
+                              "Start Windows from your computer's boot menu.",
+    "bitlocker-key-unconfirmed": "Confirm that you have the BitLocker recovery key.",
+    "erase-not-confirmed": "Confirm that this disk may be erased.",
+    "windows-would-be-destroyed": "Confirm that Windows on this disk may be deleted.",
+    "bios-dualboot-unsupported": "Installing next to Windows is not possible on this "
+                                 "computer's legacy BIOS.",
+}
+
+
+def explain(message: str) -> str:
+    code = message.split(":", 1)[0]
+    return EXPLANATIONS.get(code, message.split(":", 1)[-1].strip().capitalize())
+
+
+def escape(text: str) -> str:
+    return GLib.markup_escape_text(text)
+
+
+class Wizard:
+    def __init__(self, loop: GLib.MainLoop):
+        self.loop = loop
+        self.status = 1
+        self.inventory = scan()
+        self.firmware = engine.detect_firmware()
+        self.disk_path: str | None = None
+        self.choice: choices.Choice | None = None
+        self.ticked: set[str] = set()
+
+        self.window = Adw.Window(title="Install Oboro OS", default_width=780, default_height=660)
+        self.window.connect("close-request", self.on_close)
+        self.navigation = Adw.NavigationView()
+        self.window.set_content(self.navigation)
+        self.navigation.add(self.disk_page())
+        self.window.present()
+
+    # --- scaffolding ---------------------------------------------------------
+
+    def on_close(self, *_args) -> bool:
+        self.loop.quit()
+        return False
+
+    def make_page(self, title: str, tag: str, groups: list, button: str, on_next):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24,
+                      margin_top=24, margin_bottom=24, margin_start=12, margin_end=12)
+        for group in groups:
+            box.append(group)
+        clamp = Adw.Clamp(maximum_size=680, child=box)
+        scrolled = Gtk.ScrolledWindow(vexpand=True, child=clamp)
+        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+
+        next_button = Gtk.Button(label=button)
+        next_button.add_css_class("suggested-action")
+        next_button.connect("clicked", on_next)
+        bar = Gtk.ActionBar()
+        bar.pack_end(next_button)
+
+        view = Adw.ToolbarView(content=scrolled)
+        view.add_top_bar(Adw.HeaderBar())
+        view.add_bottom_bar(bar)
+        return Adw.NavigationPage(title=title, tag=tag, child=view), next_button
+
+    @staticmethod
+    def radio_row(title: str, subtitle: str, group: Gtk.CheckButton | None):
+        radio = Gtk.CheckButton(valign=Gtk.Align.CENTER)
+        if group is not None:
+            radio.set_group(group)
+        row = Adw.ActionRow(title=escape(title), subtitle=escape(subtitle))
+        row.add_prefix(radio)
+        row.set_activatable_widget(radio)
+        return row, radio
+
+    # --- page 1: which disk --------------------------------------------------
+
+    def disk_page(self):
+        group = Adw.PreferencesGroup(
+            title="Where should Oboro OS be installed?",
+            description="Nothing is changed until you have confirmed everything on the last page.",
+        )
+        first = None
+        any_selectable = False
+        self.disk_button = None
+        for disk in self.inventory.disks:
+            row, radio = self.radio_row(choices.disk_name(disk), choices.disk_summary(disk), first)
+            first = first or radio
+            if choices.selectable(disk):
+                any_selectable = True
+                radio.connect("toggled", self.on_disk_toggled, disk.path)
+            else:
+                row.set_sensitive(False)
+            group.add(row)
+        if not any_selectable:
+            group.set_description("No disk was found that Oboro OS can be installed to.")
+        page, self.disk_button = self.make_page("Disk", "disk", [group], "Next", self.on_disk_next)
+        self.disk_button.set_sensitive(False)
+        return page
+
+    def on_disk_toggled(self, radio: Gtk.CheckButton, path: str) -> None:
+        if radio.get_active():
+            self.disk_path = path
+            self.disk_button.set_sensitive(True)
+
+    def on_disk_next(self, _button) -> None:
+        free = 0
+        if os.geteuid() == 0:
+            free = engine.largest_free_bytes(self.disk_path)
+        self.options = choices.choices_for(self.inventory, self.disk_path, self.firmware, free)
+        self.navigation.push(self.choice_page())
+
+    # --- page 2: how to use it -----------------------------------------------
+
+    def choice_page(self):
+        disk = self.inventory.disk(self.disk_path)
+        group = Adw.PreferencesGroup(title="How should this disk be used?",
+                                     description=choices.disk_name(disk))
+        self.choice = None
+        first = None
+        for option in self.options:
+            row, radio = self.radio_row(option.title, option.detail, first)
+            first = first or radio
+            radio.connect("toggled", self.on_choice_toggled, option)
+            group.add(row)
+        page, self.choice_button = self.make_page("Method", "method", [group], "Next",
+                                                  self.on_choice_next)
+        self.choice_button.set_sensitive(False)
+        if len(self.options) == 1:
+            first.set_active(True)
+        return page
+
+    def on_choice_toggled(self, radio: Gtk.CheckButton, option: choices.Choice) -> None:
+        if radio.get_active():
+            self.choice = option
+            self.choice_button.set_sensitive(True)
+
+    def on_choice_next(self, _button) -> None:
+        self.navigation.push(self.confirm_page())
+
+    # --- page 3: confirmations -----------------------------------------------
+
+    def confirm_page(self):
+        self.ticked = set()
+        groups = []
+
+        kept = Adw.PreferencesGroup(title="What stays untouched")
+        lines = choices.untouched(self.inventory, self.disk_path, self.choice)
+        for line in lines or ["There is no other disk in this computer."]:
+            kept.add(Adw.ActionRow(title=escape(line)))
+        groups.append(kept)
+
+        needed = choices.confirmations_for(self.inventory, self.disk_path, self.choice)
+        if needed:
+            confirm = Adw.PreferencesGroup(title="Please confirm")
+            for item in needed:
+                check = Gtk.CheckButton(valign=Gtk.Align.CENTER)
+                check.connect("toggled", self.on_confirm_toggled, item.key)
+                row = Adw.ActionRow(title=escape(item.text))
+                row.add_prefix(check)
+                row.set_activatable_widget(check)
+                confirm.add(row)
+            groups.append(confirm)
+
+        self.notes = Adw.PreferencesGroup(title="Good to know")
+        self.note_rows: list = []
+        groups.append(self.notes)
+
+        page, self.confirm_button = self.make_page("Confirm", "confirm", groups, "Continue",
+                                                   self.on_confirm_next)
+        self.refresh_verdict()
+        return page
+
+    def on_confirm_toggled(self, check: Gtk.CheckButton, key: str) -> None:
+        (self.ticked.add if check.get_active() else self.ticked.discard)(key)
+        self.refresh_verdict()
+
+    def current_request(self) -> dict:
+        return choices.build_request(self.disk_path, self.choice, self.ticked)
+
+    def refresh_verdict(self) -> None:
+        raw = self.current_request()
+        verdict = evaluate(self.inventory, engine.request_from_raw(raw, self.firmware))
+        needed = {c.key for c in choices.confirmations_for(self.inventory, self.disk_path, self.choice)}
+        for row in self.note_rows:
+            self.notes.remove(row)
+        self.note_rows = []
+        for message in list(verdict.blockers) + list(verdict.warnings):
+            row = Adw.ActionRow(title=escape(explain(message)))
+            row.set_title_lines(0)
+            if message in verdict.blockers:
+                row.add_css_class("error")
+            self.notes.add(row)
+            self.note_rows.append(row)
+        self.notes.set_visible(bool(self.note_rows))
+        self.confirm_button.set_sensitive(verdict.allowed and needed <= self.ticked)
+
+    def on_confirm_next(self, _button) -> None:
+        raw = self.current_request()
+        if not evaluate(self.inventory, engine.request_from_raw(raw, self.firmware)).allowed:
+            return
+        engine.STATE_DIR.mkdir(parents=True, exist_ok=True)
+        engine.REQUEST_FILE.write_text(json.dumps(raw, indent=2) + "\n")
+        self.status = 0
+        self.window.close()
+
+
+def main() -> int:
+    # Lets the shell match this window to the installer's launcher and icon.
+    GLib.set_prgname("org.oboro.Installer")
+    GLib.set_application_name("Install Oboro OS")
+    Adw.init()
+    Gtk.Window.set_default_icon_name("system-software-install")
+    loop = GLib.MainLoop()
+    wizard = Wizard(loop)
+    loop.run()
+    return wizard.status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

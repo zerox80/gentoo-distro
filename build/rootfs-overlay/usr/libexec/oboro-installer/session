@@ -1,0 +1,22 @@
+#!/bin/bash
+# The installer as the user sees it: the disk wizard first, then Calamares for
+# language, keyboard, user and the installation itself. Runs as root.
+export PYTHONPATH=/usr/lib/oboro-installer
+# Running as root on another user's session: keep settings in memory rather
+# than writing root-owned files into that user's runtime directory.
+export GSETTINGS_BACKEND=memory HOME=/root
+
+dir=/run/oboro-installer
+rm -f "$dir/request.json" "$dir/state.json"
+
+python3 /usr/lib/oboro-installer/wizard/oboro_install.py || exit 0
+[ -f "$dir/request.json" ] || exit 0
+
+# Calamares finds our gsettings stand-in first; see the file for why.
+PATH="/usr/libexec/oboro-installer/bin:$PATH" calamares "$@"
+
+# Whatever happened in there: if the installation did not reach its final
+# check, make sure nothing stays mounted or write-protected.
+if ! grep -q '"verified": true' "$dir/state.json" 2>/dev/null; then
+    python3 -m oboro_installer abort
+fi

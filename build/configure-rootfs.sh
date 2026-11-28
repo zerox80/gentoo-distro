@@ -12,14 +12,35 @@ ln -sf ../usr/share/zoneinfo/UTC /etc/localtime
 
 # --- services --------------------------------------------------------------
 systemctl enable gdm.service NetworkManager.service bluetooth.service \
-    systemd-timesyncd.service distro-live-setup.service distro-selftest.service
+    systemd-timesyncd.service distro-live-setup.service distro-selftest.service \
+    distro-installtest.service distro-test-overlay.service
 systemctl set-default graphical.target
+
+# --- administration ----------------------------------------------------------
+# The installer grants the first user sudo rights through a file in here.
+install -d -m 0750 /etc/sudoers.d
 
 # --- desktop defaults --------------------------------------------------------
 # Enabled for every user by default; anyone can still turn it off in Extensions.
 eselect gnome-shell-extensions enable gdx-dock@zerox80.github.io
 # Picks up the overrides under /usr/share/glib-2.0/schemas (pinned apps).
 glib-compile-schemas /usr/share/glib-2.0/schemas
+
+# --- installer ---------------------------------------------------------------
+# Calamares reads its configuration from /etc/calamares.
+# Calamares' unpackfs job insists on its own "mount" job running first. Our
+# disk job does the mounting instead, so the job is used under another name
+# with that one requirement removed; its code is untouched.
+unpack=/usr/lib/oboro-installer/calamares/modules/oboro-unpackfs
+rm -rf "$unpack"
+cp -r /usr/lib64/calamares/modules/unpackfs "$unpack"
+sed -i -E -e 's/^name:.*/name:       "oboro-unpackfs"/' -e '/^requiredModules:/d' "$unpack/module.desc"
+grep -q '^name: *"oboro-unpackfs"' "$unpack/module.desc" && ! grep -q requiredModules "$unpack/module.desc" ||
+    { echo "could not adapt the unpackfs module" >&2; exit 1; }
+
+mkdir -p /etc/calamares
+cp -r /usr/lib/oboro-installer/calamares/config/. /etc/calamares/
+python3 -m compileall -q /usr/lib/oboro-installer
 
 # --- live initramfs --------------------------------------------------------
 # A second initramfs that can find and mount the squashfs on the ISO. The

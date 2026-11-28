@@ -1,0 +1,13 @@
+#!/bin/bash
+# Calamares runs as root, but the keyboard layout picked in it has to reach the
+# desktop session of the user who started the installer. Otherwise the session
+# keeps its old layout and a password is typed with different keys than the
+# ones the installed system will use. This stands in for gsettings on the
+# installer's PATH and forwards the call to that user's session.
+if [ -n "${SUDO_USER:-}" ] && [ -S "/run/user/${SUDO_UID:-0}/bus" ]; then
+    exec runuser -u "$SUDO_USER" -- env -u GSETTINGS_BACKEND \
+        XDG_RUNTIME_DIR="/run/user/$SUDO_UID" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$SUDO_UID/bus" \
+        /usr/bin/gsettings "$@"
+fi
+exec /usr/bin/gsettings "$@"

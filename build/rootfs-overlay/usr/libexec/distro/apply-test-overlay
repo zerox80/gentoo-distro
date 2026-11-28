@@ -1,0 +1,11 @@
+#!/bin/bash
+# Development aid for the VM tests: if the harness passes a tar archive through
+# QEMU's fw_cfg, unpack it over the running live system. This lets installer
+# code be tried without rebuilding the ISO. Without the archive it does nothing,
+# and distro-test-overlay.service only runs it when the harness asks for it.
+modprobe qemu_fw_cfg 2>/dev/null
+archive=/sys/firmware/qemu_fw_cfg/by_name/opt/oboro/overlay.tar/raw
+if [ -r "$archive" ]; then
+    tar -xf "$archive" -C / && echo "DISTRO-TEST: applied development overlay" > /dev/ttyS0
+fi
+exit 0

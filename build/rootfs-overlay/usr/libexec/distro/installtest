@@ -1,0 +1,110 @@
+#!/bin/bash
+# Runs one unattended installation inside the test VM and reports on the first
+# serial port. Lines start with DISTRO-INSTALLTEST; the last one is PASS or FAIL.
+#
+# The scenario comes from the credential. The disks are found by the serial
+# numbers the harness gives them, never by guessing device names:
+#   OBOROTARGET  the disk to install to (isolated, whole-disk)
+#   WINDOWS      the simulated Windows disk (target of "alongside")
+out=/dev/ttyS0
+say() { echo "DISTRO-INSTALLTEST: $*" > "$out"; }
+dir=/run/oboro-installer
+export PYTHONPATH=/usr/lib/oboro-installer
+
+scenario=$(cat /run/credentials/@system/distro.installtest 2>/dev/null)
+say "START scenario=${scenario:-missing}"
+
+find_disk() { # <serial>
+    local link
+    for _ in $(seq 1 30); do
+        for link in /dev/disk/by-id/*"$1"*; do
+            case "$link" in *-part*) continue ;; esac
+            [ -e "$link" ] && { readlink -f "$link"; return 0; }
+        done
+        sleep 1
+    done
+    return 1
+}
+finish() { # <PASS|FAIL> <message>
+    say "$1 $2"
+    sync
+    systemctl poweroff
+    exit 0
+}
+
+case "$scenario" in
+    isolated|whole-disk) target=$(find_disk OBOROTARGET) ;;
+    alongside) target=$(find_disk WINDOWS) ;;
+    *) finish FAIL "unknown scenario" ;;
+esac
+[ -n "$target" ] || finish FAIL "target disk not found"
+
+python3 -m diskguard | while read -r line; do say "SCAN $line"; done
+
+# The confirmations a user would give for this scenario, and no more: an
+# isolated installation gets none, and nobody ever agrees to destroy Windows.
+mkdir -p "$dir"
+case "$scenario" in
+    isolated)   erase="\"$target\""; key=false ;;
+    whole-disk) erase="\"$target\""; key=true ;;
+    alongside)  erase=null; key=true ;;
+esac
+cat > "$dir/request.json" <<JSON
+{"scenario": "$scenario", "target_disk": "$target", "confirmed_erase_of": $erase,
+ "confirmed_destroy_windows": false, "recovery_key_confirmed": $key}
+JSON
+say "REQUEST $(tr -d '\n' < "$dir/request.json")"
+verdict=$(python3 -m oboro_installer check 2>&1 | tr -d '\n')
+say "CHECK $verdict"
+
+# The test runs the installer's own configuration, with only the sequence and
+# the test user swapped in.
+cp -rf /usr/lib/oboro-installer/calamares/config/. /etc/calamares/
+cp -f /usr/lib/oboro-installer/calamares/test/settings.conf /etc/calamares/settings.conf
+cp -f /usr/lib/oboro-installer/calamares/test/modules/*.conf /etc/calamares/modules/
+mkdir -p "$dir/xdg" && chmod 700 "$dir/xdg"
+export QT_QPA_PLATFORM=offscreen XDG_RUNTIME_DIR="$dir/xdg" HOME=/root LANG=C.UTF-8
+calamares -d > "$dir/calamares.log" 2>&1 &
+pid=$!
+
+result="" detail=""
+for ((waited = 0; waited < 2400; waited += 3)); do
+    sleep 3
+    if grep -q '"verified": true' "$dir/state.json" 2>/dev/null; then
+        result=PASS detail="installation finished and verified"; break
+    fi
+    if grep -q '"verified": false' "$dir/state.json" 2>/dev/null; then
+        result=FAIL detail="safety verification failed"; break
+    fi
+    if grep -q 'Installation failed' "$dir/calamares.log" 2>/dev/null; then
+        result=FAIL detail="a job failed"; break
+    fi
+    if grep -q 'STARTUP: failed modules' "$dir/calamares.log" 2>/dev/null; then
+        result=FAIL detail="the installer could not load its modules"; break
+    fi
+    if ! kill -0 "$pid" 2>/dev/null; then
+        result=FAIL detail="calamares exited early"; break
+    fi
+done
+[ -n "$result" ] || { result=FAIL; detail="timeout"; }
+kill "$pid" 2>/dev/null
+
+if [ "$result" = PASS ]; then
+    python3 - "$dir/state.json" <<'PY' | while read -r line; do say "INFO $line"; done
+import json, sys
+s = json.load(open(sys.argv[1]))
+print("root", s["root_device"], "esp", s["esp_device"])
+print("write-protected", " ".join(s["readonly_devices"]) or "nothing")
+print("firmware variables locked", s["lock_firmware_variables"])
+print("boot loader", " ".join(s["bootloader"]["argv"]))
+print("firmware entry written", s["bootloader"]["writes_firmware_entry"])
+print("other systems in boot menu", s["bootloader"]["probe_other_systems"])
+print("protected partitions verified", len(s["protected"]))
+PY
+else
+    python3 -m oboro_installer abort 2>&1 | while read -r line; do say "ABORT $line"; done
+    grep -a -A3 -E 'ERROR|Installation failed|WARNING' "$dir/calamares.log" | tail -n 24 | cut -c1-300 |
+        while read -r line; do say "LOG $line"; done
+    tail -n 25 "$dir/install.log" 2>/dev/null | cut -c1-300 | while read -r line; do say "INSTALL $line"; done
+fi
+finish "$result" "$detail"

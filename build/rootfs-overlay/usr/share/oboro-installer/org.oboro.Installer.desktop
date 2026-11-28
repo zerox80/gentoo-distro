@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install Oboro OS
+Comment=Install this system to a disk
+Exec=oboro-install
+Icon=system-software-install
+Terminal=false
+Categories=System;

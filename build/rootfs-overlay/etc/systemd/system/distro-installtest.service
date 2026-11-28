@@ -1,0 +1,14 @@
+[Unit]
+Description=Unattended installation for the VM tests
+# Started only when the test harness asks for it through a systemd credential
+# (QEMU: -smbios type=11,value=io.systemd.credential:distro.installtest=<scenario>).
+ConditionCredential=distro.installtest
+ConditionKernelCommandLine=rd.live.image
+After=distro-live-setup.service
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/distro/installtest
+
+[Install]
+WantedBy=multi-user.target

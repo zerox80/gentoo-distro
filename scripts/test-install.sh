@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# Installs the ISO in a VM without any interaction and proves the result.
+#
+#   scripts/test-install.sh isolated     to a USB disk, next to a simulated
+#                                        Windows with BitLocker
+#   scripts/test-install.sh whole-disk   to a second internal disk, next to
+#                                        the same Windows
+#   scripts/test-install.sh alongside    into the free space of the Windows disk
+#
+#   --dev   lay the working tree's installer files over the ones on the ISO,
+#           to try a change without rebuilding. A result with --dev says
+#           nothing about the ISO itself.
+#
+# Each run does four things:
+#   1. boots the ISO and lets it install with the confirmations a user would
+#      give for that scenario
+#   2. compares the Windows disk with a snapshot taken before
+#   3. boots the installed system and runs the desktop self-test in it
+#   4. compares the Windows disk again
+#
+# Every disk is an image file under out/install-<scenario>. Environment: ISO.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+. ./distro.conf
+. scripts/vm.sh
+
+scenario="" dev=0
+for arg in "$@"; do
+    case "$arg" in
+        isolated|whole-disk|alongside) scenario=$arg ;;
+        --dev) dev=1 ;;
+        *) echo "unknown argument: $arg" >&2; exit 2 ;;
+    esac
+done
+[ -n "$scenario" ] || { sed -n '2,22p' "$0" >&2; exit 2; }
+
+iso=${ISO:-out/${DISTRO_ID}-${DISTRO_VERSION}-amd64.iso}
+[ -f "$iso" ] || { echo "ISO not found: $iso (run build/build.sh first)" >&2; exit 2; }
+tools_image="localhost/${DISTRO_ID}-isotools:latest"
+work=out/install-$scenario
+
+# sfdisk, mkfs.vfat and mtools come from the ISO tools image, not the host.
+in_tools() {
+    podman run --rm --network=none --security-opt label=disable \
+        --volume "$PWD:/repo" --workdir /repo "$tools_image" "$@"
+}
+compare_mode=identical
+[ "$scenario" != alongside ] || compare_mode=alongside
+check_windows() { # <label>: snapshot now and compare with the first snapshot
+    in_tools python3 scripts/verify-windows-disk.py snapshot "$work/windows.img" "$work/windows-$1.json"
+    in_tools python3 scripts/verify-windows-disk.py compare \
+        "$work/windows-before.json" "$work/windows-$1.json" "$compare_mode"
+}
+add_windows() {
+    VM_ARGS+=(-drive "if=none,id=win,format=raw,file=$work/windows.img"
+              -device nvme,drive=win,serial=WINDOWS)
+}
+add_target() {
+    VM_ARGS+=(-drive "if=none,id=tgt,format=raw,file=$work/target.img")
+    if [ "$scenario" = isolated ]; then
+        VM_ARGS+=(-device usb-storage,bus=xhci.0,drive=tgt,serial=OBOROTARGET)
+    else
+        VM_ARGS+=(-device virtio-blk-pci,drive=tgt,serial=OBOROTARGET)
+    fi
+}
+
+rm -rf "$work"
+mkdir -p "$work"
+trap vm_stop EXIT
+
+echo ">>> [$scenario] creating the simulated Windows disk"
+in_tools python3 scripts/make-windows-disk.py "$work/windows.img" >/dev/null 2>&1
+in_tools python3 scripts/verify-windows-disk.py snapshot "$work/windows.img" "$work/windows-before.json"
+[ "$scenario" = alongside ] || truncate -s 32G "$work/target.img"
+
+# --- 1. install -------------------------------------------------------------
+echo ">>> [$scenario] installing from $iso"
+vm_args "$work" uefi
+VM_ARGS+=(-name "${DISTRO_ID}-install-$scenario"
+          -drive "if=none,id=live,media=cdrom,readonly=on,file=$iso"
+          -device ide-cd,drive=live,bootindex=1)
+add_windows
+[ "$scenario" = alongside ] || add_target
+vm_credential distro.installtest "$scenario"
+if [ "$dev" = 1 ]; then
+    vm_overlay "$work"
+    echo "    development overlay applied: this run does not test the ISO as built"
+fi
+vm_start "$work"
+vm_wait "$work" 2700 DISTRO-INSTALLTEST
+vm_report "$work" DISTRO-INSTALLTEST | sed 's/^/    /'
+vm_screenshot "$work" install
+for _ in $(seq 1 45); do vm_running || break; sleep 2; done   # let it power off
+vm_stop
+cp "$work/serial.log" "$work/serial-install.log"
+echo "    install: $VM_RESULT after ${VM_ELAPSED}s"
+[ "$VM_RESULT" = pass ] || exit 1
+
+# --- 2. the Windows disk after installing -----------------------------------
+echo ">>> [$scenario] Windows disk after the installation"
+check_windows after-install | sed 's/^/    /'
+
+# --- 3. boot what was installed ---------------------------------------------
+echo ">>> [$scenario] booting the installed system"
+# An isolated installation must boot on a machine that has never seen it:
+# fresh firmware variables and no other disk.
+[ "$scenario" != isolated ] || rm -f "$work/OVMF_VARS.fd"
+vm_args "$work" uefi
+VM_ARGS+=(-name "${DISTRO_ID}-installed-$scenario")
+[ "$scenario" = isolated ] || add_windows
+[ "$scenario" = alongside ] || add_target
+vm_credential distro.selftest tester
+vm_start "$work"
+vm_wait "$work" 600 DISTRO-SELFTEST
+[ "$VM_RESULT" != pass ] || sleep 12
+vm_screenshot "$work" installed
+vm_report "$work" DISTRO-SELFTEST | sed 's/^/    /'
+vm_stop
+cp "$work/serial.log" "$work/serial-installed.log"
+echo "    installed system: $VM_RESULT after ${VM_ELAPSED}s"
+[ "$VM_RESULT" = pass ] || exit 1
+
+# --- 4. the Windows disk after running next to it ---------------------------
+if [ "$scenario" != isolated ]; then
+    echo ">>> [$scenario] Windows disk after booting the installed system next to it"
+    check_windows after-boot | sed 's/^/    /'
+fi
+
+echo ">>> [$scenario] passed (evidence in $work)"

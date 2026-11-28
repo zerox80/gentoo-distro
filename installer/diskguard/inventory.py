@@ -12,7 +12,7 @@ import subprocess
 from dataclasses import dataclass, field
 
 LSBLK_COLUMNS = (
-    "NAME,PATH,TYPE,TRAN,RM,HOTPLUG,RO,SIZE,FSTYPE,PARTTYPE,PARTLABEL,MOUNTPOINTS"
+    "NAME,PATH,TYPE,TRAN,RM,HOTPLUG,RO,SIZE,MODEL,FSTYPE,PARTTYPE,PARTLABEL,MOUNTPOINTS"
 )
 
 # GPT partition type GUIDs (lower case) and their MBR counterparts.
@@ -90,6 +90,7 @@ class Disk:
     read_only: bool = False
     fstype: str = ""
     partitions: tuple[Partition, ...] = ()
+    model: str = ""
 
     @property
     def is_external(self) -> bool:
@@ -202,6 +203,7 @@ def from_lsblk_json(text: str) -> Inventory:
                 read_only=_flag(node.get("ro")),
                 fstype=node.get("fstype") or "",
                 partitions=tuple(_collect_partitions(node, path)),
+                model=(node.get("model") or "").strip(),
             )
         )
     return Inventory(tuple(disks))

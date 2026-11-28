@@ -1,0 +1,5 @@
+#!/bin/bash
+# Starts the installer from the live session. The installer runs as root but
+# draws on this session's display, so the display settings are passed along.
+exec sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,DISPLAY,XAUTHORITY,LANG,XDG_CURRENT_DESKTOP \
+    /usr/libexec/oboro-installer/session "$@"

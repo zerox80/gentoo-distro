@@ -28,6 +28,48 @@ ID_LIKE=gentoo
 VERSION_ID=$DISTRO_VERSION
 PRETTY_NAME="$DISTRO_NAME $DISTRO_VERSION"
 EOF
+# Installer branding: Calamares' stock theme with our name in it.
+brand="$root/etc/calamares/branding/oboro"
+rm -rf "$brand"
+mkdir -p "$(dirname "$brand")"
+cp -r "$root/usr/share/calamares/branding/default" "$brand"
+sed -i -E \
+    -e "s|^componentName:.*|componentName:  oboro|" \
+    -e "s|^(\\s+productName:).*|\\1         \"$DISTRO_NAME\"|" \
+    -e "s|^(\\s+shortProductName:).*|\\1    \"$DISTRO_NAME\"|" \
+    -e "s|^(\\s+version:).*|\\1             \"$DISTRO_VERSION\"|" \
+    -e "s|^(\\s+shortVersion:).*|\\1        \"$DISTRO_VERSION\"|" \
+    -e "s|^(\\s+versionedName:).*|\\1       \"$DISTRO_NAME $DISTRO_VERSION\"|" \
+    -e "s|^(\\s+shortVersionedName:).*|\\1  \"$DISTRO_NAME $DISTRO_VERSION\"|" \
+    -e "s|^(\\s+bootloaderEntryName:).*|\\1 \"$DISTRO_ID\"|" \
+    "$brand/branding.desc"
+# No offer to upload the installation log to a public paste service.
+awk '/^uploadServer/ {skip = 1; next} skip && /^[ \t]/ {next} {skip = 0; print}' \
+    "$brand/branding.desc" > "$brand/branding.desc.new"
+mv "$brand/branding.desc.new" "$brand/branding.desc"
+# A plain progress page instead of the stock theme's placeholder text.
+cat > "$brand/show.qml" <<QML
+import QtQuick 2.0
+import calamares.slideshow 1.0
+
+Presentation {
+    id: presentation
+    Slide {
+        anchors.fill: parent
+        Text {
+            anchors.centerIn: parent
+            horizontalAlignment: Text.AlignHCenter
+            font.pixelSize: 22
+            text: "Installing $DISTRO_NAME $DISTRO_VERSION\n\nYour other disks are write-protected until this is finished."
+        }
+    }
+    function onActivate() {}
+    function onLeave() {}
+}
+QML
+grep -q '^componentName:  oboro' "$brand/branding.desc" && ! grep -q uploadServer "$brand/branding.desc" ||
+    { echo "installer branding was not written" >&2; exit 1; }
+
 # Empty machine-id: every boot of the live medium and every installed system
 # gets its own.
 : > "$root/etc/machine-id"

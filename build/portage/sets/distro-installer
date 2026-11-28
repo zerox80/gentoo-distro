@@ -1,0 +1,4 @@
+app-admin/calamares
+sys-apps/gptfdisk
+sys-boot/os-prober
+sys-fs/squashfs-tools

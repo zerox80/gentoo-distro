@@ -62,14 +62,34 @@ jobs:
       - name: Boot test (UEFI)
         run: scripts/test-qemu.sh --timeout 900
 
-      - name: Upload boot test evidence
+      # Each run installs in a VM next to a simulated Windows disk with
+      # BitLocker and fails if that disk is not what it was afterwards.
+      - name: Installation test (external disk)
+        run: |
+          scripts/test-install.sh isolated
+          rm -f out/install-isolated/*.img
+
+      - name: Installation test (second internal disk)
+        run: |
+          scripts/test-install.sh whole-disk
+          rm -f out/install-whole-disk/*.img
+
+      - name: Installation test (next to Windows)
+        run: |
+          scripts/test-install.sh alongside
+          rm -f out/install-alongside/*.img
+
+      - name: Upload test evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: boot-test
+          name: test-evidence
           path: |
             out/test/*.png
             out/test/serial.log
+            out/install-*/*.png
+            out/install-*/serial-*.log
+            out/install-*/windows-*.json
             out/*.sha256
           retention-days: 14
           if-no-files-found: ignore
