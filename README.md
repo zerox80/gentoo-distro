@@ -168,9 +168,12 @@ with a snapshot taken before:
 | Whole second disk, with the 580 series NVIDIA driver | every byte identical | boots through its firmware entry |
 | Next to Windows | partitions byte-identical, every existing ESP file identical, one new partition, new files only under `EFI/oboro` | boots through its firmware entry |
 
-The unattended test runs the same Calamares jobs as the interactive installer
-without its pages. The pages themselves have been clicked through by hand in
-a VM, not by an automated test.
+The unattended test runs the Calamares jobs that carry out the disk plan,
+without the pages: disk, unpacking, extras, boot loader and the final check.
+It does not run the jobs for language, keyboard, user account and display
+manager; it creates its test user with a script instead. Those jobs and the
+pages themselves have been clicked through by hand in a VM, not by an
+automated test.
 
 Known limits:
 
