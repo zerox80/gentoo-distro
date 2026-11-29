@@ -24,7 +24,6 @@ Early. The table says what exists and how far it has been verified.
 | Installer for `.deb` and `.rpm` files (`pkgtool/`) | Directly on the system: works in a VM for packages that fit; others are refused with the reason. See below |
 | The same in a compatibility environment (Ubuntu or Fedora container) | Written and unit-tested against a stand-in for podman; **not yet run in a VM** |
 | CI workflow (`.github/workflows/build-iso.yml`) | Written, never run |
-| Publishing (`scripts/publish-iso.sh`, `publish/`, `website/`) | Works: 0.5 was published with it on a web server and downloaded again with the right checksum. The server setup ran in containers of four distributions, without the certificate step. See below |
 | Updater (`updater/`) | Works in a VM: finds and installs updates, resumes after a power cut, restore points can be started and kept. See below |
 | NVIDIA driver and media formats from the medium | Install and are checked in a VM; the driver has never driven a real card |
 
@@ -46,8 +45,7 @@ scripts/try-installer.sh     # try the installer by hand against simulated disks
 scripts/test-update.sh       # updater: power cut in mid-update, resume, restore point
 scripts/test-pkg.sh          # .deb/.rpm installer: real packages from Debian and Fedora
 scripts/test-pkg.sh --env    # the same in compatibility environments (Ubuntu, Fedora)
-python3 -m pytest installer/tests updater/tests pkgtool/tests scroll/tests publish/tests
-scripts/publish-iso.sh       # put the ISO and its download page on your web servers; see "Publishing"
+python3 -m pytest installer/tests updater/tests pkgtool/tests scroll/tests
 ```
 
 Almost every package comes as a signed binary from the official Gentoo binary
@@ -519,118 +517,9 @@ the list of installed packages, and removing it there.
 
 ## Publishing
 
-`scripts/publish-iso.sh` puts the ISO in `out/` on web servers of your own:
-any machine that rsync reaches and that shows a directory on the web, and as
-many of them as there are. For every server it
-
-- checks the image against its `.sha256` and makes sure the server has room,
-- uploads both files with rsync (an interrupted upload goes on where it
-  stopped),
-- asks the address the image has on the web and compares the length it
-  announces,
-- writes the download page ([`website/index.html`](website/index.html)) for
-  what the server then holds: the new version on top, links to older ones
-  below,
-- and, with `--keep N` or `--replace`, removes the versions beyond the newest
-  N, after the page links to the new one. Only files named like an image of
-  this distribution are removed, whatever else is in the directory.
-
-A server that fails does not keep the others from being served.
-
-Started in a terminal without a command, the script shows a menu of
-everything it can do, and asks before anything is removed. The commands are
-there for doing the same without being asked:
-
-```
-scripts/publish-iso.sh publish          # publish on every server
-scripts/publish-iso.sh --replace        # ... and keep only this version (--keep N: the newest N)
-scripts/publish-iso.sh --dry-run        # say what would be done, change nothing
-scripts/publish-iso.sh list             # what each server holds and how much room it has
-scripts/publish-iso.sh check --full     # download the newest image from the web, compare its checksum
-scripts/publish-iso.sh page             # write the page again from what the server holds
-scripts/publish-iso.sh remove 0.4       # take a version off, write the page again
-scripts/publish-iso.sh notice           # the legal notice the pages carry, and where it is kept
-scripts/publish-iso.sh add NAME         # add a server; forget NAME, servers
-scripts/publish-iso.sh setup NAME       # give a server nginx, the site and a certificate
-scripts/publish-iso.sh domain NAME URL  # give a server another address on the web
-```
-
-`--server NAME` limits a command to one server, `--iso FILE` publishes another
-image, `--limit KIB` slows the upload down.
-
-The servers are not in the repository. They are in
-`~/.config/oboro/publish.conf`, one section each; the first run on a machine
-asks for one:
-
-```
-[main]
-target = user@server.example:/srv/oboro-download/
-url = https://dl.example.org
-```
-
-`target` is where rsync puts the site, a directory on this machine or on
-another one: the page goes there, the images into `files` below it. `url` is
-the address of that directory on the web. `ssh = ssh -p 2222` sets another
-remote shell for rsync, `limit = 4000` an upload limit in KiB per second.
-
-A legal notice, where the law asks the operator of a site for one (in
-Germany: an Impressum), is not in the repository either. The text in
-`~/.config/oboro/notice.txt` is put at the foot of every page behind a small
-link, "Legal notice (Impressum)", which opens it as it was written, line by
-line; `notice-NAME.txt` is for the server `NAME` alone. The
-menu has an entry to type it in, and `scripts/publish-iso.sh page` puts a
-change on the pages.
-
-`setup` prepares a server that has nothing yet. It copies
-[`website/setup-server.sh`](website/setup-server.sh) and
-[`website/nginx-site.conf`](website/nginx-site.conf) there and runs the script
-as root; sudo asks for its password in the terminal. The script installs nginx
-and certbot where they are missing (with apt, dnf or apk), creates the
-directory for the user who publishes, installs the site and gets a certificate
-for an `https` address. The site limits how often one address may load the
-page, and lets one address fetch two files at a time at a limited speed
-(`--rate 8m`, as nginx writes it; `0` for no limit), so a download cannot take
-the line from everything else the server does. Run again, it only brings the
-speed up to date. The page is one static file that loads nothing from
-elsewhere.
-
-`domain` changes the address of a server and nothing else. The new name has
-to point at the server already. The site is written for the new name and gets
-a certificate for it, the old name's certificate is removed unless another
-site uses it, the page is written with the new links, and only then does the
-address change in the servers file. The images stay where they are and the
-download speed stays as it was. If the certificate cannot be got, the site
-goes on answering under the old name.
-
-### How this is tested
-
-The unit tests (`publish/tests`) cover the servers file, the versions and
-which of them go, and the page. The command as a whole runs in them with the
-real rsync against a directory that a web server inside the test shows:
-publishing, `--keep` and `--replace` next to files that are not ours, a dry
-run, a wrong checksum, a server without room, a server that fails, `page`,
-`remove`, `list` and `check`, a legal notice, and the menu with the answers a
-person would type.
-
-Version 0.5 was published with it on one server, and `check --full`
-downloaded the image from the web with the checksum of the one in `out/`.
-
-`website/setup-server.sh` was run in fresh containers of Debian 12,
-Ubuntu 24.04, Fedora and Alpine 3.20, without a certificate (`--no-tls`): it
-installed nginx, the site answered from outside the container under its host
-name only, the publishing user wrote into the directory without root, a
-download kept to the speed that was set, and a second run changed that speed.
-The change of a site's name ran in containers of Debian 12 and Alpine 3.20
-with a stand-in for certbot that records what it is asked: the site answered
-under the new name and no longer under the old one, kept its speed, the old
-certificate was asked to be removed, and when the stand-in refused the new
-certificate the site answered under the old name as before.
-
-A container has no service manager, no SELinux and no public name, so three
-things in the script have not been run as they are now: starting nginx
-through systemd or OpenRC, marking the directory for SELinux, and getting a
-certificate from the real certbot. An earlier version of the script did set
-up the server that carried 0.5, with systemd and a certificate from certbot.
+The download page and the script that puts the ISO and that page on web
+servers are not part of this repository. They are kept in a repository of
+their own, which takes the image and its `.sha256` from `out/` here.
 
 ## Planned
 
@@ -675,8 +564,4 @@ scripts/test-install.sh installation tests against a simulated Windows disk
 scripts/try-installer.sh  the same VM with a window, for trying by hand
 scripts/test-update.sh  updater tests on an installed system
 scripts/test-pkg.sh     .deb/.rpm installer tests on an installed system
-scripts/publish-iso.sh  publish the ISO on web servers of your own
-publish/oboro_publish/  what that script runs: servers, versions, the page, rsync
-publish/tests/          unit tests
-website/                the download page, its nginx site and server setup
 ```
