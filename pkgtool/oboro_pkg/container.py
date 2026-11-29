@@ -59,9 +59,15 @@ PROGRAM_DIRECTORIES = ("/usr/bin", "/bin", "/usr/games", "/usr/local/bin")
 # --- what runs inside an environment ------------------------------------------
 # Each is a shell script for `sh -c`; arguments arrive as $1, $2, ...
 
+# dpkg asks what to do with a configuration file that was changed here and
+# in the new package. DEBIAN_FRONTEND does not cover that question and stdin
+# is /dev/null, so dpkg would stop with "end of file on stdin" and apt would
+# fail. The answer is always: keep the version that is there.
+DPKG_OPTIONS = "-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
+
 INSTALL = {
-    "deb": """sudo apt-get update
-exec sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades "$1"
+    "deb": f"""sudo apt-get update
+exec sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades {DPKG_OPTIONS} "$1"
 """,
     "rpm": """exec sudo dnf install -y "$1"
 """,
@@ -76,8 +82,8 @@ exec sudo dnf remove -y "$1"
 """,
 }
 UPGRADE = {
-    "deb": """sudo apt-get update
-exec sudo env DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confold dist-upgrade
+    "deb": f"""sudo apt-get update
+exec sudo env DEBIAN_FRONTEND=noninteractive apt-get -y {DPKG_OPTIONS} dist-upgrade
 """,
     "rpm": """exec sudo dnf upgrade -y --refresh
 """,

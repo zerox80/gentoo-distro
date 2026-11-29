@@ -297,6 +297,25 @@ def test_a_newer_file_replaces_the_installed_version(home, host, tmp_path):
     assert len(host.created) == 1                                               # same environment
 
 
+def test_a_changed_configuration_file_does_not_stop_an_installation():
+    # dpkg asks about a configuration file that is changed here and in the new
+    # package, and stdin is /dev/null: apt has to be told the answer, on every
+    # line that unpacks packages, installing or updating alike.
+    assert "--force-confold" in container.DPKG_OPTIONS and "--force-confdef" in container.DPKG_OPTIONS
+    for scripts in (container.INSTALL, container.UPGRADE):
+        lines = [l for l in scripts["deb"].splitlines() if "apt-get" in l and "update" not in l]
+        assert lines and all(container.DPKG_OPTIONS in l for l in lines), scripts["deb"]
+    assert "DEBIAN_FRONTEND=noninteractive" in container.INSTALL["deb"]
+
+
+def test_every_script_for_an_environment_is_valid_shell():
+    scripts = [container.INSPECT]
+    for table in (container.INSTALL, container.REMOVE, container.UPGRADE):
+        scripts += table.values()
+    for script in scripts:
+        assert subprocess.run(["sh", "-n", "-c", script]).returncode == 0, script
+
+
 def test_a_file_that_changed_after_it_was_shown_is_not_installed(home, host, tmp_path):
     deb = demo_deb(tmp_path)
     with pytest.raises(container.ContainerError, match="changed after it was checked"):
