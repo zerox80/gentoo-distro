@@ -1,5 +1,6 @@
 """The compatibility environments, with podman and Distrobox replaced by a
 stand-in: what is asked of them, and what ends up in the home folder."""
+import hashlib
 import json
 import os
 import shutil
@@ -320,6 +321,96 @@ def test_nothing_of_the_system_or_of_the_user_is_replaced(home, host, tmp_path):
 
     container.remove("demo")
     assert mine.exists() and not entry.exists()
+
+
+def test_a_menu_entry_the_user_edited_is_not_overwritten(home, host, tmp_path):
+    record = container.install(demo_deb(tmp_path))
+    entry = home / ".local/share/applications/demo-app.desktop"
+    assert record["checksums"][str(entry)] == hashlib.sha256(entry.read_bytes()).hexdigest()
+    assert set(record["checksums"]) == set(record["created"])
+    edited = entry.read_text().replace("--open %U", "--open --my-flag %U")
+    entry.write_text(edited)
+
+    host.newer = {"demo": "1.1"}
+    container.upgrade()                          # the daily update rewrites every entry
+    assert entry.read_text() == edited
+    assert [p.name for p in entry.parent.glob("*.desktop")] == ["demo-app.desktop"]   # no second one beside it
+    record = container.records()[0]
+    assert record["version"] == "1.1" and str(entry) in record["created"]
+    assert "demo-app.desktop was changed by you" in " ".join(record["notes"])
+
+    record = container.install(demo_deb(tmp_path, "1.1"))                      # the same package again
+    assert entry.read_text() == edited and "was changed by you" in " ".join(record["notes"])
+    assert record["desktop_files"] == [str(entry)] and (home / ".local/bin/oboro-demo-tool").exists()
+
+    result = container.remove("demo")
+    assert entry.read_text() == edited and result["left_in_place"] == [str(entry)]
+    assert not (home / ".local/bin/oboro-demo-tool").exists()                  # what is ours goes
+
+
+def test_a_command_the_user_replaced_or_edited_is_not_overwritten(home, host, tmp_path):
+    container.install(demo_deb(tmp_path))
+    tool = home / ".local/bin/oboro-demo-tool"
+    wrapper = "#!/bin/sh\nexport MY_FLAG=1\nexec /opt/demo/tool \"$@\"\n"
+    tool.write_text(wrapper)                                   # their own wrapper instead
+
+    host.newer = {"demo": "1.1"}
+    container.upgrade()
+    assert tool.read_text() == wrapper
+    assert "oboro-demo-tool in " in " ".join(container.records()[0]["notes"])     # the window can say so
+    assert "was changed by you" in " ".join(container.records()[0]["notes"])
+    record = container.install(demo_deb(tmp_path, "1.1"))
+    assert tool.read_text() == wrapper and record["programs"] == [] and str(tool) not in record["created"]
+    assert "oboro-demo-tool is already the name of another program" in " ".join(record["notes"])
+    container.remove("demo")
+    assert tool.read_text() == wrapper
+
+    # Edited, with the marker line still in it: still theirs.
+    tool.unlink()
+    container.install(demo_deb(tmp_path, "1.2"))
+    tool.write_text(tool.read_text() + "export MY_FLAG=1\n")
+    edited = tool.read_text()
+    assert container._is_launcher(tool)
+    container.upgrade()
+    assert tool.read_text() == edited
+    container.remove("demo")
+    assert tool.read_text() == edited
+
+
+def test_a_command_that_became_a_link_is_left_alone(home, host, tmp_path):
+    container.install(demo_deb(tmp_path))
+    tool = home / ".local/bin/oboro-demo-tool"
+    mine = home / "my-tool"
+    mine.write_text("#!/bin/sh\necho mine\n")
+    tool.unlink()
+    tool.symlink_to(mine)
+    container.upgrade()
+    container.remove("demo")
+    assert tool.is_symlink() and mine.read_text() == "#!/bin/sh\necho mine\n"
+
+
+def test_records_without_fingerprints_trust_only_what_looks_like_ours(home, host, tmp_path):
+    container.install(demo_deb(tmp_path))
+    entry = home / ".local/share/applications/demo-app.desktop"
+    tool = home / ".local/bin/oboro-demo-tool"
+    record = container.records()[0]
+    del record["checksums"]                                    # as an earlier version wrote it
+    container._save(record)
+
+    host.newer = {"demo": "1.1"}
+    container.upgrade()                                        # theirs are ours: rewritten as before
+    assert f"Exec={container.RUN_IN} {UBUNTU}" in entry.read_text() and container.MARKER in tool.read_text()
+    assert len(container.records()[0]["checksums"]) == len(container.records()[0]["created"])
+
+    record = container.records()[0]
+    del record["checksums"]
+    container._save(record)
+    entry.write_text("[Desktop Entry]\nName=Mine\nExec=/opt/demo/run\n")
+    tool.write_text("#!/bin/sh\necho mine\n")
+    container.upgrade()
+    assert entry.read_text().startswith("[Desktop Entry]\nName=Mine") and tool.read_text() == "#!/bin/sh\necho mine\n"
+    container.remove("demo")
+    assert entry.exists() and tool.exists()
 
 
 def test_a_newer_file_replaces_the_installed_version(home, host, tmp_path):

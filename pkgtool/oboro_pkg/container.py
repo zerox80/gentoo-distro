@@ -23,6 +23,7 @@ environment and the old one is removed.
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import os
 import pwd
@@ -567,10 +568,49 @@ def _icon_target(path: str) -> Path | None:
     return None
 
 
-def _delete(paths) -> None:
-    """Remove files written here, and the folders that became empty."""
+def _digest(path: Path) -> str:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+def _written(record: dict | None) -> dict[str, str]:
+    """The files an installation wrote, each with the fingerprint of what it
+    held then. An older record has none: the fingerprint is empty."""
+    sums = (record or {}).get("checksums") or {}
+    return {path: sums.get(path, "") for path in (record or {}).get("created", [])}
+
+
+def _untouched(path: str, fingerprint: str) -> bool:
+    """Is this still what was written here, and not something the user changed
+    or put in its place? A file that is not there counts as untouched."""
+    file = Path(path)
+    if not os.path.lexists(file):
+        return True
+    if file.is_symlink():
+        return False
+    if fingerprint:
+        return _digest(file) == fingerprint
+    # Without a fingerprint it has to look like what was written.
+    if file.suffix == ".desktop":
+        try:
+            return "\nX-Oboro-Environment=" in file.read_text(errors="replace")
+        except OSError:
+            return False
+    return _is_launcher(file) if file.parent == bin_dir() else True
+
+
+def _delete(paths, written: dict[str, str] | None = None) -> list[str]:
+    """Remove files written here, and the folders that became empty. With
+    ``written`` (path: fingerprint), a file someone changed is left alone.
+    Returns the files that were left."""
     limits = {data_home() / "icons", state_dir()}
+    left = []
     for text in paths:
+        if written is not None and not _untouched(text, written.get(text, "")):
+            left.append(text)
+            continue
         path = Path(text)
         try:
             path.unlink()
@@ -583,6 +623,7 @@ def _delete(paths) -> None:
             except OSError:
                 break
             parent = parent.parent
+    return left
 
 
 def _refresh_menu() -> None:
@@ -595,19 +636,25 @@ def _refresh_menu() -> None:
 
 
 def export(env: Environment, kind: str, name: str, stage: Path, found: dict,
-           previous: set[str]) -> dict:
+           previous: dict[str, str]) -> dict:
     """Write menu entries, icons and commands for an installed package.
     ``found`` is what INSPECT printed; ``previous`` holds the files an earlier
-    installation of this package wrote, which may be replaced."""
+    installation of this package wrote (see _written), which may be replaced
+    as long as nobody has changed them since."""
     created: list[str] = []
     entries: list[str] = []
     programs: list[str] = []
     notes: list[str] = []
+    changed: dict[str, str] = {}       # menu entries the user changed, kept as they are
     system = system_application_dirs()
     applications = data_home() / "applications"
 
+    def edited(path: Path) -> bool:
+        """A file this package wrote before, which has been changed since."""
+        return str(path) in previous and not _untouched(str(path), previous[str(path)])
+
     def free(path: Path) -> bool:
-        return not os.path.lexists(path) or str(path) in previous
+        return not os.path.lexists(path) or (str(path) in previous and not edited(path))
 
     for entry in found["desktop"]:
         source = stage / entry.lstrip("/")
@@ -619,9 +666,17 @@ def export(env: Environment, kind: str, name: str, stage: Path, found: dict,
         target, window_class = applications / base, None
         # Under its own name the desktop connects the program's windows to the
         # entry. If the name is taken, it gets another and says whose windows
-        # it means.
-        if not free(target) or any((d / base).exists() for d in system):
+        # it means. An entry of this package that the user has edited is not
+        # "taken": it stays as it is, and no second one is made beside it.
+        if not edited(target) and (not free(target) or any((d / base).exists() for d in system)):
             target, window_class = applications / f"oboro-{kind}-{base}", base[:-len(".desktop")]
+        if edited(target):
+            changed[str(target)] = previous[str(target)]
+            notes.append(f"The menu entry {target.name} was changed by you, so it was left as it is.")
+        elif not free(target):
+            notes.append(f"{target.name} is already the name of another menu entry in "
+                         f"{applications}, so the one from this package is not added.")
+            continue
         icon_name = next((l[5:].strip() for l in text.splitlines() if l.startswith("Icon=")), "")
         icon_path = None
         if icon_name.startswith("/"):
@@ -641,8 +696,9 @@ def export(env: Environment, kind: str, name: str, stage: Path, found: dict,
                 copy.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(stage / icon.lstrip("/"), copy)
                 created.append(str(copy))
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(rewrite_desktop(text, env.container, icon=icon_path, window_class=window_class))
+        if str(target) not in changed:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(rewrite_desktop(text, env.container, icon=icon_path, window_class=window_class))
         created.append(str(target))
         entries.append(str(target))
 
@@ -654,6 +710,9 @@ def export(env: Environment, kind: str, name: str, stage: Path, found: dict,
             notes.append(f"{base} is already a command on this system ({existing}), so the one "
                          f"from this package is not put beside it.")
             continue
+        if edited(target):
+            notes.append(f"The command {base} in {bin_dir()} was changed by you, so it was left as it is.")
+            continue
         if not free(target):
             notes.append(f"{base} is already the name of another program in {bin_dir()}.")
             continue
@@ -663,15 +722,21 @@ def export(env: Environment, kind: str, name: str, stage: Path, found: dict,
         created.append(str(target))
         programs.append(base)
 
-    _delete(previous - set(created))
+    _delete(set(previous) - set(created), previous)
     _refresh_menu()
-    return {"created": created, "desktop_files": entries, "programs": programs, "notes": notes}
+    # What was written now is fingerprinted, so that a later change is noticed.
+    checksums = {path: changed[path] if path in changed else _digest(Path(path)) for path in created}
+    return {"created": created, "checksums": checksums, "desktop_files": entries,
+            "programs": programs, "notes": notes}
 
 
-def _forget_exports(record: dict) -> None:
-    _delete(record.get("created", []))
-    record["created"] = []
+def _forget_exports(record: dict) -> list[str]:
+    """Remove what was written for a package. A file the user has changed
+    since is left, and returned."""
+    left = _delete(record.get("created", []), _written(record))
+    record["created"], record["checksums"] = [], {}
     _refresh_menu()
+    return left
 
 
 # --- installing, removing, updating ---------------------------------------------
@@ -680,7 +745,7 @@ def _stage() -> Path:
     return Path.home() / ".cache/oboro-pkg" / f"stage-{os.getpid()}"
 
 
-def sync(env: Environment, kind: str, name: str, previous: set[str]) -> dict:
+def sync(env: Environment, kind: str, name: str, previous: dict[str, str]) -> dict:
     """Read what the installed package offers and (re)write its launchers."""
     stage = _stage()
     stage.parent.mkdir(parents=True, exist_ok=True)
@@ -724,12 +789,12 @@ def _install_into(env: Environment, file: Path, meta: archive.Metadata, progress
             enter(env.container, REMOVE[meta.kind], meta.name, on_line=progress.line)
         raise ContainerError(message)
     progress.phase("Adding it to the applications")
-    ours = set((previous or {}).get("created", []))
-    synced = sync(env, meta.kind, meta.name, ours)
+    synced = sync(env, meta.kind, meta.name, _written(previous))
     return {
         "name": meta.name, "kind": meta.kind, "version": synced["version"], "summary": meta.summary,
         "environment": env.label, "container": env.container, "image": env.image,
-        "created": synced["created"], "desktop_files": synced["desktop_files"],
+        "created": synced["created"], "checksums": synced["checksums"],
+        "desktop_files": synced["desktop_files"],
         "programs": synced["programs"], "notes": synced["notes"],
         "installed": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
     }
@@ -796,12 +861,13 @@ def remove(name: str, report=lambda message, detail="": None, *, kind: str | Non
         code, output = _remove_from(record, progress.line)
         if code != 0:
             raise ContainerError(f"{name} could not be removed: {tail(output)}")
-        _forget_exports(record)
+        left = _forget_exports(record)
         if record.get("package_file"):
             _delete([record["package_file"]])
         _record_file(record["kind"], record["name"]).unlink(missing_ok=True)
         dropped = _drop_unused()
-        return {"name": name, "kind": record["kind"], "environments_removed": dropped}
+        return {"name": name, "kind": record["kind"], "environments_removed": dropped,
+                "left_in_place": left}       # files the user had changed
 
 
 def upgrade(report=lambda message, detail="": None) -> dict:
@@ -846,7 +912,7 @@ def upgrade(report=lambda message, detail="": None) -> dict:
                     if record.get("container") != name:
                         continue
                     try:
-                        synced = sync(home, kind, record["name"], set(record.get("created", [])))
+                        synced = sync(home, kind, record["name"], _written(record))
                     except ContainerError as exc:
                         record["problem"] = str(exc)
                         _save(record)
