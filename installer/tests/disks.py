@@ -23,12 +23,13 @@ def part(name, size_gib, fstype=None, parttype=LINUX, mountpoints=None, children
     return node
 
 
-def disk(name, size_gib, tran, parts=(), rm=False, hotplug=False, ro=False, fstype=None):
+def disk(name, size_gib, tran, parts=(), rm=False, hotplug=False, ro=False, fstype=None,
+         mountpoints=None):
     return {
         "name": name, "path": f"/dev/{name}", "type": "disk", "tran": tran,
         "rm": rm, "hotplug": hotplug, "ro": ro, "size": int(size_gib * GIB),
         "fstype": fstype, "parttype": None, "partlabel": None,
-        "mountpoints": [None], "children": list(parts),
+        "mountpoints": mountpoints or [None], "children": list(parts),
     }
 
 
@@ -64,7 +65,19 @@ def usb_ssd(name="sdb", empty=True):
 
 
 def live_usb_stick(name="sdc"):
+    """The shipped hybrid ISO written to a stick, as lsblk shows it: the ISO 9660
+    volume is on the whole device, which dracut mounts as the live medium. The
+    two small partitions (EFI image, HFS+) hold other signatures and are never
+    mounted."""
     return disk(name, 14, "usb", [
-        part(f"{name}1", 3, "iso9660", mountpoints=["/run/initramfs/live"]),
-        part(f"{name}2", 0.01, "vfat", ESP),
-    ], rm=True, hotplug=True, fstype="iso9660")
+        part(f"{name}1", 0.002, "vfat", ESP),
+        part(f"{name}2", 0.003, "hfsplus", MS_DATA),
+    ], rm=True, hotplug=True, fstype="iso9660", mountpoints=["/run/initramfs/live"])
+
+
+def automounted_usb_ssd(name="sdb"):
+    """A USB SSD that already holds an exFAT partition, which the desktop of the
+    live session mounted when it was plugged in."""
+    return disk(name, 465, "usb", [
+        part(f"{name}1", 465, "exfat", MS_DATA, mountpoints=["/run/media/liveuser/Data"]),
+    ], hotplug=True)

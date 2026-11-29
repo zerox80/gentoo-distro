@@ -18,8 +18,12 @@ def main() -> int:
     inv = scan()
     for disk in inv.disks:
         tags = ["external" if disk.is_external else "internal"]
+        if disk.is_live_medium:
+            tags.append("live medium")
         if disk.is_in_use:
             tags.append("in use")
+        elif disk.user_mounts:
+            tags.append("mounted by the desktop")
         if disk.has_windows:
             tags.append("Windows")
         if disk.has_bitlocker:

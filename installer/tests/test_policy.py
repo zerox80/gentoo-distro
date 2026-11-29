@@ -1,6 +1,9 @@
 import pytest
 
-from disks import inventory, usb_ssd, windows_bitlocker_disk, windows_plain_disk, disk
+from disks import (
+    LINUX, automounted_usb_ssd, disk, inventory, part, usb_ssd, windows_bitlocker_disk,
+    windows_plain_disk,
+)
 from diskguard import (
     Firmware, InstallRequest, Operation, OpKind, SafetyViolation, Scenario,
     check_operations, evaluate, lock_commands, protection_plan, unlock_commands,
@@ -8,6 +11,7 @@ from diskguard import (
 
 NVME = "/dev/nvme0n1"
 USB = "/dev/sdb"
+ESP_TYPE = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
 
 
 def codes(messages):
@@ -63,6 +67,41 @@ def test_erasing_a_disk_with_data_needs_confirmation_of_that_very_disk():
 def test_the_disk_we_run_from_is_never_a_target(laptop):
     verdict = evaluate(laptop, InstallRequest(Scenario.ISOLATED, "/dev/sdc", confirmed_erase_of="/dev/sdc"))
     assert "target-in-use" in codes(verdict.blockers)
+    assert "installation medium" in " ".join(verdict.blockers)
+
+
+def test_the_host_system_disk_is_never_a_target():
+    host = disk("sda", 500, "sata", [
+        part("sda1", 1, "vfat", mountpoints=["/boot/efi"]),
+        part("sda2", 499, "btrfs", LINUX, mountpoints=["/", "/home"]),
+    ])
+    verdict = evaluate(inventory(host), InstallRequest(Scenario.WHOLE_DISK, "/dev/sda",
+                                                       confirmed_erase_of="/dev/sda"))
+    assert "target-in-use" in codes(verdict.blockers)
+    assert "/home" in " ".join(verdict.blockers)
+
+
+def test_a_disk_the_desktop_mounted_is_a_valid_target_with_a_warning():
+    inv = inventory(windows_bitlocker_disk(), automounted_usb_ssd())
+    req = InstallRequest(Scenario.ISOLATED, USB, confirmed_erase_of=USB)
+    verdict = evaluate(inv, req)
+    assert verdict.allowed
+    assert "target-mounted" in codes(verdict.warnings)
+    assert "/run/media/liveuser/Data" in " ".join(verdict.warnings)
+
+
+def test_a_desktop_mounted_partition_can_still_be_replaced_alongside():
+    mounted = disk("sda", 500, "sata", [
+        part("sda1", 0.5, "vfat", ESP_TYPE),
+        part("sda2", 100, "ext4", LINUX, mountpoints=["/run/media/liveuser/old"]),
+    ])
+    req = InstallRequest(Scenario.ALONGSIDE, "/dev/sda", replace_partitions=frozenset({"/dev/sda2"}))
+    assert evaluate(inventory(mounted), req).allowed
+    system = disk("sda", 500, "sata", [
+        part("sda1", 0.5, "vfat", ESP_TYPE),
+        part("sda2", 100, "ext4", LINUX, mountpoints=["/var"]),
+    ])
+    assert "target-in-use" in codes(evaluate(inventory(system), req).blockers)
 
 
 def test_unknown_and_read_only_targets_are_rejected(laptop):

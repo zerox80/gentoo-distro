@@ -75,8 +75,9 @@ def disk_summary(disk: Disk) -> str:
     """One line about a disk for the list the user picks from."""
     facts = ["External" if disk.is_external else "Internal"]
     if disk.is_in_use:
-        facts.append("the system you are running now")
-    elif disk.has_bitlocker:
+        facts.append(disk.in_use_reason)
+        return " · ".join(facts)
+    if disk.has_bitlocker:
         facts.append("contains Windows with BitLocker")
     elif disk.has_windows:
         facts.append("contains Windows")
@@ -84,6 +85,8 @@ def disk_summary(disk: Disk) -> str:
         facts.append("contains data")
     else:
         facts.append("empty")
+    if disk.user_mounts:
+        facts.append("mounted by the desktop, unmounted before installing")
     return " · ".join(facts)
 
 
@@ -122,7 +125,7 @@ def choices_for(inv: Inventory, disk_path: str, firmware: Firmware, free_bytes: 
             ))
         if disk.esps:
             for part in disk.partitions:
-                if part.is_protected or part.is_mounted or part.size < MIN_ROOT_BYTES:
+                if part.is_protected or part.is_in_use or part.size < MIN_ROOT_BYTES:
                     continue
                 out.append(Choice(
                     key=f"replace:{part.path}",

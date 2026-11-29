@@ -28,6 +28,7 @@ from pathlib import Path
 from diskguard import (
     Firmware,
     InstallRequest,
+    Inventory,
     Scenario,
     check_operations,
     evaluate,
@@ -208,6 +209,33 @@ def _find_by_label(disk: str, label: str) -> str:
     raise InstallError(f"the new partition {label} did not appear on {disk}")
 
 
+def release_user_mounts(disk_path: str) -> Inventory:
+    """Unmount what the desktop mounted from the target disk (a plugged-in USB
+    disk is mounted automatically) and return a fresh scan of the machine.
+
+    Writing to a disk with a mounted file system corrupts that file system, and
+    the write block on the kept partitions would turn the desktop's next write
+    into an I/O error. So this stops the installation if a mount cannot be
+    undone, with the reason ``umount`` gave, and if the disk is in use by the
+    running system after all."""
+    inv = scan()
+    disk = inv.disk(disk_path)
+    if disk is None:
+        raise InstallError(f"{disk_path} is no longer there")
+    if disk.is_in_use:
+        raise InstallError(f"{disk_path} is {disk.in_use_reason}")
+    if disk.user_mounts:
+        # Innermost first, so that a mount inside another one goes before it.
+        for mountpoint in sorted(disk.user_mounts, key=lambda m: m.count("/"), reverse=True):
+            run(["umount", mountpoint])
+        inv = scan()
+        disk = inv.disk(disk_path)
+    if disk is None or disk.all_mountpoints:
+        left = ", ".join(disk.all_mountpoints) if disk else disk_path
+        raise InstallError(f"{disk_path} is still mounted ({left}); unmount it and try again")
+    return inv
+
+
 def _uuid(device: str) -> str:
     value = run(["blkid", "-s", "UUID", "-o", "value", device]).strip()
     if not value:
@@ -238,6 +266,11 @@ def prepare(request_file: Path = REQUEST_FILE) -> dict:
     violations = check_operations(inv, req, list(layout.operations))
     if violations:
         raise InstallError("installation refused: " + "; ".join(violations))
+
+    # Before the first read-only block, backup or write: a mounted file system
+    # on the target would be damaged by all three. From here on the picture of
+    # the machine is the one taken after the unmount.
+    inv = release_user_mounts(req.target_disk)
 
     plan = protection_plan(inv, req)
     target = inv.disk(req.target_disk)
@@ -298,6 +331,9 @@ def prepare(request_file: Path = REQUEST_FILE) -> dict:
         esp = layout.reuse_esp or _find_by_label(target.path, labels.esp)
 
     # --- format ------------------------------------------------------------
+    # A desktop session mounts the new partitions of a plugged-in disk as soon
+    # as they appear, and mkfs refuses a mounted device.
+    release_user_mounts(target.path)
     if layout.creates_esp:
         run(["mkfs.vfat", "-F", "32", "-n", "OBORO_EFI", esp])
     run(["wipefs", "--all", root])

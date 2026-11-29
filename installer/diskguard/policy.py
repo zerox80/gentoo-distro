@@ -113,8 +113,13 @@ def evaluate(inv: Inventory, req: InstallRequest) -> Verdict:
         return Verdict(blockers=(f"target-missing: {req.target_disk} is not a disk",))
 
     if target.is_in_use:
-        blockers.append(
-            f"target-in-use: {target.path} is the disk this system is running from"
+        blockers.append(f"target-in-use: {target.path} is {target.in_use_reason}")
+    elif target.user_mounts:
+        # Mounted by the desktop (a plugged-in USB disk): the installer
+        # unmounts it first and stops if that fails.
+        warnings.append(
+            f"target-mounted: {target.path} is mounted at "
+            f"{', '.join(target.user_mounts)}; it is unmounted before installing"
         )
     if target.read_only:
         blockers.append(f"target-read-only: {target.path} cannot be written")
@@ -188,7 +193,7 @@ def _alongside_blockers(inv: Inventory, req: InstallRequest, target: Disk) -> li
                 f"bitlocker-partition: {path} is BitLocker encrypted and is not "
                 "replaced in an installation alongside Windows"
             )
-        elif part and part.is_mounted:
+        elif part and part.is_in_use:
             blockers.append(f"partition-in-use: {path} is mounted")
     for path in sorted(req.shrink_partitions):
         part = inv.partition(path)

@@ -1,4 +1,7 @@
-from disks import LINUX, disk, inventory, part, usb_ssd, windows_bitlocker_disk, windows_plain_disk
+from disks import (
+    ESP, LINUX, automounted_usb_ssd, disk, inventory, live_usb_stick, part, usb_ssd,
+    windows_bitlocker_disk, windows_plain_disk,
+)
 from diskguard import Firmware, Scenario, evaluate
 from oboro_installer.choices import (
     build_request, choices_for, confirmations_for, disk_summary, selectable, untouched,
@@ -22,7 +25,40 @@ def test_an_external_disk_offers_only_the_isolated_installation(laptop):
 def test_the_running_medium_cannot_be_chosen(laptop):
     assert not selectable(laptop.disk("/dev/sdc"))
     assert choices_for(laptop, "/dev/sdc", UEFI, 0) == []
-    assert "running now" in disk_summary(laptop.disk("/dev/sdc"))
+    assert "installation medium" in disk_summary(laptop.disk("/dev/sdc"))
+
+
+def test_the_system_disk_says_what_it_is_in_use_for():
+    host = inventory(disk("sda", 500, "sata", [
+        part("sda1", 500, "btrfs", LINUX, mountpoints=["/", "/home"])])).disk("/dev/sda")
+    assert not selectable(host)
+    assert "running now" in disk_summary(host) and "/home" in disk_summary(host)
+
+
+def test_a_usb_disk_the_desktop_mounted_can_be_chosen_and_says_it_is_unmounted():
+    inv = inventory(windows_bitlocker_disk(), automounted_usb_ssd())
+    ssd = inv.disk(USB)
+    assert selectable(ssd)
+    assert "unmounted before installing" in disk_summary(ssd)
+    choice, = choices_for(inv, USB, UEFI, 0)
+    assert choice.key == "isolated"
+    needed = {c.key for c in confirmations_for(inv, USB, choice)}
+    assert needed == {"erase"}
+    verdict = evaluate(inv, request_from_raw(build_request(USB, choice, needed), UEFI))
+    assert verdict.allowed
+
+
+def test_a_partition_the_desktop_mounted_may_be_replaced_one_in_use_may_not():
+    esp = part("sda1", 0.5, "vfat", ESP)
+    mounted = inventory(disk("sda", 500, "sata", [
+        esp, part("sda2", 100, "ext4", LINUX, mountpoints=["/run/media/liveuser/old"])]))
+    assert "replace:/dev/sda2" in keys(choices_for(mounted, "/dev/sda", UEFI, 0))
+    used = inventory(disk("sda", 500, "sata", [
+        esp, part("sda2", 100, "ext4", LINUX, mountpoints=["/var"])]))
+    assert choices_for(used, "/dev/sda", UEFI, 0) == []   # the whole disk is in use
+    other = inventory(disk("sdb", 500, "sata", [esp, part("sdb2", 100, "ext4", LINUX)]),
+                      disk("sda", 500, "sata", [part("sda1", 100, "ext4", LINUX, mountpoints=["/var"])]))
+    assert "replace:/dev/sdb2" in keys(choices_for(other, "/dev/sdb", UEFI, 0))
 
 
 def test_windows_disk_lists_the_gentle_ways_before_erasing():
