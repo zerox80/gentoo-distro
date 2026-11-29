@@ -25,6 +25,8 @@ def paths(tmp_path, monkeypatch):
     boot_id = tmp_path / "boot_id"
     boot_id.write_text("a1b2c3d4-0000-4000-8000-000000000001\n")
     monkeypatch.setattr(state, "BOOT_ID_FILE", boot_id)
+    monkeypatch.setattr(service, "newest_kernel", lambda: KERNEL)
+    monkeypatch.setattr(service, "running_kernel", lambda: KERNEL)
     return tmp_path
 
 

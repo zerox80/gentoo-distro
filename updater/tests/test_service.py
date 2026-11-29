@@ -477,3 +477,34 @@ def test_a_dependency_conflict_is_an_error_even_though_packages_are_listed(machi
     assert "installed at the same time" in status["error"]
     assert status["updates"]["system"] == []
     assert "wiki.gentoo.org" not in status["error"]
+
+
+# --- restart_required --------------------------------------------------------------
+
+@pytest.fixture
+def new_kernel(monkeypatch):
+    monkeypatch.setattr(service, "newest_kernel", lambda: "6.18.65-gentoo-dist-bin")
+
+
+def test_the_restart_note_goes_away_once_the_new_kernel_runs(machine):
+    state.write_json(state.LAST_CHECK_FILE, {"phase": "done", "restart_required": True,
+                                             "updates": {"system": [], "flatpak": [], "firmware": []}})
+    state.STATUS_FILE.unlink(missing_ok=True)          # after the restart /run is empty
+    up = updater(machine)
+    assert up.status["restart_required"]               # restored from the disk
+    up.boot()
+    assert not up.status["restart_required"]
+    assert not state.read_json(state.STATUS_FILE)["restart_required"]
+
+
+def test_a_check_recomputes_the_restart_note(machine):
+    up = updater(machine)
+    up.publish(restart_required=True)
+    assert not up.check(sync=False)["restart_required"]
+
+
+def test_a_newer_kernel_than_the_running_one_needs_a_restart(machine, new_kernel):
+    assert updater(machine).check(sync=False)["restart_required"]
+    after = updater(machine)
+    after.boot()
+    assert after.status["restart_required"]

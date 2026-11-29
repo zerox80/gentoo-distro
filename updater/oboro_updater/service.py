@@ -79,6 +79,10 @@ def newest_kernel(modules_dir: Path = Path("/lib/modules")) -> str | None:
     return names[-1] if names else None
 
 
+def running_kernel() -> str:
+    return os.uname().release
+
+
 class Updater:
     def __init__(self, run=run_logged, sleep=time.sleep):
         self.run = run
@@ -89,6 +93,12 @@ class Updater:
 
     def _running_snapshot(self) -> str | None:
         return snapshots.running_snapshot(self.snapshots.root())
+
+    def _restart_needed(self) -> bool:
+        """A newer kernel is installed than the one running. Worked out afresh
+        each time: after the restart it has to turn false by itself."""
+        newest = newest_kernel()
+        return bool(newest and newest != running_kernel())
 
     def _kept_this_boot(self) -> str | None:
         """The restore point that was made the system since this start."""
@@ -145,7 +155,8 @@ class Updater:
                 self.publish(phase="idle", message=RESTORE_POINT_NOTE, progress=None, error=None,
                              running_snapshot=running)
                 return self.status
-            self.publish(phase="checking", message="Looking for updates", progress=None, error=None)
+            self.publish(phase="checking", message="Looking for updates", progress=None, error=None,
+                         restart_required=self._restart_needed())
             synced = True
             if sync:
                 code, _ = self.run(["emerge", "--sync", "--quiet"])
@@ -223,11 +234,8 @@ class Updater:
             system, _ = self._pending()
             self.status["updates"]["system"] = system
             self.status["updates"]["flatpak"] = []
-            running = os.uname().release
-            newest = newest_kernel()
             self.publish(phase="done", progress=None, finished_at=state.now(),
-                         restart_required=bool(newest and newest != running),
-                         message="")
+                         restart_required=self._restart_needed(), message="")
             state.write_json(state.LAST_CHECK_FILE, self.status)
             return self.status
         finally:
@@ -336,4 +344,5 @@ class Updater:
         """Housekeeping at every start."""
         self.snapshots.clear_boot_once()
         kept = self._kept_this_boot()
-        self.publish(running_snapshot=self._running_snapshot(), kept_snapshot=kept)
+        self.publish(running_snapshot=self._running_snapshot(), kept_snapshot=kept,
+                     restart_required=bool(kept) or self._restart_needed())
