@@ -7,7 +7,8 @@ the installer's disk job later reads, checks again and carries out.
 
 Runs as root (it has to read partition tables), started by
 /usr/libexec/oboro-installer/session. Exit status 0 means a request was
-written; anything else means the user closed the window.
+written; anything else means the user closed the window. With
+--already-running it only tells the user that an installation is under way.
 """
 from __future__ import annotations
 
@@ -349,17 +350,44 @@ class Wizard:
         self.window.close()
 
 
-def main() -> int:
+def show_already_running(loop: GLib.MainLoop) -> Adw.Window:
+    """Shown instead of the wizard when the session script finds another
+    installer session running."""
+    window = Adw.Window(title="Install Oboro OS", default_width=480, default_height=360)
+    window.connect("close-request", lambda *_args: loop.quit() or False)
+    close = Gtk.Button(label="Close", halign=Gtk.Align.CENTER)
+    close.add_css_class("pill")
+    close.connect("clicked", lambda _b: window.close())
+    status = Adw.StatusPage(
+        icon_name="system-software-install",
+        title="The installer is already running",
+        description="An installation is under way in another window. A second installer "
+                    "would interfere with it, so none was started. If you cannot find that "
+                    "window, give it a few minutes; if nothing changes, restart the computer.",
+        child=close,
+    )
+    view = Adw.ToolbarView(content=status)
+    view.add_top_bar(Adw.HeaderBar())
+    window.set_content(view)
+    window.present()
+    return window
+
+
+def main(argv: list[str]) -> int:
     # Lets the shell match this window to the installer's launcher and icon.
     GLib.set_prgname("org.oboro.Installer")
     GLib.set_application_name("Install Oboro OS")
     Adw.init()
     Gtk.Window.set_default_icon_name("system-software-install")
     loop = GLib.MainLoop()
+    if "--already-running" in argv[1:]:
+        show_already_running(loop)
+        loop.run()
+        return 0
     wizard = Wizard(loop)
     loop.run()
     return wizard.status
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv))

@@ -282,6 +282,19 @@ def test_a_disk_model_with_markup_characters_is_shown_as_it_is(make_wizard):
     assert model in text
 
 
+# --- a second launch ---------------------------------------------------------------
+
+@needs_display
+def test_a_second_launch_says_that_the_installer_is_running(monkeypatch):
+    Adw.init()
+    monkeypatch.setattr(Gtk.Window, "present", lambda self: None)
+    window = oboro_install.show_already_running(GLib.MainLoop())
+
+    page, = [w for w in below(window) if isinstance(w, Adw.StatusPage)]
+    assert "already running" in page.get_title()
+    assert [w.get_label() for w in below(page) if isinstance(w, Gtk.Button)] == ["Close"]
+
+
 # --- logic that needs no display ---------------------------------------------------
 
 def test_the_request_holds_only_what_was_picked_and_ticked():

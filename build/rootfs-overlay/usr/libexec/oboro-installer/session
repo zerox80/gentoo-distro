@@ -11,6 +11,27 @@ export GSETTINGS_BACKEND=memory HOME=/root
 
 dir=/run/oboro-installer
 mkdir -p "$dir"
+
+# One installer session at a time, for as long as anything of it is alive: the
+# lock is on file descriptor 9, which Calamares inherits. A second session
+# would throw away the first one's state (below), and without that state the
+# first one can neither finish nor unmount and unlock the disks. Calamares
+# itself only refuses a second copy after this script is past that point, and
+# its window does not carry the launcher's name, so the dock shows nothing
+# running and invites a second click.
+exec 9> "$dir/session.lock"
+if ! flock --nonblock 9; then
+    echo "oboro-install: an installation is already running, not starting another" >&2
+    python3 /usr/lib/oboro-installer/wizard/oboro_install.py --already-running
+    exit 1
+fi
+
+# Only a session that was killed leaves a state behind that is not final; its
+# mounts and write blocks are still in place, so undo them before the state is
+# forgotten.
+if [ -f "$dir/state.json" ] && ! grep -q '"verified": true' "$dir/state.json"; then
+    python3 -m oboro_installer abort
+fi
 rm -f "$dir/request.json" "$dir/state.json"
 
 # Whatever the wizard complains about (GTK warnings, a traceback) is kept in a
