@@ -229,6 +229,52 @@ def test_window_takes_only_whole_answers_from_the_tool():
     assert read_line("") is None
 
 
+def _follow(script: str) -> tuple[list, list]:
+    """Run the window's tool runner on a small program, in a main loop of its
+    own. Needs the GTK bindings, but no screen."""
+    import importlib.util
+    pytest.importorskip("gi")
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "oboro_pkg_gui", Path(__file__).parents[1] / "gui/oboro_pkg_gui.py")
+        gui = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gui)
+    except (ImportError, ValueError) as exc:
+        pytest.skip(f"GTK 4 and libadwaita are not available: {exc}")
+    from gi.repository import GLib
+    loop, progress, answers = GLib.MainLoop(), [], []
+
+    def done(data):
+        answers.append(data)
+        loop.quit()
+
+    gui.run_tool([sys.executable, "-c", script], lambda text, detail: progress.append((text, detail)), done)
+    GLib.timeout_add_seconds(20, loop.quit)
+    loop.run()
+    return progress, answers
+
+
+def test_window_follows_the_tool_to_its_end():
+    progress, answers = _follow(
+        'import json, sys\n'
+        'print(json.dumps({"progress": "Getting ready", "detail": "Copying blob"}), flush=True)\n'
+        'print("a warning from some library", flush=True)\n'
+        'print(json.dumps({"progress": "Installing"}), flush=True)\n'
+        'print()\n'
+        'print(json.dumps({"installed": {"name": "x"}}), flush=True)\n')
+    assert progress == [("Getting ready", "Copying blob"), ("Installing", "")]
+    assert answers == [{"installed": {"name": "x"}}]      # once, and only after the end
+
+
+def test_window_reports_a_tool_that_fails_without_an_answer():
+    _progress, answers = _follow('import sys\nprint("Traceback: it broke")\nsys.exit(1)\n')
+    assert answers == [{"error": "Traceback: it broke"}]
+    _progress, answers = _follow('import sys\nsys.exit(126)\n')           # pkexec: dialog dismissed
+    assert answers == [{"error": "Not authorised."}]
+    _progress, answers = _follow('print("{\\"error\\": \\"refused\\"}")\nraise SystemExit(1)\n')
+    assert answers == [{"error": "refused"}]
+
+
 @needs_bsdtar
 def test_command_line_answers_in_one_line(tmp_path, monkeypatch, capsys):
     from oboro_pkg import __main__ as cli

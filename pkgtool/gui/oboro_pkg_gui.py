@@ -54,10 +54,62 @@ def tool(*arguments: str) -> list[str]:
     return [sys.executable, "-m", "oboro_pkg", *arguments]
 
 
+def run_tool(argv: list[str], on_progress, done) -> None:
+    """Start the tool and follow it without blocking the window. It prints one
+    JSON object per line: progress while it works, and its answer last.
+    ``on_progress(message, detail)`` is called for the former, ``done`` once
+    with the answer, or with {"error": ...}."""
+    launcher = Gio.SubprocessLauncher.new(
+        Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE)
+    launcher.setenv("PYTHONPATH", LIBRARY, True)
+    try:
+        process = launcher.spawnv(argv)
+    except GLib.Error as exc:
+        done({"error": exc.message})
+        return
+    lines = Gio.DataInputStream.new(process.get_stdout_pipe())
+    seen = {"answer": {}, "other": [], "unreadable": 0}
+
+    def finished(_process, result) -> None:
+        try:
+            process.wait_finish(result)
+        except GLib.Error as exc:
+            done({"error": exc.message})
+            return
+        data = seen["answer"]
+        if not data and not process.get_successful():
+            # pkexec says nothing when the password dialog is dismissed.
+            status = process.get_exit_status() if process.get_if_exited() else -1
+            data = {"error": "Not authorised." if status in (126, 127)
+                    else " ".join(seen["other"])[-300:] or "It did not work."}
+        done(data)
+
+    def on_line(stream, result) -> None:
+        try:
+            # The _utf8 variant is the one that reports the end as None.
+            text, _length = stream.read_line_finish_utf8(result)
+        except GLib.Error:
+            seen["unreadable"] += 1
+            text = "" if seen["unreadable"] < 100 else None
+        if text is None:
+            process.wait_async(None, finished)
+            return
+        value = read_line(text)
+        if value is None:
+            seen["other"] = (seen["other"] + [text.strip()])[-4:]
+        elif "progress" in value:
+            on_progress(str(value["progress"]), str(value.get("detail", "")))
+        else:
+            seen["answer"] = value
+        stream.read_line_async(GLib.PRIORITY_DEFAULT, None, on_line)
+
+    lines.read_line_async(GLib.PRIORITY_DEFAULT, None, on_line)
+
+
 class Window(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application, path: str | None):
         super().__init__(application=app, title="Package Installer",
-                         default_width=760, default_height=760)
+                         default_width=740, default_height=690)
         self.path = path
         self.analysis: dict = {}
         self.after_reload: tuple[str, bool] | None = None
@@ -106,52 +158,7 @@ class Window(Adw.ApplicationWindow):
     # --- running the tool ------------------------------------------------------
 
     def run(self, argv: list[str], done) -> None:
-        """Start the tool. It prints one JSON object per line: progress while
-        it works, and its answer last."""
-        launcher = Gio.SubprocessLauncher.new(
-            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE)
-        launcher.setenv("PYTHONPATH", LIBRARY, True)
-        try:
-            process = launcher.spawnv(argv)
-        except GLib.Error as exc:
-            done({"error": exc.message})
-            return
-        lines = Gio.DataInputStream.new(process.get_stdout_pipe())
-        seen = {"answer": {}, "other": []}
-
-        def on_line(stream, result):
-            try:
-                raw, _length = stream.read_line_finish(result)
-            except GLib.Error:
-                raw = None
-            if raw is None:
-                process.wait_async(None, lambda p, r: self._finished(p, r, seen, done))
-                return
-            text = raw.decode("utf-8", "replace")
-            value = read_line(text)
-            if value is None:
-                seen["other"] = (seen["other"] + [text.strip()])[-4:]
-            elif "progress" in value:
-                self.message(value["progress"], busy=True, detail=value.get("detail", ""))
-            else:
-                seen["answer"] = value
-            stream.read_line_async(GLib.PRIORITY_DEFAULT, None, on_line)
-
-        lines.read_line_async(GLib.PRIORITY_DEFAULT, None, on_line)
-
-    def _finished(self, process, result, seen: dict, done) -> None:
-        try:
-            process.wait_finish(result)
-        except GLib.Error as exc:
-            done({"error": exc.message})
-            return
-        data = seen["answer"]
-        if not data and not process.get_successful():
-            # pkexec says nothing when the password dialog is dismissed.
-            status = process.get_exit_status() if process.get_if_exited() else -1
-            data = {"error": "Not authorised." if status in (126, 127)
-                    else " ".join(seen["other"])[-300:] or "It did not work."}
-        done(data)
+        run_tool(argv, lambda text, detail: self.message(text, busy=True, detail=detail), done)
 
     def message(self, text: str, busy: bool = False, error: bool = False, detail: str = "") -> None:
         self.status.set_label(text)
@@ -262,11 +269,13 @@ class Window(Adw.ApplicationWindow):
         self.environment_button.set_visible(bool(environment.get("available")))
         self.environment_button.set_label(
             "Install this version in the environment" if inside else "Install in an environment")
-        # The direct way is the suggested one whenever it is possible.
-        (self.install_button.add_css_class if data["installable"] else
+        # One button is the suggested one: the direct way whenever it is
+        # possible, and neither once the package is installed.
+        new = not (direct or inside)
+        (self.install_button.add_css_class if new and data["installable"] else
          self.install_button.remove_css_class)("suggested-action")
-        (self.environment_button.remove_css_class if data["installable"] else
-         self.environment_button.add_css_class)("suggested-action")
+        (self.environment_button.add_css_class if new and not data["installable"] else
+         self.environment_button.remove_css_class)("suggested-action")
         self.remove_button.set_visible(bool(direct or inside))
         self.set_buttons_sensitive(True)
 
@@ -317,10 +326,10 @@ class Window(Adw.ApplicationWindow):
                         "A checksum is 32, 40, 64 or 128 digits and the letters a to f."
                 elif result["matches"]:
                     icon, title, text = OK, "The file matches", \
-                        f"This is exactly the file that {name} checksum describes."
+                        f"This is exactly the file this {name} checksum describes."
                 else:
                     icon, title, text = BAD, "The file does not match", \
-                        f"This is not the file that {name} checksum describes. Do not install it; " \
+                        f"This is not the file this {name} checksum describes. Do not install it; " \
                         "download it again from its publisher."
                 verdict.set_title(title)
                 verdict.set_subtitle(text)
