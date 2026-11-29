@@ -23,7 +23,13 @@ done
 if [ "$latest" = 1 ]; then
     STAGE3_TAG="amd64-desktop-systemd"
     PORTAGE_TAG="latest"
-    pull="--pull=always"
+    # The rootfs, the extras and the ISO tools are three builds and the first
+    # takes about an hour. "latest" moves in the meantime, so the base images
+    # are pulled once and every stage starts from what was pulled: extras
+    # compiled against a newer Portage tree than the rootfs would not install.
+    podman pull "docker.io/gentoo/portage:$PORTAGE_TAG"
+    podman pull "docker.io/gentoo/stage3:$STAGE3_TAG"
+    pull="--pull=never"
 else
     pull="--pull=missing"
 fi
