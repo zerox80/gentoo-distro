@@ -336,6 +336,11 @@ class FakeSystem:
             home = self.root / "home" / user
             home.mkdir(parents=True)
             os.chmod(home, 0o755)
+        elif name == "/usr/libexec/ibus-engine-anthy" and args[1:] == ["--xml"]:
+            return "<engines><engine>\n<name>anthy</name>\n</engine></engines>\n"
+        elif name == "/usr/libexec/ibus-engine-libpinyin" and args[1:] == ["--xml"]:
+            return ("<engines><engine><name>libpinyin</name></engine>"
+                    "<engine><name>libbopomofo</name></engine></engines>\n")
         elif name == "dconf" and args[1] == "compile":
             # The keyfile's sources, kept where the real database would be.
             keyfiles = self.root / args[3].lstrip("/")
@@ -383,11 +388,16 @@ def copied(tmp_path):
         path.write_text("TZif")
     components = root / "usr/share/ibus/component"
     components.mkdir(parents=True)
+    # As the packages install them: Anthy and libpinyin have a program print
+    # their engines, others list them.
     (components / "anthy.xml").write_text(
-        "<component><engines><engine><name>anthy</name></engine></engines></component>")
+        '<component><name>org.freedesktop.IBus.Anthy</name>'
+        '<engines exec="/usr/libexec/ibus-engine-anthy --xml" /></component>')
     (components / "libpinyin.xml").write_text(
-        "<component><engines><engine>\n<name>libpinyin</name></engine>"
-        "<engine><name>libbopomofo</name></engine></engines></component>")
+        "<component><name>org.freedesktop.IBus.Libpinyin</name>\n"
+        "    <engines exec='/usr/libexec/ibus-engine-libpinyin --xml' /></component>")
+    (components / "simple.xml").write_text(
+        "<component><engines>\n<engine>\n  <name>xkb:us::eng</name></engine></engines></component>")
     for keymap_name in ("i386/qwertz/de-latin1-nodeadkeys", "i386/qwerty/us", "i386/azerty/fr",
                         "i386/qwerty/ru", "i386/qwerty/jp106"):
         path = root / "usr/share/keymaps" / f"{keymap_name}.map.gz"
@@ -667,8 +677,12 @@ def test_verify_notices_input_sources_that_are_not_the_expected_ones(copied):
     assert any("input sources" in p for p in problems)
 
 
-def test_engines_are_found_in_their_components(copied):
-    assert system.ibus_engine_exists(copied, "anthy")
-    assert system.ibus_engine_exists(copied, "libbopomofo")
-    assert not system.ibus_engine_exists(copied, "hangul")
-    assert not system.ibus_engine_exists(copied, "anth")
+def test_engines_are_found_in_their_components_and_in_what_their_programs_print(copied):
+    fake = FakeSystem(copied)
+    assert system.ibus_engines(copied, fake) == {"anthy", "libpinyin", "libbopomofo", "xkb:us::eng"}
+    assert ["chroot", str(copied), "/usr/libexec/ibus-engine-anthy", "--xml"] in fake.calls
+    assert system.ibus_engine_exists(copied, "libbopomofo", fake)
+    assert not system.ibus_engine_exists(copied, "hangul", fake)
+    assert not system.ibus_engine_exists(copied, "anth", fake)
+    # Without running anything only the listed engines are known.
+    assert system.ibus_engines(copied) == {"xkb:us::eng"}

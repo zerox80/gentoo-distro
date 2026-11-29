@@ -150,9 +150,9 @@ fi
 if [ -n "$engine" ]; then
     has_daemon() { pgrep -u "$user" -x ibus-daemon >/dev/null; }
     wait_for 60 has_daemon
-    component=$(grep -l "<name>$engine</name>" /usr/share/ibus/component/*.xml 2>/dev/null | head -n1)
-    check "input method" "$([ -n "$component" ] && has_daemon && echo ok || echo fail)" \
-        "$engine in ${component:-no IBus component}, ibus-daemon $(has_daemon && echo running || echo 'not running')"
+    installed=$(/usr/libexec/distro/ibus-engines | grep -cx "$engine")
+    check "input method" "$([ "$installed" = 1 ] && has_daemon && echo ok || echo fail)" \
+        "$engine $([ "$installed" = 1 ] && echo installed || echo 'not installed'), ibus-daemon $(has_daemon && echo running || echo 'not running')"
 fi
 
 # --- what the installer was asked for -----------------------------------------

@@ -161,22 +161,27 @@ RUN --mount=type=cache,target=/var/cache/binhost \
 # --- fonts: every script of every language the installer offers. Without them
 # Japanese, Chinese, Arabic, Hindi and others show as empty boxes, in the
 # installer's list of languages and in an installed system set to them. -------
+# One package at a time: extracting several large font packages at once
+# deadlocked Portage's binary package reader with xz (both waited on each
+# other for an hour).
 COPY build/portage/package.use/60-fonts /etc/portage/package.use/60-fonts
 COPY build/portage/sets/distro-fonts /etc/portage/sets/distro-fonts
 RUN --mount=type=cache,target=/var/cache/binhost \
     --mount=type=cache,target=/var/cache/distfiles \
-    MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-fonts
+    MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --jobs=1 --load-average=${JOBS} @distro-fonts
 
 # --- input methods: IBus engines for Japanese, Chinese and Korean, whose
 # characters no keyboard layout types. The installer sets the one of the
 # language up for the first user; GNOME Shell starts IBus with it. -----------
 COPY build/portage/sets/distro-input-methods /etc/portage/sets/distro-input-methods
+COPY build/rootfs-overlay/usr/libexec/distro/ibus-engines /usr/libexec/distro/ibus-engines
 RUN --mount=type=cache,target=/var/cache/binhost \
     --mount=type=cache,target=/var/cache/distfiles \
     MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-input-methods \
+    && bash /usr/libexec/distro/ibus-engines > /tmp/engines \
     && for engine in anthy libpinyin libbopomofo hangul; do \
-        grep -lq "<name>$engine</name>" /usr/share/ibus/component/*.xml \
-        || { echo "IBus engine $engine is missing" >&2; exit 1; }; done
+        grep -qx "$engine" /tmp/engines || { echo "IBus engine $engine is missing" >&2; exit 1; }; done \
+    && rm /tmp/engines
 
 # --- audio: ALSA's own tools. alsactl sets a sound card up when it appears
 # (the switches and levels its profile asks for, such as a laptop's built-in

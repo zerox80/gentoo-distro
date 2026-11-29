@@ -470,19 +470,34 @@ IBUS_COMPONENTS = "usr/share/ibus/component"
 USER_DCONF = ".config/dconf/user"
 
 
-def ibus_engine_exists(root: Path, engine: str) -> bool:
-    """Whether an IBus component of the installed system provides the engine."""
+_ENGINE_NAME = re.compile(r"<engine>\s*<name>([^<]+)</name>")
+_ENGINES_EXEC = re.compile(r"""<engines[^>]*\bexec=["']([^"']+)["']""")
+
+
+def ibus_engines(root: Path, run: Runner | None = None) -> set[str]:
+    """The IBus engines of the installed system. A component names its engines
+    in its XML file, or, like Anthy and libpinyin, has a program print them
+    (``<engines exec="/usr/libexec/ibus-engine-anthy --xml"/>``), which is run
+    inside the installed system when ``run`` is given."""
     directory = root / IBUS_COMPONENTS
+    found: set[str] = set()
     if not directory.is_dir():
-        return False
-    for component in directory.glob("*.xml"):
+        return found
+    for component in sorted(directory.glob("*.xml")):
         try:
             text = component.read_text(errors="replace")
         except OSError:
             continue
-        if re.search(rf"<engine>\s*<name>{re.escape(engine)}</name>", text):
-            return True
-    return False
+        found.update(name.strip() for name in _ENGINE_NAME.findall(text))
+        command = _ENGINES_EXEC.search(text)
+        if command and run is not None:
+            output = run(["chroot", root, *command.group(1).split()], check=False)
+            found.update(name.strip() for name in _ENGINE_NAME.findall(output or ""))
+    return found
+
+
+def ibus_engine_exists(root: Path, engine: str, run: Runner | None = None) -> bool:
+    return engine in ibus_engines(root, run)
 
 
 def apply_input_method(root: Path, settings: Settings, run: Runner) -> bool:
@@ -496,7 +511,7 @@ def apply_input_method(root: Path, settings: Settings, run: Runner) -> bool:
     engine = settings.input_method
     if not engine:
         return False
-    if not ibus_engine_exists(root, engine):
+    if not ibus_engine_exists(root, engine, run):
         raise RuntimeError(f"the installed system has no input method {engine}")
     entry = _passwd_entry(root, settings.username)
     if entry is None:
@@ -692,7 +707,7 @@ def verify(root: Path, settings: Settings, password: str, run: Runner,
     # The input method: installed, and in the user's own input sources the way
     # GNOME will read them at the first login.
     if settings.input_method:
-        expect(ibus_engine_exists(root, settings.input_method),
+        expect(ibus_engine_exists(root, settings.input_method, run),
                f"the input method {settings.input_method} is not installed")
         database = root / "home" / settings.username / USER_DCONF
         expect(database.is_file(), "the user has no input sources")

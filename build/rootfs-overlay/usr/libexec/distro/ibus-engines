@@ -1,0 +1,12 @@
+#!/bin/bash
+# Prints the names of the IBus engines installed on this system, one per line.
+# A component names its engines in its XML file, or, like Anthy and
+# libpinyin, has a program print them (<engines exec="... --xml"/>); both are
+# read, without an IBus daemon. Used by the image build and the self-test;
+# the installer does the same in system.ibus_engines.
+shopt -s nullglob
+for component in /usr/share/ibus/component/*.xml; do
+    cat "$component"
+    command=$(sed -n 's/.*<engines[^>]*exec="\([^"]*\)".*/\1/p' "$component" | head -n1)
+    [ -z "$command" ] || timeout 60 $command 2>/dev/null
+done | sed -n 's/.*<engine>[[:space:]]*<name>\([^<]*\)<\/name>.*/\1/p; s/^[[:space:]]*<name>\([^<]*\)<\/name>[[:space:]]*$/\1/p' | sort -u
