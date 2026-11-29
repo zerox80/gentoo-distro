@@ -117,49 +117,64 @@ class _Sidebar extends StatelessWidget {
     final palette = Palette.of(context);
     final theme = Theme.of(context);
     final installing = state.phase == Phase.installing;
+    // On a short screen the list scrolls rather than running out of room;
+    // on a tall one the footer stays at the bottom.
     return Container(
       width: 252,
       color: palette.sidebar,
-      padding: const EdgeInsets.fromLTRB(18, 26, 18, 20),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const HazyMoon(size: 38),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(state.distroName, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-              if ((state.hello?.distroVersion ?? '').isNotEmpty)
-                Text(state.hello!.distroVersion, style: theme.textTheme.bodySmall?.copyWith(color: palette.muted)),
-            ]),
+      child: LayoutBuilder(builder: (context, constraints) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 26, 18, 20),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight - 46),
+            child: IntrinsicHeight(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  const HazyMoon(size: 38),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(state.distroName, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                      if ((state.hello?.distroVersion ?? '').isNotEmpty)
+                        Text(state.hello!.distroVersion,
+                            style: theme.textTheme.bodySmall?.copyWith(color: palette.muted)),
+                    ]),
+                  ),
+                ]),
+                const SizedBox(height: 26),
+                for (final (i, step) in state.steps.indexed)
+                  _StepTile(
+                    number: i + 1,
+                    title: l.stepTitle(step),
+                    current: !installing && step == state.step,
+                    done: installing || state.steps.indexOf(step) < state.stepIndex,
+                    enabled: !installing && state.reached(step) && step != state.step,
+                    onTap: () => state.goTo(step),
+                  ),
+                _StepTile(
+                  number: state.steps.length + 1,
+                  title: l.stepInstall,
+                  current: installing,
+                  done: false,
+                  enabled: false,
+                  onTap: null,
+                ),
+                const Spacer(),
+                const SizedBox(height: 16),
+                const TryLiveButton(),
+                const SizedBox(height: 16),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(Icons.shield_outlined, size: 16, color: palette.muted),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(l.sidebarSafe, style: theme.textTheme.bodySmall?.copyWith(color: palette.muted)),
+                  ),
+                ]),
+              ]),
+            ),
           ),
-        ]),
-        const SizedBox(height: 30),
-        for (final (i, step) in state.steps.indexed)
-          _StepTile(
-            number: i + 1,
-            title: l.stepTitle(step),
-            current: !installing && step == state.step,
-            done: installing || state.steps.indexOf(step) < state.stepIndex,
-            enabled: !installing && state.reached(step) && step != state.step,
-            onTap: () => state.goTo(step),
-          ),
-        _StepTile(
-          number: state.steps.length + 1,
-          title: l.stepInstall,
-          current: installing,
-          done: false,
-          enabled: false,
-          onTap: null,
-        ),
-        const Spacer(),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(Icons.shield_outlined, size: 16, color: palette.muted),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(l.sidebarSafe, style: theme.textTheme.bodySmall?.copyWith(color: palette.muted)),
-          ),
-        ]),
-      ]),
+        );
+      }),
     );
   }
 }
@@ -270,6 +285,8 @@ class _TopSteps extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         Text('${index + 1} / $total', style: Theme.of(context).textTheme.labelMedium?.copyWith(color: palette.muted)),
+        const SizedBox(width: 4),
+        const TryLiveButton(compact: true),
       ]),
     );
   }
@@ -319,5 +336,45 @@ class _ButtonBar extends StatelessWidget {
         ]),
       ),
     );
+  }
+}
+
+/// "Try the live system": the installer gets out of the way (it fills the
+/// screen otherwise), keeping everything chosen so far; its launcher in the
+/// dock brings it back. Also while it installs, which takes a while.
+class TryLiveButton extends StatelessWidget {
+  const TryLiveButton({super.key, this.compact = false});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final window = InstallerScope.windowOf(context);
+    if (compact) {
+      return IconButton(
+        key: const ValueKey('try-live'),
+        tooltip: '${l.tryLive}\n${l.tryLiveHint}',
+        onPressed: window.minimize,
+        icon: const Icon(Icons.desktop_windows_outlined),
+      );
+    }
+    final palette = Palette.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      OutlinedButton.icon(
+        key: const ValueKey('try-live'),
+        onPressed: window.minimize,
+        icon: const Icon(Icons.desktop_windows_outlined, size: 18),
+        label: Text(l.tryLive, textAlign: TextAlign.center),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 40),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        ),
+      ),
+      const SizedBox(height: 6),
+      Text(l.tryLiveHint,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.muted)),
+    ]);
   }
 }

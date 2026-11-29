@@ -2,6 +2,8 @@
   "@@locale": "tr",
   "appTitle": "{distro} Kurulumu",
   "sidebarSafe": "Son sayfada onaylayana kadar disklerinizde hiçbir şey değişmez.",
+  "tryLive": "Canlı sistemi dene",
+  "tryLiveHint": "Şimdiye kadar seçtikleriniz korunur. Rıhtımdaki kurulum programı sizi geri getirir.",
   "stepLanguage": "Dil",
   "stepKeyboard": "Klavye",
   "stepTimezone": "Saat Dilimi",

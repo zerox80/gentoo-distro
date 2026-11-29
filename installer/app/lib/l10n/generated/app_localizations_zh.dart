@@ -18,6 +18,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sidebarSafe => '在最后一页确认之前，磁盘上的任何内容都不会改变。';
 
   @override
+  String get tryLive => '试用 Live 系统';
+
+  @override
+  String get tryLiveHint => '目前的所有选择都会保留。点击程序坞中的安装程序即可返回。';
+
+  @override
   String get stepLanguage => '语言';
 
   @override
@@ -747,6 +753,12 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get sidebarSafe => '在最後一頁確認之前，磁碟上的任何內容都不會改變。';
+
+  @override
+  String get tryLive => '試用 Live 系統';
+
+  @override
+  String get tryLiveHint => '目前的所有選擇都會保留。點選 Dock 中的安裝程式即可返回。';
 
   @override
   String get stepLanguage => '語言';

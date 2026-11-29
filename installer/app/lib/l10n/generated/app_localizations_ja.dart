@@ -18,6 +18,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sidebarSafe => '最後のページで確認するまで、ディスクの内容は何も変更されません。';
 
   @override
+  String get tryLive => 'ライブシステムを試す';
+
+  @override
+  String get tryLiveHint => 'ここまでの選択は保持されます。ドックのインストーラーから戻れます。';
+
+  @override
   String get stepLanguage => '言語';
 
   @override

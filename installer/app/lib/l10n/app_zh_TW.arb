@@ -2,6 +2,8 @@
   "@@locale": "zh_TW",
   "appTitle": "安裝 {distro}",
   "sidebarSafe": "在最後一頁確認之前，磁碟上的任何內容都不會改變。",
+  "tryLive": "試用 Live 系統",
+  "tryLiveHint": "目前的所有選擇都會保留。點選 Dock 中的安裝程式即可返回。",
   "stepLanguage": "語言",
   "stepKeyboard": "鍵盤",
   "stepTimezone": "時區",

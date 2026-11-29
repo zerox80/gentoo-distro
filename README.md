@@ -160,7 +160,9 @@ and `@home`, zstd compression) with GRUB as boot loader.
 
 - **The window** ([`installer/app`](installer/app)) runs as the live
   session's user, always in full screen: it goes back to full screen whenever
-  something takes it out of it. It starts its privileged half through `sudo` and talks to it
+  something takes it out of it. "Try the live system", at the bottom of the
+  list of steps and also while it installs, gets it out of the way without
+  losing anything; the installer's launcher in the dock brings it back. It starts its privileged half through `sudo` and talks to it
   in JSON lines. A second start raises the window that is open; while it
   installs, the window cannot be closed.
 - **The helper** ([`oboro_installer/helper.py`](installer/oboro_installer/helper.py))
@@ -291,10 +293,11 @@ font. A Japanese, Chinese or Korean installation (`--system
 ja_JP.UTF-8,jp,,Asia/Tokyo`) also has its input method checked: installed, in
 the user's input sources, and IBus running in the session.
 
-The window itself is tested without a display: its state and page logic, the
-account rules (the same as the helper's), the picture of the disk after the
-installation, and that each of the 17 translations has every message with the
-same placeholders (`scripts/flutter.sh test`). These tests also run in the ISO
+The window itself is tested without a display: its state and page logic, its
+buttons, the account rules (the same as the helper's), the picture of the
+disk after the installation, that each of the 17 translations has every
+message with the same placeholders, and that every page fits, in every
+language, on a 1024×768 and a 1920×1080 screen (`scripts/flutter.sh test`). These tests also run in the ISO
 build, which stops if one fails. Pictures of every page in English, German,
 Japanese and Arabic, light and dark, are made with
 `scripts/flutter.sh test --update-goldens test_screens`.

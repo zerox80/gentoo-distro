@@ -138,6 +138,18 @@ abstract class AppLocalizations {
   /// **'Nothing on your disks changes until you confirm on the last page.'**
   String get sidebarSafe;
 
+  /// No description provided for @tryLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Try the Live System'**
+  String get tryLive;
+
+  /// No description provided for @tryLiveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything chosen so far is kept. The installer in the dock brings you back.'**
+  String get tryLiveHint;
+
   /// No description provided for @stepLanguage.
   ///
   /// In en, this message translates to:

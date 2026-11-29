@@ -2,6 +2,8 @@
   "@@locale": "fr",
   "appTitle": "Installer {distro}",
   "sidebarSafe": "Rien ne change sur vos disques avant votre confirmation sur la dernière page.",
+  "tryLive": "Essayer le système live",
+  "tryLiveHint": "Tout ce qui a été choisi est conservé. Le programme d’installation dans le dock vous ramène ici.",
   "stepLanguage": "Langue",
   "stepKeyboard": "Clavier",
   "stepTimezone": "Fuseau horaire",

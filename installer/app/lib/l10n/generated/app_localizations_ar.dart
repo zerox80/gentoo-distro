@@ -19,6 +19,13 @@ class AppLocalizationsAr extends AppLocalizations {
       'لن يتغيّر شيء على أقراصك قبل أن تؤكّد في الصفحة الأخيرة.';
 
   @override
+  String get tryLive => 'تجربة النظام الحي';
+
+  @override
+  String get tryLiveHint =>
+      'تبقى كل اختياراتك محفوظة. يعيدك المثبِّت الموجود في الشريط إلى هنا.';
+
+  @override
   String get stepLanguage => 'اللغة';
 
   @override

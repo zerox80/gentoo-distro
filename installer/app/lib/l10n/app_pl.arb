@@ -2,6 +2,8 @@
   "@@locale": "pl",
   "appTitle": "Instalacja systemu {distro}",
   "sidebarSafe": "Nic na dyskach się nie zmieni, dopóki nie potwierdzisz tego na ostatniej stronie.",
+  "tryLive": "Wypróbuj system live",
+  "tryLiveHint": "Wszystko, co wybrano, zostanie zachowane. Instalator w doku przeniesie cię z powrotem.",
   "stepLanguage": "Język",
   "stepKeyboard": "Klawiatura",
   "stepTimezone": "Strefa czasowa",

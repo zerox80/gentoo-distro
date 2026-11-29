@@ -59,6 +59,7 @@ class _InstallerAppState extends State<InstallerApp> {
   Widget build(BuildContext context) {
     return InstallerScope(
       state: widget.state,
+      window: widget.window,
       child: ListenableBuilder(
         listenable: widget.state,
         builder: (context, _) => MaterialApp(

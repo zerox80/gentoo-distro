@@ -19,6 +19,13 @@ class AppLocalizationsPt extends AppLocalizations {
       'Nada muda nos seus discos até confirmar na última página.';
 
   @override
+  String get tryLive => 'Experimentar o sistema live';
+
+  @override
+  String get tryLiveHint =>
+      'Tudo o que escolheu é mantido. O instalador na doca traz de volta até aqui.';
+
+  @override
   String get stepLanguage => 'Idioma';
 
   @override
@@ -792,6 +799,13 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   @override
   String get sidebarSafe =>
       'Nada muda nos seus discos até você confirmar na última página.';
+
+  @override
+  String get tryLive => 'Experimentar o sistema live';
+
+  @override
+  String get tryLiveHint =>
+      'Tudo o que você escolheu é mantido. O instalador no dock traz você de volta.';
 
   @override
   String get stepLanguage => 'Idioma';

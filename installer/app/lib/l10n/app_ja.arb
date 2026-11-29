@@ -2,6 +2,8 @@
   "@@locale": "ja",
   "appTitle": "{distro} のインストール",
   "sidebarSafe": "最後のページで確認するまで、ディスクの内容は何も変更されません。",
+  "tryLive": "ライブシステムを試す",
+  "tryLiveHint": "ここまでの選択は保持されます。ドックのインストーラーから戻れます。",
   "stepLanguage": "言語",
   "stepKeyboard": "キーボード",
   "stepTimezone": "タイムゾーン",

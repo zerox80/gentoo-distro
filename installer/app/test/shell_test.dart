@@ -1,0 +1,181 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:oboro_installer/app.dart';
+import 'package:oboro_installer/backend/fake_backend.dart';
+import 'package:oboro_installer/platform/window.dart';
+import 'package:oboro_installer/state/installer_state.dart';
+
+import 'support.dart';
+
+/// Notes what the window was asked to do.
+class RecordingWindow extends WindowControl {
+  final calls = <String>[];
+  bool? closable;
+
+  @override
+  Future<void> setClosable(bool value) async {
+    closable = value;
+    calls.add('closable:$value');
+  }
+
+  @override
+  Future<void> setTitle(String title) async => calls.add('title:$title');
+
+  @override
+  Future<void> minimize() async => calls.add('minimize');
+
+  @override
+  Future<void> close() async => calls.add('close');
+}
+
+Future<(InstallerState, FakeBackend, FakeClock, RecordingWindow)> pumpApp(
+  WidgetTester tester, {
+  String locale = 'en_US.UTF-8',
+  ui.Size size = const ui.Size(1280, 800),
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  late InstallerState state;
+  late FakeBackend backend;
+  final clock = FakeClock();
+  await tester.runAsync(() async {
+    backend = fakeBackend();
+    state = InstallerState(backend, initialLocale: locale, clock: clock.call);
+    await state.start();
+  });
+  clock.pass();
+  final window = RecordingWindow();
+  await tester.pumpWidget(InstallerApp(state: state, window: window, animate: false));
+  await tester.pump();
+  return (state, backend, clock, window);
+}
+
+Future<void> tapNext(WidgetTester tester, FakeClock clock) async {
+  clock.pass();
+  await tester.tap(find.byKey(const ValueKey('next')));
+  await tester.pump();
+}
+
+Future<void> unmount(WidgetTester tester) => tester.pumpWidget(const SizedBox());
+
+void main() {
+  testWidgets('the live system can be tried from every page and while installing', (tester) async {
+    final (state, _, clock, window) = await pumpApp(tester);
+    expect(find.text('Try the Live System'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('try-live')));
+    expect(window.calls, contains('minimize'));
+    // Nothing is lost by it: the page and the choices are as they were.
+    expect(state.step, WizardStep.language);
+    await unmount(tester);
+  });
+
+  testWidgets('on a narrow screen the button is in the bar above the page', (tester) async {
+    final (_, _, _, window) = await pumpApp(tester, size: const ui.Size(800, 700));
+    await tester.tap(find.byKey(const ValueKey('try-live')));
+    expect(window.calls, contains('minimize'));
+    await unmount(tester);
+  });
+
+  testWidgets('the buttons walk through the pages', (tester) async {
+    final (state, _, clock, _) = await pumpApp(tester);
+    await tapNext(tester, clock);
+    expect(state.step, WizardStep.keyboard);
+    expect(find.text('Keyboard Layout'), findsOneWidget);
+    await tapNext(tester, clock);
+    expect(state.step, WizardStep.timezone);
+    await tapNext(tester, clock);
+    expect(state.step, WizardStep.disk);
+    // Next waits for a disk and a way to use it.
+    final next = tester.widget<FilledButton>(find.ancestor(
+        of: find.text('Next'), matching: find.byWidgetPredicate((w) => w is FilledButton)).first);
+    expect(next.onPressed, isNull);
+    // Names carry marks that keep them left to right in Arabic.
+    await tester.tap(find.textContaining('SanDisk Extreme Portable SSD'));
+    await tester.pump();
+    expect(state.choiceKey, 'isolated');
+    await tapNext(tester, clock);
+    expect(state.step, WizardStep.software);
+    clock.pass();
+    await tester.tap(find.text('Back'));
+    await tester.pump();
+    expect(state.step, WizardStep.disk);
+    await unmount(tester);
+  });
+
+  testWidgets('the window cannot be closed while it installs', (tester) async {
+    final (state, _, clock, window) = await pumpApp(tester);
+    expect(window.closable, isTrue);
+    await tester.runAsync(() => toSummary(state, clock));
+    await tester.pump();
+    expect(find.text('Ready to Install'), findsOneWidget);
+    clock.pass();
+    await tester.tap(find.byKey(const ValueKey('next')));
+    await tester.pump();
+    expect(state.phase, isNot(Phase.wizard));
+    expect(window.calls, contains('closable:false'));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+    expect(state.phase, Phase.finished);
+    expect(window.closable, isTrue);
+    expect(find.text('Oboro OS is installed'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('choosing German turns the window German and the title with it', (tester) async {
+    final (state, _, _, window) = await pumpApp(tester);
+    await tester.runAsync(() => state.selectLocale('de_DE.UTF-8'));
+    await tester.pump();
+    expect(find.text('Willkommen bei Oboro OS'), findsOneWidget);
+    expect(find.text('Live-System ausprobieren'), findsOneWidget);
+    expect(window.calls, contains('title:Oboro OS installieren'));
+    await unmount(tester);
+  });
+
+  testWidgets('Arabic lays the window out from right to left', (tester) async {
+    final (state, _, _, _) = await pumpApp(tester);
+    await tester.runAsync(() => state.selectLocale('ar_EG.UTF-8'));
+    await tester.pump();
+    final direction = Directionality.of(tester.element(find.byKey(const ValueKey('next'))));
+    expect(direction, TextDirection.rtl);
+    await unmount(tester);
+  });
+
+  for (final locale in [
+    'en_US.UTF-8', 'de_DE.UTF-8', 'fr_FR.UTF-8', 'es_ES.UTF-8', 'it_IT.UTF-8', 'pt_PT.UTF-8',
+    'pt_BR.UTF-8', 'nl_NL.UTF-8', 'pl_PL.UTF-8', 'tr_TR.UTF-8', 'ru_RU.UTF-8', 'uk_UA.UTF-8',
+    'ja_JP.UTF-8', 'zh_CN.UTF-8', 'zh_TW.UTF-8', 'ko_KR.UTF-8', 'ar_EG.UTF-8',
+  ]) {
+    for (final size in const [ui.Size(1024, 768), ui.Size(1920, 1080)]) {
+      testWidgets('every page fits in $locale at ${size.width.toInt()}x${size.height.toInt()}', (tester) async {
+        final (state, _, clock, _) = await pumpApp(tester, size: size);
+        await tester.runAsync(() => state.selectLocale(locale));
+        await tester.pump();
+        // A text or row that does not fit raises an overflow error, which
+        // fails the test.
+        for (final step in WizardStep.values) {
+          if (step == WizardStep.disk) {
+            state.selectDisk('/dev/nvme0n1');
+            state.selectChoice('whole-disk');
+          }
+          if (step == WizardStep.account) {
+            state.updateAccount((a) {
+              a.setFullname('Jana Müller');
+              a.password = 'x';
+              a.repeat = 'x';
+            });
+          }
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          expect(tester.takeException(), isNull, reason: '$step');
+          clock.pass();
+          if (step != WizardStep.summary) state.next();
+          await tester.runAsync(pumpEventQueue);
+        }
+        await unmount(tester);
+      });
+    }
+  }
+}

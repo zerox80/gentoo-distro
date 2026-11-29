@@ -18,6 +18,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get sidebarSafe => '마지막 페이지에서 확인하기 전에는 디스크의 내용이 바뀌지 않습니다.';
 
   @override
+  String get tryLive => '라이브 시스템 체험하기';
+
+  @override
+  String get tryLiveHint => '지금까지 선택한 내용은 유지됩니다. 독의 설치 프로그램으로 돌아올 수 있습니다.';
+
+  @override
   String get stepLanguage => '언어';
 
   @override

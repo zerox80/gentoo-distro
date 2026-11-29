@@ -19,6 +19,13 @@ class AppLocalizationsNl extends AppLocalizations {
       'Er verandert niets op uw schijven voordat u op de laatste pagina bevestigt.';
 
   @override
+  String get tryLive => 'Het livesysteem uitproberen';
+
+  @override
+  String get tryLiveHint =>
+      'Alles wat u al hebt gekozen blijft bewaard. Het installatieprogramma in het dock brengt u terug.';
+
+  @override
   String get stepLanguage => 'Taal';
 
   @override

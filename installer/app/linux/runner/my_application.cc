@@ -14,6 +14,8 @@
 //                      installing; a refused close is reported back as
 //                      "closeRefused")
 //   setTitle(string)   the title the dock and the window switcher show
+//   minimize()         get out of the way, for trying the live system; the
+//                      installer's launcher in the dock brings it back
 //   close()            close it
 //
 // Light and dark follow the desktop's colour scheme, so that the window
@@ -21,7 +23,8 @@
 //
 // The window always fills the screen: it starts in full screen, and goes back
 // to it whenever something takes it out (a keyboard shortcut, a double click),
-// unless it was minimised.
+// unless it was minimised. "Try the live system" minimises it; starting the
+// installer again from the dock raises it, in full screen and as it was left.
 
 struct _MyApplication {
   GtkApplication parent_instance;
@@ -87,6 +90,9 @@ static void method_call_cb(FlMethodChannel* channel, FlMethodCall* call, gpointe
   } else if (strcmp(method, "setTitle") == 0 && args != nullptr &&
              fl_value_get_type(args) == FL_VALUE_TYPE_STRING) {
     gtk_window_set_title(self->window, fl_value_get_string(args));
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else if (strcmp(method, "minimize") == 0) {
+    gtk_window_iconify(self->window);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   } else if (strcmp(method, "close") == 0) {
     self->closable = TRUE;

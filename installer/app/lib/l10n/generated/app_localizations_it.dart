@@ -19,6 +19,13 @@ class AppLocalizationsIt extends AppLocalizations {
       'Sui tuoi dischi non cambia nulla finché non confermi nell’ultima pagina.';
 
   @override
+  String get tryLive => 'Prova il sistema live';
+
+  @override
+  String get tryLiveHint =>
+      'Tutto ciò che hai scelto viene conservato. Il programma di installazione nel dock ti riporta qui.';
+
+  @override
   String get stepLanguage => 'Lingua';
 
   @override

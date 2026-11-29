@@ -19,6 +19,13 @@ class AppLocalizationsPl extends AppLocalizations {
       'Nic na dyskach się nie zmieni, dopóki nie potwierdzisz tego na ostatniej stronie.';
 
   @override
+  String get tryLive => 'Wypróbuj system live';
+
+  @override
+  String get tryLiveHint =>
+      'Wszystko, co wybrano, zostanie zachowane. Instalator w doku przeniesie cię z powrotem.';
+
+  @override
   String get stepLanguage => 'Język';
 
   @override

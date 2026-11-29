@@ -19,6 +19,13 @@ class AppLocalizationsUk extends AppLocalizations {
       'На дисках нічого не зміниться, доки ви не підтвердите це на останній сторінці.';
 
   @override
+  String get tryLive => 'Спробувати live-систему';
+
+  @override
+  String get tryLiveHint =>
+      'Усе вибране збережеться. Встановлювач на панелі поверне вас сюди.';
+
+  @override
   String get stepLanguage => 'Мова';
 
   @override

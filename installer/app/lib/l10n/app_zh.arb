@@ -2,6 +2,8 @@
   "@@locale": "zh",
   "appTitle": "安装 {distro}",
   "sidebarSafe": "在最后一页确认之前，磁盘上的任何内容都不会改变。",
+  "tryLive": "试用 Live 系统",
+  "tryLiveHint": "目前的所有选择都会保留。点击程序坞中的安装程序即可返回。",
   "stepLanguage": "语言",
   "stepKeyboard": "键盘",
   "stepTimezone": "时区",

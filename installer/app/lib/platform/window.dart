@@ -31,6 +31,16 @@ class WindowControl {
     }
   }
 
+  /// Out of the way, so that the live system can be tried. The installer's
+  /// launcher brings it back as it was.
+  Future<void> minimize() async {
+    try {
+      await _channel.invokeMethod<void>('minimize');
+    } on MissingPluginException {
+      // Tests.
+    }
+  }
+
   Future<void> close() async {
     try {
       await _channel.invokeMethod<void>('close');

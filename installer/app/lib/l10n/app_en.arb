@@ -9,6 +9,8 @@
     }
   },
   "sidebarSafe": "Nothing on your disks changes until you confirm on the last page.",
+  "tryLive": "Try the Live System",
+  "tryLiveHint": "Everything chosen so far is kept. The installer in the dock brings you back.",
   "stepLanguage": "Language",
   "stepKeyboard": "Keyboard",
   "stepTimezone": "Time Zone",

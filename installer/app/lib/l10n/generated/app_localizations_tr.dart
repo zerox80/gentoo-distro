@@ -19,6 +19,13 @@ class AppLocalizationsTr extends AppLocalizations {
       'Son sayfada onaylayana kadar disklerinizde hiçbir şey değişmez.';
 
   @override
+  String get tryLive => 'Canlı sistemi dene';
+
+  @override
+  String get tryLiveHint =>
+      'Şimdiye kadar seçtikleriniz korunur. Rıhtımdaki kurulum programı sizi geri getirir.';
+
+  @override
   String get stepLanguage => 'Dil';
 
   @override

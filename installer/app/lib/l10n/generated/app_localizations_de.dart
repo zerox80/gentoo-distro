@@ -19,6 +19,13 @@ class AppLocalizationsDe extends AppLocalizations {
       'Auf Ihren Datenträgern ändert sich nichts, bevor Sie auf der letzten Seite bestätigen.';
 
   @override
+  String get tryLive => 'Live-System ausprobieren';
+
+  @override
+  String get tryLiveHint =>
+      'Alle bisherigen Angaben bleiben erhalten. Der Installer im Dock bringt Sie zurück.';
+
+  @override
   String get stepLanguage => 'Sprache';
 
   @override

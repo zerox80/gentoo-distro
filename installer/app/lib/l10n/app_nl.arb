@@ -2,6 +2,8 @@
   "@@locale": "nl",
   "appTitle": "{distro} installeren",
   "sidebarSafe": "Er verandert niets op uw schijven voordat u op de laatste pagina bevestigt.",
+  "tryLive": "Het livesysteem uitproberen",
+  "tryLiveHint": "Alles wat u al hebt gekozen blijft bewaard. Het installatieprogramma in het dock brengt u terug.",
   "stepLanguage": "Taal",
   "stepKeyboard": "Toetsenbord",
   "stepTimezone": "Tijdzone",
