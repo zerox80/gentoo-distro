@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from disks import MS_DATA, disk, inventory, part, windows_bitlocker_disk
+from disks import ESP, LINUX, MS_DATA, disk, inventory, part, windows_bitlocker_disk, windows_plain_disk
 from oboro_installer import engine
 from oboro_installer.engine import InstallError
 
@@ -27,8 +27,9 @@ sector-size: 512
 
 class FakeMachine:
     def __init__(self, tmp_path, monkeypatch, mounts=(), system_mounts=(), stuck=(), busy=(),
-                 fail=None, dump=None):
+                 fail=None, dump=None, machine=None):
         self.commands: list[list[str]] = []
+        self.build = machine       # (mountpoints of sdb1) -> lsblk's picture of the machine
         self.fail = fail or {}     # command prefix -> error message
         self.dump = dump           # None: a real-looking dump; else what `sfdisk --dump` prints
         self.mounts = list(mounts)               # of /dev/sdb1
@@ -47,6 +48,8 @@ class FakeMachine:
 
     def scan(self):
         mounts = self.mounts + self.system_mounts
+        if self.build:
+            return self.build(mounts)
         usb = disk("sdb", 465, "usb", [
             part("sdb1", 465, "exfat", MS_DATA, mountpoints=mounts or None),
         ], hotplug=True)
@@ -206,3 +209,43 @@ def test_a_failure_before_the_first_write_does_not_talk_about_a_backup(tmp_path,
     with pytest.raises(InstallError) as caught:
         engine.prepare(write_request(tmp_path))
     assert "memory" not in str(caught.value)
+
+
+# --- erasing a disk whose ESP may boot a Windows on another disk ------------------
+
+def windows_elsewhere(mounts):
+    """Windows on sda; the target sdb is a Linux disk with an ESP of its own."""
+    return inventory(windows_plain_disk("sda"), disk("sdb", 465, "usb", [
+        part("sdb1", 1, "vfat", ESP),
+        part("sdb2", 464, "ext4", LINUX),
+    ], hotplug=True))
+
+
+def test_the_esp_of_an_erased_disk_is_saved_before_the_disk_is_written(tmp_path, monkeypatch):
+    machine = FakeMachine(tmp_path, monkeypatch, machine=windows_elsewhere)
+    engine.prepare(write_request(tmp_path, confirmed_destroy_windows=True))
+    run_dir, = backups(tmp_path)
+    esp_mount = str(tmp_path / "state" / "esp-backup")
+    mount, = machine.ran("mount", "-o", "ro", "/dev/sdb1")
+    tar, = machine.ran("tar")
+    umount, = machine.ran("umount", esp_mount)
+    assert machine.commands[tar][-2] == str(run_dir / "esp-sdb1.tar")
+    assert mount < tar < umount < machine.ran("sfdisk", "--wipe")[0]
+    # Only the target's ESP is saved: the Windows disk is write-protected.
+    assert machine.ran("mount", "-o", "ro", "/dev/sda1") == []
+
+
+def test_prepare_refuses_to_erase_that_disk_without_the_windows_confirmation(tmp_path, monkeypatch):
+    machine = FakeMachine(tmp_path, monkeypatch, machine=windows_elsewhere)
+    with pytest.raises(InstallError, match="windows-boot-at-risk|Windows on another disk"):
+        engine.prepare(write_request(tmp_path))
+    assert machine.ran("sfdisk", "--wipe") == []
+
+
+def test_an_esp_without_a_file_system_has_no_files_to_save(tmp_path, monkeypatch):
+    def blank_esp(mounts):
+        return inventory(windows_plain_disk("sda"), disk("sdb", 465, "usb", [
+            part("sdb1", 1, None, ESP), part("sdb2", 464, "ext4", LINUX)], hotplug=True))
+    machine = FakeMachine(tmp_path, monkeypatch, machine=blank_esp)
+    engine.prepare(write_request(tmp_path, confirmed_destroy_windows=True))
+    assert machine.ran("mount", "-o", "ro", "/dev/sdb1") == []

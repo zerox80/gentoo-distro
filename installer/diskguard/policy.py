@@ -141,6 +141,12 @@ def evaluate(inv: Inventory, req: InstallRequest) -> Verdict:
                 f"windows-would-be-destroyed: {target.path} contains Windows; "
                 "erasing it needs a separate confirmation"
             )
+        elif inv.may_boot_other_windows(target) and not req.confirmed_destroy_windows:
+            blockers.append(
+                f"windows-boot-at-risk: {target.path} holds an EFI system partition "
+                "and Windows on another disk may start from it; erasing it can stop "
+                "that Windows from starting, so it needs the same separate confirmation"
+            )
         if req.replace_partitions or req.shrink_partitions:
             blockers.append(
                 "request-inconsistent: replace/shrink lists only apply to an "
@@ -153,7 +159,8 @@ def evaluate(inv: Inventory, req: InstallRequest) -> Verdict:
     # BitLocker ties Windows' disk key to the measured boot path. Whenever we
     # change something Windows can notice (its own disk, or the firmware boot
     # entries), the user must hold the recovery key *before* we start.
-    touches_boot_config = req.scenario is not Scenario.ISOLATED
+    touches_boot_config = req.scenario is not Scenario.ISOLATED or (
+        inv.may_boot_other_windows(target))
     if inv.has_bitlocker:
         if touches_boot_config and not req.recovery_key_confirmed:
             blockers.append(
@@ -289,13 +296,13 @@ def protection_plan(inv: Inventory, req: InstallRequest) -> ProtectionPlan:
         readonly.extend(p.path for p in disk.partitions if not p.read_only)
         reasons.append(f"{disk.path}: not the target disk")
 
-    backup_esps: list[str] = []
+    # An ESP is saved whatever the installation does to it: shared, it gets our
+    # directory; erased, it may be what a Windows on another disk starts from.
+    backup_esps = [p.path for p in target.esps]
     if req.scenario is Scenario.ALONGSIDE:
         released = req.replace_partitions | req.shrink_partitions
         for part in target.partitions:
-            if part.is_esp:
-                backup_esps.append(part.path)
-            elif part.path not in released and not part.read_only:
+            if not part.is_esp and part.path not in released and not part.read_only:
                 readonly.append(part.path)
                 reasons.append(f"{part.path}: existing partition that is kept")
 

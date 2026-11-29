@@ -201,6 +201,14 @@ class Inventory:
     def has_windows(self) -> bool:
         return any(d.has_windows for d in self.disks)
 
+    def may_boot_other_windows(self, disk: Disk) -> bool:
+        """Erasing this disk could take away the boot files of a Windows that
+        lives on another disk. Windows' boot manager sits in an EFI system
+        partition, and not always in the one on its own disk. What an ESP
+        holds is not in the inventory, so any ESP on ``disk`` counts."""
+        return bool(disk.esps) and any(
+            d.has_windows for d in self.disks if d.path != disk.path)
+
 
 def _mountpoints(node: dict) -> tuple[str, ...]:
     raw = node.get("mountpoints")

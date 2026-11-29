@@ -255,3 +255,66 @@ def test_devices_that_were_already_read_only_are_left_alone():
 def test_protection_plan_for_a_missing_disk_raises(laptop):
     with pytest.raises(SafetyViolation):
         protection_plan(laptop, InstallRequest(Scenario.ISOLATED, "/dev/sdz"))
+
+
+# --- erasing the ESP that may start a Windows on another disk ------------------
+
+def windows_and_a_linux_disk(second_has_esp=True, second_name="nvme1n1", second_tran="nvme"):
+    parts = [part(f"{second_name}p1", 1, "vfat", ESP_TYPE)] if second_has_esp else []
+    parts.append(part(f"{second_name}p2", 900, "ext4", LINUX))
+    return inventory(windows_plain_disk("sda"), disk(second_name, 931, second_tran, parts))
+
+
+def test_erasing_a_disk_with_an_esp_needs_the_windows_confirmation_when_windows_is_elsewhere():
+    inv = windows_and_a_linux_disk()
+    target = "/dev/nvme1n1"
+    req = InstallRequest(Scenario.WHOLE_DISK, target, confirmed_erase_of=target)
+    assert codes(evaluate(inv, req).blockers) == {"windows-boot-at-risk"}
+    confirmed = InstallRequest(Scenario.WHOLE_DISK, target, confirmed_erase_of=target,
+                               confirmed_destroy_windows=True)
+    assert evaluate(inv, confirmed).allowed
+
+
+def test_the_same_holds_for_an_external_disk_that_holds_an_esp():
+    inv = windows_and_a_linux_disk(second_name="sdb", second_tran="usb")
+    req = InstallRequest(Scenario.ISOLATED, USB, confirmed_erase_of=USB)
+    assert codes(evaluate(inv, req).blockers) == {"windows-boot-at-risk"}
+    assert evaluate(inv, InstallRequest(Scenario.ISOLATED, USB, confirmed_erase_of=USB,
+                                        confirmed_destroy_windows=True)).allowed
+
+
+def test_no_windows_confirmation_without_an_esp_or_without_windows_elsewhere():
+    no_esp = windows_and_a_linux_disk(second_has_esp=False)
+    req = InstallRequest(Scenario.WHOLE_DISK, "/dev/nvme1n1", confirmed_erase_of="/dev/nvme1n1")
+    assert evaluate(no_esp, req).allowed
+    linux_only = inventory(disk("nvme1n1", 931, "nvme", [
+        part("nvme1n1p1", 1, "vfat", ESP_TYPE), part("nvme1n1p2", 900, "ext4", LINUX)]))
+    assert evaluate(linux_only, req).allowed
+
+
+def test_a_disk_that_holds_windows_itself_gets_the_windows_message_only_once():
+    inv = inventory(windows_plain_disk("sda"))
+    req = InstallRequest(Scenario.WHOLE_DISK, "/dev/sda", confirmed_erase_of="/dev/sda")
+    assert codes(evaluate(inv, req).blockers) == {"windows-would-be-destroyed"}
+
+
+def test_with_bitlocker_erasing_that_esp_also_needs_the_recovery_key_even_when_isolated():
+    inv = inventory(windows_bitlocker_disk(), disk("sdb", 465, "usb", [
+        part("sdb1", 1, "vfat", ESP_TYPE), part("sdb2", 464, "ext4", LINUX)], hotplug=True))
+    req = InstallRequest(Scenario.ISOLATED, USB, confirmed_erase_of=USB, confirmed_destroy_windows=True)
+    assert codes(evaluate(inv, req).blockers) == {"bitlocker-key-unconfirmed"}
+    assert evaluate(inv, InstallRequest(Scenario.ISOLATED, USB, confirmed_erase_of=USB,
+                                        confirmed_destroy_windows=True,
+                                        recovery_key_confirmed=True)).allowed
+
+
+@pytest.mark.parametrize("scenario, name, tran", [
+    (Scenario.WHOLE_DISK, "nvme1n1", "nvme"),
+    (Scenario.ISOLATED, "sdb", "usb"),
+])
+def test_the_esp_of_an_erased_disk_is_backed_up_first(scenario, name, tran):
+    inv = windows_and_a_linux_disk(second_name=name, second_tran=tran)
+    plan = protection_plan(inv, InstallRequest(scenario, f"/dev/{name}"))
+    assert plan.backup_esps == (f"/dev/{name}p1",)
+    no_esp = windows_and_a_linux_disk(second_has_esp=False)
+    assert protection_plan(no_esp, InstallRequest(Scenario.WHOLE_DISK, "/dev/nvme1n1")).backup_esps == ()

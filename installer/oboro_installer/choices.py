@@ -152,11 +152,18 @@ def confirmations_for(inv: Inventory, disk_path: str, choice: Choice) -> list[Co
     needed: list[Confirmation] = []
     if choice.erases_disk and disk.has_data:
         needed.append(Confirmation("erase", f"Erase everything on {disk_name(disk)}"))
+    boot_files_at_risk = choice.erases_disk and inv.may_boot_other_windows(disk)
     if choice.erases_disk and disk.has_windows:
         needed.append(Confirmation("windows", "This deletes the Windows installation on this disk"))
+    elif boot_files_at_risk:
+        # Same key as above: one separate "Windows" confirmation, whichever it is.
+        needed.append(Confirmation(
+            "windows",
+            "This disk holds an EFI system partition that Windows on another disk may "
+            "start from. Erasing it can stop that Windows from starting"))
     if choice.root_partition:
         needed.append(Confirmation("partition", f"Erase the partition {choice.root_partition}"))
-    if inv.has_bitlocker and choice.scenario is not Scenario.ISOLATED:
+    if inv.has_bitlocker and (choice.scenario is not Scenario.ISOLATED or boot_files_at_risk):
         needed.append(Confirmation(
             "recovery-key", "I have the BitLocker recovery key for Windows at hand"))
     return needed

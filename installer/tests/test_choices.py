@@ -160,3 +160,33 @@ def test_picked_extras_are_part_of_the_request(laptop):
     choice, = choices_for(laptop, USB, UEFI, 0)
     assert build_request(USB, choice, set(), ["multimedia"])["extras"] == ["multimedia"]
     assert "extras" not in build_request(USB, choice, set(), [])
+
+
+def test_erasing_a_disk_whose_esp_may_start_windows_elsewhere_asks_the_windows_question():
+    inv = inventory(windows_plain_disk("sda"), disk("nvme1n1", 931, "nvme", [
+        part("nvme1n1p1", 1, "vfat", ESP), part("nvme1n1p2", 900, "ext4", LINUX)]))
+    target = "/dev/nvme1n1"
+    choice = next(c for c in choices_for(inv, target, UEFI, 0) if c.key == "whole-disk")
+    needed = {c.key: c.text for c in confirmations_for(inv, target, choice)}
+    assert set(needed) == {"erase", "windows"}
+    assert "EFI system partition" in needed["windows"] and "another disk" in needed["windows"]
+    for missing in needed:
+        raw = build_request(target, choice, set(needed) - {missing})
+        assert not evaluate(inv, request_from_raw(raw, UEFI)).allowed, missing
+    assert evaluate(inv, request_from_raw(build_request(target, choice, set(needed)), UEFI)).allowed
+
+
+def test_a_windows_disk_still_gets_its_own_wording():
+    inv = inventory(windows_plain_disk("sda"))
+    choice = next(c for c in choices_for(inv, "/dev/sda", UEFI, 0) if c.key == "whole-disk")
+    texts = {c.key: c.text for c in confirmations_for(inv, "/dev/sda", choice)}
+    assert "deletes the Windows installation" in texts["windows"]
+
+
+def test_an_external_disk_with_an_esp_and_bitlocker_elsewhere_asks_for_the_recovery_key():
+    inv = inventory(windows_bitlocker_disk(), disk("sdb", 465, "usb", [
+        part("sdb1", 1, "vfat", ESP), part("sdb2", 464, "ext4", LINUX)], hotplug=True))
+    choice, = choices_for(inv, USB, UEFI, 0)
+    needed = {c.key for c in confirmations_for(inv, USB, choice)}
+    assert needed == {"erase", "windows", "recovery-key"}
+    assert evaluate(inv, request_from_raw(build_request(USB, choice, needed), UEFI)).allowed
