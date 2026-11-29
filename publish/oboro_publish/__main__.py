@@ -26,6 +26,7 @@ Without a command, in a terminal: a menu of everything below.
   check              ask the web addresses whether they give what the server holds
       --full             also download the newest image and compare its checksum
   remove VERSION...  take versions off the server and write the page again
+  notice             the legal notice (Impressum) the pages carry, and where it is kept
   servers            the servers in the configuration
   add NAME           add a server (--target, --url, --ssh, --limit; asks for what is missing)
   forget NAME        take a server out of the configuration; the server is not touched
@@ -59,6 +60,7 @@ def parser() -> argparse.ArgumentParser:
     command("remove").add_argument("versions", nargs="+", metavar="VERSION")
     command("servers", servers=False, dry_run=False)
     command("menu", servers=False, dry_run=False)
+    command("notice", servers=False, dry_run=False)
     add = command("add", servers=False, dry_run=False)
     add.add_argument("name")
     add.add_argument("--target")
@@ -95,6 +97,8 @@ def run(arguments: list[str], tool: Tool) -> int:
         return tool.remove(args.versions, args.server, args.dry_run)
     if args.command == "servers":
         return tool.show_servers()
+    if args.command == "notice":
+        return tool.show_notice()
     if args.command == "add":
         tool.add(args.name, args.target, args.url, args.ssh, args.limit)
         return 0

@@ -53,3 +53,23 @@ def test_the_page_of_a_server_without_an_image():
     text = page.nothing("Test <OS>")
     assert "Nothing has been published yet." in text
     assert "Test &lt;OS&gt;" in text
+
+
+def test_a_legal_notice_stands_on_the_page_as_it_was_written():
+    notice = "Who runs this site\nSecond line <b> & more\n"
+    text = page.render(TEMPLATE, CURRENT, SUM, [], "https://dl.example.org/files", notice)
+    assert "Legal notice (Impressum)" in text
+    assert '<p class="notice">Who runs this site\nSecond line &lt;b&gt; &amp; more</p>' in text
+    assert ".notice { white-space: pre-line;" in text
+    assert not re.search(r"@[A-Z_0-9]+@", text)
+
+
+def test_without_a_legal_notice_the_page_has_no_place_for_one():
+    text = page.render(TEMPLATE, CURRENT, SUM, [], "https://dl.example.org/files", "  \n")
+    assert "Legal notice" not in text
+
+
+def test_an_empty_server_shows_the_legal_notice_too():
+    text = page.nothing("Test OS", "Who runs this site\n<second>")
+    assert "Legal notice (Impressum)" in text and "Who runs this site\n&lt;second&gt;" in text
+    assert "Legal notice" not in page.nothing("Test OS")

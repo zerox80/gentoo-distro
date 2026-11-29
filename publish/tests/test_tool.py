@@ -307,3 +307,54 @@ def test_only_plain_file_names_are_removed():
     for name in ("*", "a/b", "../x", "[ab]", ".hidden", ""):
         with pytest.raises(Failed, match="not a file name"):
             remote.delete([name])
+
+
+def test_the_legal_notice_next_to_the_servers_file_goes_on_the_page(tool):
+    tool.notice_file().write_text("Who runs this site\nHow to reach them\n")
+    make_image(tool.root / "out", "1.2")
+    assert run([], tool) == 0
+    assert '<p class="notice">Who runs this site\nHow to reach them</p>' in page(tool)
+
+
+def test_writing_the_page_again_takes_a_changed_notice_up(tool):
+    make_image(tool.root / "out", "1.2")
+    assert run([], tool) == 0
+    assert "Legal notice" not in page(tool)
+    tool.notice_file().write_text("Now there is one\n")
+    assert run(["page"], tool) == 0
+    assert "Now there is one" in page(tool)
+    tool.notice_file().unlink()
+    assert run(["page"], tool) == 0
+    assert "Legal notice" not in page(tool)
+
+
+def test_a_server_can_have_a_notice_of_its_own_or_none(tool):
+    tool.notice_file().write_text("For every server\n")
+    tool.notice_file("local").write_text("For this server alone\n")
+    make_image(tool.root / "out", "1.2")
+    assert run([], tool) == 0
+    assert "For this server alone" in page(tool) and "For every server" not in page(tool)
+    tool.notice_file("local").write_text("")
+    assert run(["page"], tool) == 0
+    assert "Legal notice" not in page(tool)
+
+
+def test_the_page_of_an_empty_server_carries_the_notice(tool):
+    tool.notice_file().write_text("Who runs this site\n")
+    assert run(["page"], tool) == 0
+    assert "Nothing has been published yet." in page(tool) and "Who runs this site" in page(tool)
+
+
+def test_a_file_that_is_no_notice_is_refused(tool):
+    tool.notice_file().write_text("x" * 5000)
+    make_image(tool.root / "out", "1.2")
+    with pytest.raises(Problem, match="too long"):
+        tool.notice("local")
+
+
+def test_the_notice_command_says_what_the_pages_carry(tool):
+    assert run(["notice"], tool) == 0
+    assert "carry no legal notice" in said(tool) and str(tool.notice_file()) in said(tool)
+    tool.notice_file().write_text("Who runs this site\n")
+    assert run(["notice"], tool) == 0
+    assert "    Who runs this site" in said(tool)

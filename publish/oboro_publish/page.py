@@ -18,6 +18,12 @@ _OLDER = """    <section class="card" aria-label="Older versions">
 _ITEM = ('            <li><a href="{url}">{name}</a> · {size} · built {date}'
          ' · <a href="{url}.sha256">checksum</a></li>')
 
+_NOTICE = """    <section class="card" aria-label="Legal notice">
+        <h2>Legal notice (Impressum)</h2>
+        <p class="notice">{text}</p>
+    </section>
+"""
+
 _NOTHING = """<!doctype html>
 <html lang="en">
 <head>
@@ -27,7 +33,7 @@ _NOTHING = """<!doctype html>
 </head>
 <body>
 <p>Nothing has been published yet.</p>
-</body>
+{notice}</body>
 </html>
 """
 
@@ -36,8 +42,10 @@ class PageError(Exception):
     """The template cannot be filled in."""
 
 
-def render(template: str, current: Image, checksum: str, older: list[Image], files_url: str) -> str:
-    """The page for `current`, with links to the older versions the server keeps."""
+def render(template: str, current: Image, checksum: str, older: list[Image], files_url: str,
+           notice: str = "") -> str:
+    """The page for `current`, with links to the older versions the server
+    keeps and, if there is one, the legal notice of whoever runs the site."""
     base = files_url.rstrip("/")
     if not re.fullmatch(r"[0-9a-f]{64}", checksum):
         raise PageError(f"not a SHA-256 checksum: {checksum!r}")
@@ -54,6 +62,7 @@ def render(template: str, current: Image, checksum: str, older: list[Image], fil
         "@ISO@": escape(current.name),
         "@SHA256@": checksum,
         "@OLDER@": _OLDER.format(items=items) if older else "",
+        "@NOTICE@": _NOTICE.format(text=escape(notice.strip())) if notice.strip() else "",
     }
     unknown = sorted(set(_FIELD.findall(template)) - set(fields))
     if unknown:
@@ -61,6 +70,10 @@ def render(template: str, current: Image, checksum: str, older: list[Image], fil
     return _FIELD.sub(lambda match: fields[match.group(0)], template)
 
 
-def nothing(name: str) -> str:
+def nothing(name: str, notice: str = "") -> str:
     """The page of a server that holds no image."""
-    return _NOTHING.format(name=escape(name))
+    shown = ""
+    if notice.strip():
+        shown = ('<h2>Legal notice (Impressum)</h2>\n<p style="white-space: pre-line">'
+                 f"{escape(notice.strip())}</p>\n")
+    return _NOTHING.format(name=escape(name), notice=shown)

@@ -16,6 +16,8 @@ from .remote import Failed, Remote, web_length, web_sha256, web_text
 ROOT = Path(__file__).resolve().parents[2]
 # Room that has to stay free on a server next to a new image.
 MARGIN = 200 * 1000 * 1000
+# A legal notice is a few lines. More than this is some other file.
+NOTICE_MOST = 4000
 
 
 class Problem(Exception):
@@ -99,6 +101,22 @@ class Tool:
         """Where the build leaves the image of the version in distro.conf."""
         return self.root / "out" / release.image_name(self.distro, self.version)
 
+    def notice_file(self, server: str | None = None) -> Path:
+        """Where the legal notice for the pages is kept: next to the servers
+        file, not in the repository. A server can have one of its own."""
+        return self.conf.parent / (f"notice-{server}.txt" if server else "notice.txt")
+
+    def notice(self, server: str) -> str:
+        """The legal notice for a server's page, "" if there is none. A file
+        for that server alone goes first, even an empty one."""
+        for path in (self.notice_file(server), self.notice_file()):
+            if path.is_file():
+                text = path.read_text().strip()
+                if len(text) > NOTICE_MOST:
+                    raise Problem(f"{path} is too long for a legal notice ({len(text)} characters)")
+                return text
+        return ""
+
     def template(self) -> str:
         return (self.root / "website" / "index.html").read_text()
 
@@ -109,15 +127,17 @@ class Tool:
 
     def write_page(self, remote: Remote, images: list[Image]) -> None:
         """The page for what the server holds: the newest version on top."""
+        notice = self.notice(remote.server.name)
         if not images:
-            remote.send_page(page.nothing(self.name))
+            remote.send_page(page.nothing(self.name, notice))
             self.say("    the server holds no image: the page says so")
             return
         current = images[0]
         if not current.has_checksum:
             raise Failed(f"{current.name} has no {current.checksum_name} next to it on the server")
         checksum = first_word(remote.fetch_text(current.checksum_name), current.checksum_name)
-        remote.send_page(page.render(self.template(), current, checksum, images[1:], remote.server.files_url))
+        remote.send_page(page.render(self.template(), current, checksum, images[1:], remote.server.files_url,
+                                     notice))
         self.say(f"    the page offers {current.version}" +
                  (f" and links to {len(images) - 1} older" if len(images) > 1 else ""))
 
@@ -141,7 +161,8 @@ class Tool:
         going = release.to_remove(after, keep, local.version) if keep else []
         older = [image for image in after if image.name != local.name and image not in going]
         older.sort(key=lambda image: release.version_key(image.version), reverse=True)
-        remote.send_page(page.render(self.template(), local, checksum, older, server.files_url))
+        remote.send_page(page.render(self.template(), local, checksum, older, server.files_url,
+                                     self.notice(server.name)))
         # The page links to the new version before the old ones go.
         done = "would have " if remote.dry_run else ""
         if going:
@@ -297,6 +318,18 @@ class Tool:
                 self.say(f"    ssh     {server.ssh}")
             if server.limit:
                 self.say(f"    limit   {server.limit} KiB/s")
+        return 0
+
+    def show_notice(self) -> int:
+        path = self.notice_file()
+        if path.is_file() and path.read_text().strip():
+            self.say(f"The pages carry this legal notice ({path}):")
+            for line in path.read_text().strip().splitlines():
+                self.say(f"    {line}")
+        else:
+            self.say(f"The pages carry no legal notice. Write one into {path}")
+        self.say("A file notice-NAME.txt next to it is for the server NAME alone. "
+                 "\"scripts/publish-iso.sh page\" puts a change on the pages.")
         return 0
 
     def setup(self, names, rate: str, dry_run: bool) -> int:

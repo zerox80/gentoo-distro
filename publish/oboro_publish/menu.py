@@ -19,6 +19,7 @@ ENTRIES = [
     ("7", "Add a server"),
     ("8", "Set a server up (nginx, the site, a certificate)"),
     ("9", "Forget a server"),
+    ("i", "Legal notice (Impressum) on the pages"),
     ("q", "Quit"),
 ]
 
@@ -179,6 +180,38 @@ class Menu:
         config.forget(self.tool.conf, name)
         self.say(f"    {name} is no longer in {self.tool.conf}")
 
+    def notice(self) -> None:
+        path = self.tool.notice_file()
+        current = path.read_text().strip() if path.is_file() else ""
+        if current:
+            self.say("The pages carry this legal notice now:")
+            for line in current.splitlines():
+                self.say(f"    {line}")
+        else:
+            self.say("The pages carry no legal notice yet.")
+        self.say("Type the notice line by line, as it is to stand on the page. An empty line ends it;")
+        self.say("a single - takes the notice off the pages. It is kept on this machine only:")
+        self.say(f"    {path}")
+        lines = []
+        while line := self.ask("  | "):
+            lines.append(line)
+            if lines == ["-"]:
+                break
+        if not lines:
+            raise _Back
+        if lines == ["-"]:
+            if not current or not self.yes("Take the legal notice off the pages?", False):
+                raise _Back
+            path.unlink()
+            self.say("    the notice is gone from this machine")
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("\n".join(lines) + "\n")
+            path.chmod(0o600)
+            self.say(f"    saved in {path}")
+        if config.load(self.tool.conf) and self.yes("Write the pages on the servers again now?", True):
+            self.tool.page(None, False)
+
     def run(self) -> int:
         actions = {
             "1": lambda: self.publish(False),
@@ -190,6 +223,7 @@ class Menu:
             "7": self.add_server,
             "8": self.set_up,
             "9": self.forget,
+            "i": self.notice,
         }
         try:
             first = True

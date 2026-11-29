@@ -549,6 +549,7 @@ scripts/publish-iso.sh list             # what each server holds and how much ro
 scripts/publish-iso.sh check --full     # download the newest image from the web, compare its checksum
 scripts/publish-iso.sh page             # write the page again from what the server holds
 scripts/publish-iso.sh remove 0.4       # take a version off, write the page again
+scripts/publish-iso.sh notice           # the legal notice the pages carry, and where it is kept
 scripts/publish-iso.sh add NAME         # add a server; forget NAME, servers
 scripts/publish-iso.sh setup NAME       # give a server nginx, the site and a certificate
 ```
@@ -571,6 +572,13 @@ another one: the page goes there, the images into `files` below it. `url` is
 the address of that directory on the web. `ssh = ssh -p 2222` sets another
 remote shell for rsync, `limit = 4000` an upload limit in KiB per second.
 
+A legal notice, where the law asks the operator of a site for one (in
+Germany: an Impressum), is not in the repository either. The text in
+`~/.config/oboro/notice.txt` is put at the foot of every page as it was
+written, line by line; `notice-NAME.txt` is for the server `NAME` alone. The
+menu has an entry to type it in, and `scripts/publish-iso.sh page` puts a
+change on the pages.
+
 `setup` prepares a server that has nothing yet. It copies
 [`website/setup-server.sh`](website/setup-server.sh) and
 [`website/nginx-site.conf`](website/nginx-site.conf) there and runs the script
@@ -591,8 +599,8 @@ which of them go, and the page. The command as a whole runs in them with the
 real rsync against a directory that a web server inside the test shows:
 publishing, `--keep` and `--replace` next to files that are not ours, a dry
 run, a wrong checksum, a server without room, a server that fails, `page`,
-`remove`, `list` and `check`, and the menu with the answers a person would
-type.
+`remove`, `list` and `check`, a legal notice, and the menu with the answers a
+person would type.
 
 Version 0.5 was published with it on one server, and `check --full`
 downloaded the image from the web with the checksum of the one in `out/`.

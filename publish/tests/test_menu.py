@@ -158,3 +158,28 @@ def test_without_a_terminal_there_is_no_menu(tool):
     assert run([], tool) == 0
     assert "Quit" not in "\n".join(tool.lines)
     assert held(tool) == ["test-1.2-amd64.iso", "test-1.2-amd64.iso.sha256"]
+
+
+def test_the_legal_notice_is_typed_in_and_put_on_the_page(menu):
+    make_image(menu.tool.root / "out", "1.2")
+    text = menu("1", "", "i", "Who runs this site", "How to reach them", "", "", "q")
+    assert "The pages carry no legal notice yet." in text
+    assert menu.tool.notice_file().read_text() == "Who runs this site\nHow to reach them\n"
+    assert menu.tool.notice_file().stat().st_mode & 0o777 == 0o600
+    assert '<p class="notice">Who runs this site\nHow to reach them</p>' in (menu.tool.site / "index.html").read_text()
+
+
+def test_the_legal_notice_is_shown_and_can_be_taken_off(menu):
+    menu.tool.notice_file().write_text("Who runs this site\n")
+    make_image(menu.tool.root / "out", "1.2")
+    text = menu("1", "", "i", "-", "y", "", "q")
+    assert "    Who runs this site" in text
+    assert not menu.tool.notice_file().exists()
+    assert "Legal notice" not in (menu.tool.site / "index.html").read_text()
+
+
+def test_an_empty_answer_leaves_the_legal_notice_as_it_is(menu):
+    menu.tool.notice_file().write_text("Who runs this site\n")
+    text = menu("i", "", "i", "-", "", "q")
+    assert text.count("nothing was done") == 2
+    assert menu.tool.notice_file().read_text() == "Who runs this site\n"
