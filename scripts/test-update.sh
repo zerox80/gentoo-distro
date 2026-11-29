@@ -104,6 +104,9 @@ if ! vm_wait_for "$work" 900 "READY-FOR-POWERCUT"; then
 fi
 sleep 3
 kill -9 "$VM_PID"
+# The disk image stays locked until the killed process is gone; started
+# earlier than that, the next VM cannot open it.
+for _ in $(seq 1 50); do kill -0 "$VM_PID" 2>/dev/null || break; sleep 0.2; done
 VM_PID=""
 vm_report "$work" DISTRO-UPDATETEST | sed 's/^/    /'
 cp "$work/serial.log" "$work/serial-before-cut.log"
