@@ -290,9 +290,13 @@ Before that, the package is unpacked into a temporary directory and checked:
 - It has to be built for this kind of machine.
 - It must not replace a file that is already on the system. Portage enforces
   the same rule again while installing.
-- Every program in it has to find the shared libraries it asks for: in the
-  package itself, on this system, or among a list of common libraries that
-  can be added from Gentoo first.
+- Every program in it has to find the shared libraries it asks for: on this
+  system, among a list of common libraries that can be added from Gentoo
+  first, or in the package itself, where the program's loader looks for it:
+  `/usr/lib64`, a folder the package names in `etc/ld.so.conf.d`, or the
+  program's RUNPATH or RPATH. Debian's `/usr/lib/x86_64-linux-gnu` layout is
+  refused and pointed to the environment, and so is a 64-bit library placed
+  directly in `/usr/lib`.
 
 A package that fails a check is refused with the reason. It is not installed
 half-working. Two things this way cannot do: the package's setup scripts are
@@ -349,8 +353,9 @@ rest:
 - the address the file was downloaded from, if the browser recorded it with
   the file;
 - the file's SHA-256 checksum, with a field to paste the checksum its
-  publisher gives (SHA-256, SHA-512, SHA-1 or MD5). If they differ, the
-  install buttons are switched off;
+  publisher gives (SHA-256, SHA-512, SHA-1 or MD5). From the first character
+  typed until the comparison says they match, the install buttons are
+  switched off, and they stay off if they differ;
 - the file that gets installed is the one whose checksum was shown. Both ways
   refuse a file that changed in between.
 
@@ -372,6 +377,10 @@ Ubuntu's or Fedora's signed package sources, not from the file.
   Distrobox's NVIDIA integration. That has never been run on a real card.
 - The Updates window does not show the environments; their daily update runs
   on its own.
+- Closing the Package Installer's window during an installation asks first.
+  The installation goes on without the window and its result is not shown.
+  That the tools keep running once the window is gone has not been confirmed
+  in a VM.
 - A package that also exists in Ubuntu or Fedora is replaced by their newer
   build at the next daily update, like any package there.
 
