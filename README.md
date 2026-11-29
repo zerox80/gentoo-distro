@@ -50,7 +50,11 @@ python3 -m pytest installer/tests updater/tests pkgtool/tests
 Almost every package comes as a signed binary from the official Gentoo binary
 package host; about a dozen are compiled. A first build takes roughly an hour
 on a 14-core machine, mostly installing packages. Later builds reuse the cached
-layers and only redo what changed.
+layers and only redo what changed: a rebuild after a change to our own files
+takes roughly 15 to 20 minutes. The image is compressed with zstd level 6;
+`SQUASHFS_LEVEL=15 build/build.sh` makes a release image a few percent smaller.
+Do not set `JOBS` to anything but the default: it is part of the cache key, and
+another value rebuilds every package.
 
 The test VM only ever sees a disk image file under `out/test`. No script in
 this repository writes to a physical disk.
