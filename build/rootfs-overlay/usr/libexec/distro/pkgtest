@@ -107,10 +107,14 @@ if [ "$mode" = env ]; then
         systemd-run --quiet --user --machine=tester@.host --pipe --wait --collect \
             --setenv=PYTHONPATH=/usr/lib/oboro-pkg -- "$@"
     }
+    # systemd-run looks a command up itself; a shell in the session finds what
+    # the user would find, on the user's PATH.
+    in_session() { as_user sh -c 'exec "$@"' sh "$@"; }
     utool() { as_user python3 -m oboro_pkg "$@"; }
     uctl() { systemctl --user --machine=tester@.host "$@"; }
     box() { as_user podman container exists "$1"; }
-    records() { utool env-list | field /dev/stdin 'sorted(p["name"] + " " + p["version"] + " in " + p["environment"] for p in d)'; }
+    records() { utool env-list | field /dev/stdin 'sorted(p["name"] + " in " + p["environment"] for p in d)'; }
+    inside() { as_user /usr/libexec/oboro-pkg/run-in "$@" 2>/dev/null; }
     record() { # <kind> <name> <python expression on d>
         field "$user_home/.local/share/oboro-pkg/installed/$1-$2.json" "$3"
     }
@@ -120,6 +124,7 @@ if [ "$mode" = env ]; then
     loginctl enable-linger tester
     for _ in $(seq 1 60); do as_user true 2>/dev/null && break; sleep 2; done
     as_user true; check "the test user's session manager answers" $? "systemd-run --user --machine=tester@.host"
+    say "INFO podman: $(as_user podman info --format 'cgroup manager {{.Host.CgroupManager}}, storage {{.Store.GraphDriverName}}, runtime {{.Host.OCIRuntime.Name}}' 2>&1 | tail -n1)"
 
     # --- 1. what the window is told about a package the system must refuse ------
     utool analyze "$downloads/xterm_388-1_amd64.deb" > "$work/a.json" 2> "$work/a.err"
@@ -143,7 +148,11 @@ if [ "$mode" = env ]; then
     start=$(date +%s)
     utool env-install "$downloads/xterm_388-1_amd64.deb" --sha256 "$xterm_sha" > "$work/i.json" 2>&1
     check "xterm installed in Ubuntu 24.04" $? "after $(( $(date +%s) - start ))s: $(tail -n1 "$work/i.json" | cut -c1-200)"
-    box $old; check "the environment exists, without root" $? "$(as_user podman ps --all --format '{{.Names}} {{.Image}} {{.Status}}' | xargs)"
+    box $old && [ -z "$(find "$user_home" -user root -print -quit)" ]
+    check "the environment exists, and nothing in the home folder belongs to root" $? "$(as_user podman ps --all --format '{{.Names}} {{.Image}}' | xargs)"
+    # The command that installed the package has ended; the environment must not end with it.
+    running() { [ "$(as_user podman inspect --type container --format '{{.State.Status}}' "$1" 2>/dev/null)" = running ]; }
+    running $old; check "the environment keeps running after the command that started it" $? "$(as_user podman ps --all --format '{{.Names}} {{.Status}}' | xargs), supervisor in $(as_user sh -c 'for p in $(pgrep -u "$USER" -x conmon); do cat /proc/$p/cgroup; done' | sed 's,.*/,,' | xargs)"
     entry=$user_home/.local/share/applications/debian-xterm.desktop
     grep -q "^Exec=/usr/libexec/oboro-pkg/run-in $old xterm" "$entry" 2>/dev/null
     check "its menu entry starts it in the environment" $? "$(grep -m1 '^Exec=' "$entry" 2>&1)"
@@ -151,23 +160,40 @@ if [ "$mode" = env ]; then
     [ "$icons" -ge 1 ]; check "its icon is in the user's icon folder" $? "$icons file(s), Icon=$(sed -n 's/^Icon=//p' "$entry" 2>/dev/null | head -n1)"
     [ "$(as_user sh -c 'command -v xterm')" = "$user_home/.local/bin/xterm" ]
     check "its command is found in the user's session" $? "$(as_user sh -c 'command -v xterm; echo "PATH=$PATH"' | xargs | cut -c1-220)"
-    as_user xterm -version 2>&1 | grep -q 'XTerm(388)'; check "it runs" $? "xterm -version: $(as_user xterm -version 2>&1 | tail -n1 | cut -c1-80)"
-    as_user /usr/libexec/oboro-pkg/run-in $old update-alternatives --query x-terminal-emulator 2>/dev/null | grep -q '^Alternative: /usr/bin/.*xterm'
-    check "its setup script ran" $? "terminals registered in Ubuntu: $(as_user /usr/libexec/oboro-pkg/run-in $old update-alternatives --query x-terminal-emulator 2>/dev/null | sed -n 's/^Alternative: //p' | xargs)"
-    [ ! -e /usr/bin/xterm ] && [ "$(tool list | tr -d ' \n')" = "[]" ] && [ -z "$(find "$user_home/.local" ! -user tester -print -quit)" ]
+    in_session xterm -version 2>/dev/null | grep -q 'XTerm(388)'; check "it runs" $? "xterm -version: $(in_session xterm -version 2>&1 | tail -n1 | cut -c1-80)"
+    # The desktop preloads the scroll shim into what it starts; that library is not in Ubuntu.
+    preload=$(as_user env LD_PRELOAD=/usr/lib64/liblibinput_scroll_shim.so "$user_home/.local/bin/xterm" -version 2>&1 | grep -c 'cannot be preloaded')
+    [ "$preload" = 0 ]; check "this system's preloaded libraries are not passed into the environment" $? "$preload complaint(s) from the dynamic loader"
+    inside $old update-alternatives --query x-terminal-emulator | grep -q '^Alternative: /usr/bin/.*xterm'
+    check "its setup script ran" $? "terminals registered in Ubuntu: $(inside $old update-alternatives --query x-terminal-emulator | sed -n 's/^Alternative: //p' | xargs)"
+    [ ! -e /usr/bin/xterm ] && [ "$(tool list | tr -d ' \n')" = "[]" ]
     check "the system itself is unchanged" $? "/usr/bin/xterm $([ -e /usr/bin/xterm ] && echo exists || echo absent), packages installed directly: $(tool list | tr -d ' \n')"
 
     # --- 3. a second package in the same environment ----------------------------
     utool env-install "$downloads/hello_2.10-3_amd64.deb" > "$work/i.json" 2>&1; check "hello installed beside it" $? "$(tail -n1 "$work/i.json" | cut -c1-160)"
-    [ "$(as_user hello 2>/dev/null)" = "Hello, world!" ]; check "it runs too" $? "hello says: $(as_user hello 2>&1 | head -c 60)"
-    [ "$(records)" = "['hello 2.10-3 in Ubuntu 24.04', 'xterm 388-1 in Ubuntu 24.04']" ]; check "both are listed" $? "$(records)"
+    [ "$(in_session hello 2>/dev/null)" = "Hello, world!" ]; check "it runs too" $? "hello says: $(in_session hello 2>&1 | tail -n1 | head -c 60)"
+    [ "$(records)" = "['hello in Ubuntu 24.04', 'xterm in Ubuntu 24.04']" ]; check "both are listed" $? "$(records)"
 
     # --- 4. the daily update, started the way the timer starts it ---------------
+    # With the environment stopped, as after switching the computer on: the
+    # service has to start it, and must not take it down again when it ends.
+    as_user podman stop --time 5 $old > /dev/null 2>&1
     uctl start oboro-pkg-update.service
     [ "$(uctl show -p Result --value oboro-pkg-update.service)" = success ] &&
         [ "$(field "$user_home/.local/share/oboro-pkg/last-update.json" 'd["problems"]')" = "[]" ]
     check "the update service ran" $? "$(tr -d '\n' < "$user_home/.local/share/oboro-pkg/last-update.json" | cut -c1-200)"
-    as_user xterm -version 2>&1 | grep -q 'XTerm(388)'; check "the programs still run after it" $? "$(as_user xterm -version 2>&1 | tail -n1 | cut -c1-60)"
+    # Ubuntu may have a newer build of the same program; then the update brings it.
+    running $old; check "the environment the service started is still running after it" $? "$(as_user podman ps --all --format '{{.Names}} {{.Status}}' | xargs)"
+    have=$(inside $old dpkg-query -W xterm | awk '{print $2}')
+    [ -n "$have" ] && [ "$(record deb xterm 'd["version"]')" = "$have" ]
+    check "the record says what apt has installed" $? "xterm ${have:-unknown} (the file was 388-1)"
+    in_session xterm -version 2>/dev/null | grep -q 'XTerm('; check "the programs still run after it" $? "$(in_session xterm -version 2>&1 | tail -n1 | cut -c1-60)"
+
+    # A program started from the menu while the environment is stopped has to
+    # start it, in a place of its own, so that it outlives the program.
+    as_user podman stop --time 5 $old > /dev/null 2>&1
+    in_session xterm -version 2>/dev/null | grep -q 'XTerm(' && running $old
+    check "a program starts a stopped environment, and the environment stays" $? "$(as_user podman ps --all --format '{{.Names}} {{.Status}}' | xargs), supervisor in $(as_user sh -c 'for p in $(pgrep -u "$USER" -x conmon); do cat /proc/$p/cgroup; done' | sed 's,.*/,,' | xargs)"
 
     # --- 5. Oboro OS names a newer Ubuntu: the packages move ---------------------
     rm /etc/oboro-pkg/environments.json
@@ -178,20 +204,20 @@ if [ "$mode" = env ]; then
     box $new && ! box $old; check "the old environment is gone" $? "$(as_user podman ps --all --format '{{.Names}}' | xargs)"
     [ "$(record deb xterm 'd["container"]')" = $new ] && grep -q "run-in $new xterm" "$entry" && grep -q " $new " "$user_home/.local/bin/xterm"
     check "menu entry and command lead to the new one" $? "$(grep -m1 '^Exec=' "$entry" 2>&1)"
-    as_user xterm -version 2>&1 | grep -q 'XTerm(388)' && [ "$(as_user hello 2>/dev/null)" = "Hello, world!" ]
-    check "both programs run from there" $? "$(as_user xterm -version 2>&1 | tail -n1 | cut -c1-40), hello says: $(as_user hello 2>&1 | head -c 40)"
-    as_user /usr/libexec/oboro-pkg/run-in $new sh -c '. /etc/os-release; echo "$PRETTY_NAME"' > "$work/os.txt" 2>/dev/null
+    in_session xterm -version 2>/dev/null | grep -q 'XTerm(' && [ "$(in_session hello 2>/dev/null)" = "Hello, world!" ]
+    check "both programs run from there" $? "$(in_session xterm -version 2>&1 | tail -n1 | cut -c1-40), hello says: $(in_session hello 2>&1 | tail -n1 | head -c 40)"
+    inside $new sh -c '. /etc/os-release; echo "$PRETTY_NAME"' > "$work/os.txt"
     grep -q '26\.04' "$work/os.txt"; check "and it really is the newer Ubuntu" $? "$(cat "$work/os.txt")"
 
     # --- 6. removing one package; an .rpm in Fedora ------------------------------
     utool env-remove hello > "$work/r.json" 2>&1
-    [ $? = 0 ] && [ ! -e "$user_home/.local/bin/hello" ] && box $new && [ "$(records)" = "['xterm 388-1 in Ubuntu 26.04']" ]
+    [ $? = 0 ] && [ ! -e "$user_home/.local/bin/hello" ] && box $new && [ "$(records)" = "['xterm in Ubuntu 26.04']" ]
     check "hello removed, xterm and its environment stay" $? "$(tail -n1 "$work/r.json" | cut -c1-160)"
     start=$(date +%s)
     utool env-install "$downloads/hello-2.12.1-2.fc39.x86_64.rpm" > "$work/i.json" 2>&1
     check "Fedora's hello installed in Fedora 45" $? "after $(( $(date +%s) - start ))s: $(tail -n1 "$work/i.json" | cut -c1-200)"
-    box $fedora && as_user hello --version 2>&1 | head -n1 | grep -q '2\.12\.1'
-    check "it runs from the Fedora environment" $? "$(as_user hello --version 2>&1 | head -n1), $(as_user /usr/libexec/oboro-pkg/run-in $fedora sh -c '. /etc/os-release; echo "$PRETTY_NAME"' 2>/dev/null)"
+    box $fedora && in_session hello --version 2>/dev/null | head -n1 | grep -q '2\.12\.1'
+    check "it runs from the Fedora environment" $? "$(in_session hello --version 2>/dev/null | head -n1), $(inside $fedora sh -c '. /etc/os-release; echo "$PRETTY_NAME"')"
 
     # --- 7. removing the rest ----------------------------------------------------
     utool env-remove xterm > "$work/r.json" 2>&1

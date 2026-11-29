@@ -17,7 +17,7 @@ Early. The table says what exists and how far it has been verified.
 | --- | --- |
 | Live ISO build (`build/`) | Works: GNOME 50 on Wayland, Flatpak with Flathub, Chromium |
 | Boot test (`scripts/test-qemu.sh`) | Passes on UEFI and legacy BIOS, as DVD and as USB stick; checks session, dock, pinned apps, Chromium and the applied scroll scale |
-| GDX Dock and scroll shim (`overlay/`) | Preinstalled and checked by the boot test; no settings GUI for the shim yet |
+| GDX Dock and scroll shim (`overlay/`) | Preinstalled and checked by the boot test; no settings GUI for the shim yet. Known flaw: the shim's `LD_PRELOAD` is inherited by every program started from the desktop |
 | Installer (`installer/`) | Installs on UEFI in three ways, each verified end to end in a VM: see below |
 | Installer on legacy BIOS | Layout and rules are written and unit-tested, never run |
 | Installer for `.deb` and `.rpm` files (`pkgtool/`) | Directly on the system: works in a VM for packages that fit; others are refused with the reason. See below |
@@ -340,6 +340,35 @@ Ubuntu's or Fedora's signed package sources, not from the file.
   Distrobox's NVIDIA integration. That has never been run on a real card.
 - The Updates window does not show the environments; their daily update runs
   on its own.
+- A package that also exists in Ubuntu or Fedora is replaced by their newer
+  build at the next daily update, like any package there.
+
+### How this is tested
+
+`scripts/test-pkg.sh` checks the direct way on an installed system in a VM. It
+fetches GNU hello as Debian and as Fedora ship it, installs the `.deb`, runs
+it, installs the `.rpm` over it as the newer version, and removes it without a
+trace. It also installs, updates and removes a small program with a menu
+entry, and tries a package that would replace `/usr/bin/bash` and one whose
+program needs a library that does not exist; both must be refused and leave
+the system as it was.
+
+`scripts/test-pkg.sh --env` checks the environments, as the test user and
+without root. Debian's xterm, which the direct way refuses for a missing
+library, is installed into Ubuntu 24.04. The test looks at its menu entry,
+icon and command, runs it, and checks that its setup script registered it as
+a terminal. GNU hello is installed beside it. The daily update is started the
+way its timer starts it, with the environment stopped, and has to leave the
+environment running when it ends. Then the base is switched to Ubuntu 26.04:
+the next update has to move both programs and remove the old environment.
+Fedora's hello goes into Fedora 45. Removing everything has to leave no
+container, no image and no file. On the day of the test the daily update
+replaced the file's xterm 388 with Ubuntu's own newer build, 390 on 24.04 and
+407 after the move.
+
+The window was clicked through by hand in a VM: a wrong and a right checksum,
+installing xterm with its progress, starting it from the application menu,
+the list of installed packages, and removing it there.
 
 ## Planned
 
