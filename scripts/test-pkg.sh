@@ -38,6 +38,12 @@ work=out/pkgtest
 [ "$mode" != env ] || work=out/pkgtest-env
 mkdir -p "$work" out/update
 [ "$fresh" = 0 ] || rm -f "$base"
+# A system installed from an older ISO would run the old code and pass.
+iso=${ISO:-out/${DISTRO_ID}-${DISTRO_VERSION}-amd64.iso}
+if [ -f "$base" ] && [ "$iso" -nt "$base" ]; then
+    echo ">>> the ISO is newer than the installed system; installing again"
+    rm -f "$base"
+fi
 if [ ! -f "$base" ]; then
     echo ">>> installing a system to test on"
     scripts/test-install.sh isolated | sed 's/^/    /'

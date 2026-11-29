@@ -39,6 +39,12 @@ done
 work=out/update
 mkdir -p "$work"
 [ "$fresh" = 0 ] || rm -f "$work/base.img"
+# A system installed from an older ISO would run the old code and pass.
+iso=${ISO:-out/${DISTRO_ID}-${DISTRO_VERSION}-amd64.iso}
+if [ -f "$work/base.img" ] && [ "$iso" -nt "$work/base.img" ]; then
+    echo ">>> the ISO is newer than the installed system; installing again"
+    rm -f "$work/base.img"
+fi
 if [ ! -f "$work/base.img" ]; then
     echo ">>> installing a system to update"
     scripts/test-install.sh isolated | sed 's/^/    /'
