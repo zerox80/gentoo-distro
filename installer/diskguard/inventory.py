@@ -12,7 +12,7 @@ import subprocess
 from dataclasses import dataclass, field
 
 LSBLK_COLUMNS = (
-    "NAME,PATH,TYPE,TRAN,RM,HOTPLUG,RO,SIZE,MODEL,FSTYPE,PTTYPE,PARTTYPE,PARTLABEL,MOUNTPOINTS"
+    "NAME,PATH,TYPE,TRAN,RM,HOTPLUG,RO,SIZE,MODEL,SERIAL,WWN,FSTYPE,PTTYPE,PARTTYPE,PARTLABEL,MOUNTPOINTS"
 )
 
 # GPT partition type GUIDs (lower case) and their MBR counterparts.
@@ -120,6 +120,17 @@ class Disk:
     mountpoints: tuple[str, ...] = ()
     # Partition table type as lsblk reports it ("gpt", "dos"); empty if unknown.
     table: str = ""
+    # What the drive says about itself, for telling it from another one that is
+    # plugged in later and gets the same /dev name. Either may be empty.
+    serial: str = ""
+    wwn: str = ""
+
+    @property
+    def identity(self) -> str:
+        """The drive, not its name: a /dev name goes to whichever disk turns up
+        next when this one is unplugged. A disk that states neither a serial
+        number nor a WWN is told apart by model and size only."""
+        return "|".join((self.serial, self.wwn, self.model, str(self.size)))
 
     @property
     def is_external(self) -> bool:
@@ -283,6 +294,8 @@ def from_lsblk_json(text: str) -> Inventory:
                 model=(node.get("model") or "").strip(),
                 mountpoints=_disk_level_mounts(node),
                 table=(node.get("pttype") or "").lower(),
+                serial=(node.get("serial") or "").strip(),
+                wwn=(node.get("wwn") or "").strip(),
             )
         )
     return Inventory(tuple(disks))

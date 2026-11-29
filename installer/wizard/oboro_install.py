@@ -350,6 +350,10 @@ class Wizard:
         raw = request_for(step.picks, step.ticked, self.offered)
         if not evaluate(self.inventory, engine.request_from_raw(raw, self.firmware)).allowed:
             return
+        # The drive that was confirmed, not only its name: see InstallRequest.
+        chosen = self.inventory.disk(step.picks.disk_path)
+        if chosen is not None:
+            raw["target_identity"] = chosen.identity
         engine.STATE_DIR.mkdir(parents=True, exist_ok=True)
         engine.REQUEST_FILE.write_text(json.dumps(raw, indent=2) + "\n")
         self.status = 0

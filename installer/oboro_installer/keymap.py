@@ -14,10 +14,15 @@ KBD_MODEL_MAP = Path("/usr/share/systemd/kbd-model-map")
 
 
 def console_keymap(table: str, layout: str, variant: str = "", model: str = "") -> str | None:
-    """Best row of kbd-model-map for an X11 layout, or None if none matches."""
+    """Best row of kbd-model-map for an X11 layout, or None if none matches.
+
+    Only a row for the variant asked for is taken. A variant that has no row
+    of its own (Colemak, "alt. intl." on a US keyboard) gets the row of the
+    plain layout, never that of some other variant: the model alone would
+    pick "us-acentos" for it, whose quote and tilde keys are dead keys."""
     layout = layout.split(",")[0].strip()
     variant = variant.split(",")[0].strip()
-    best, best_score = None, -1
+    rows = []
     for line in table.splitlines():
         fields = line.split()
         if len(fields) < 4 or fields[0].startswith("#"):
@@ -25,15 +30,23 @@ def console_keymap(table: str, layout: str, variant: str = "", model: str = "") 
         keymap, row_layout, row_model, row_variant = fields[:4]
         if row_layout.split(",")[0] != layout:
             continue
-        row_variant = "" if row_variant == "-" else row_variant.split(",")[0]
-        score = 4 if row_variant == variant else 0
-        if model and row_model == model:
-            score += 2
-        elif model and row_model.startswith(model):
-            score += 1
-        if score > best_score:
-            best, best_score = keymap, score
-    return best
+        rows.append((keymap, row_model, "" if row_variant == "-" else row_variant.split(",")[0]))
+
+    def best(variant_wanted: str) -> str | None:
+        found, found_score = None, -1
+        for keymap, row_model, row_variant in rows:
+            if row_variant != variant_wanted:
+                continue
+            score = 0
+            if model and row_model == model:
+                score = 2
+            elif model and row_model.startswith(model):
+                score = 1
+            if score > found_score:
+                found, found_score = keymap, score
+        return found
+
+    return best(variant) or best("")
 
 
 def x11_keyboard(xorg_conf: str) -> dict[str, str]:

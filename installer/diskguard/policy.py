@@ -59,6 +59,11 @@ class InstallRequest:
     replace_partitions: frozenset[str] = frozenset()
     # ALONGSIDE only: unencrypted NTFS partitions the user chose to shrink.
     shrink_partitions: frozenset[str] = frozenset()
+    # The drive the user saw and confirmed (``Disk.identity``). Several minutes
+    # can pass between the confirmation and the first write, and a /dev name
+    # goes to another drive if the first one is unplugged and another plugged
+    # in. None: the request does not say, and only the name is checked.
+    target_identity: str | None = None
 
 
 @dataclass(frozen=True)
@@ -130,6 +135,11 @@ def evaluate(inv: Inventory, req: InstallRequest) -> Verdict:
         warnings.append(
             f"target-mounted: {target.path} is mounted at "
             f"{', '.join(target.user_mounts)}; it is unmounted before installing"
+        )
+    if req.target_identity is not None and target.identity != req.target_identity:
+        blockers.append(
+            f"target-changed: {target.path} is not the drive that was chosen; another "
+            "drive has taken its place. Start the installer again"
         )
     if target.read_only:
         blockers.append(f"target-read-only: {target.path} cannot be written")

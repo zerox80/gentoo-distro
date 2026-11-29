@@ -138,3 +138,19 @@ def test_partition_table_type_is_read_from_the_disk_node():
 def test_lsblk_is_asked_for_the_partition_table_type():
     from diskguard.inventory import LSBLK_COLUMNS
     assert "PTTYPE" in LSBLK_COLUMNS.split(",")
+
+
+def test_a_drive_is_told_from_another_one_by_what_it_says_about_itself():
+    first = disk("sdb", 100, "usb", [part("sdb1", 100, "exfat", LINUX)], hotplug=True)
+    first.update(serial="  S3F5NX0T123456 ", wwn="0x5002538d41234567", model="Portable SSD")
+    swapped = dict(first, serial="OTHER-DRIVE-0000", wwn="")
+    unnamed = disk("sdc", 100, "usb", hotplug=True)            # states no serial and no WWN
+    a, b, c = from_lsblk_json(json.dumps({"blockdevices": [first, swapped, unnamed]})).disks
+    assert (a.serial, a.wwn) == ("S3F5NX0T123456", "0x5002538d41234567")
+    assert a.identity != b.identity
+    assert c.identity == "|||" + str(100 * 1024**3)            # still comparable: size alone
+
+
+def test_lsblk_is_asked_for_serial_number_and_wwn():
+    from diskguard.inventory import LSBLK_COLUMNS
+    assert {"SERIAL", "WWN"} <= set(LSBLK_COLUMNS.split(","))

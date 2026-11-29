@@ -391,3 +391,25 @@ def test_the_size_rule_is_about_erasing_not_about_free_space():
     # Alongside has its own check on the free region (see layout).
     inv = inventory(disk("sda", 18, "sata", [part("sda1", 1, "ext4", LINUX)]))
     assert "target-too-small" not in codes(evaluate(inv, InstallRequest(Scenario.ALONGSIDE, "/dev/sda")).blockers)
+
+
+def test_a_request_for_a_drive_is_refused_for_another_drive_at_the_same_name():
+    usb = disk("sdb", 465, "usb", [part("sdb1", 465, "exfat", LINUX)], hotplug=True)
+    usb.update(serial="DRIVE-A", model="Portable SSD")
+    machine = inventory(windows_bitlocker_disk(), usb)
+    identity = machine.disk(USB).identity
+
+    same = evaluate(machine, InstallRequest(Scenario.ISOLATED, USB, confirmed_erase_of=USB,
+                                            target_identity=identity))
+    assert same.allowed
+
+    usb.update(serial="DRIVE-B")
+    other = evaluate(inventory(windows_bitlocker_disk(), usb),
+                     InstallRequest(Scenario.ISOLATED, USB, confirmed_erase_of=USB,
+                                    target_identity=identity))
+    assert "target-changed" in codes(other.blockers)
+
+    # A request that does not say which drive keeps being judged by its name.
+    unnamed = evaluate(inventory(windows_bitlocker_disk(), usb),
+                       InstallRequest(Scenario.ISOLATED, USB, confirmed_erase_of=USB))
+    assert unnamed.allowed

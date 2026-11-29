@@ -271,3 +271,151 @@ def test_prepare_refuses_a_stick_that_is_too_small_before_anything_is_written(tm
     assert not any(c[0] in ("blockdev", "umount", "mkfs.vfat", "mkfs.btrfs", "wipefs")
                    or c[:2] == ["sfdisk", "--wipe"] for c in machine.commands)
     assert not (tmp_path / "state" / "backup").exists()
+
+
+# --- the drive that was confirmed is the drive that is written --------------------
+
+def with_serial(serial):
+    """The same USB disk, plugged in as another drive: model and size alike."""
+    def machine(mounts):
+        usb = disk("sdb", 465, "usb", [part("sdb1", 465, "exfat", MS_DATA)], hotplug=True)
+        usb.update(serial=serial, model="Portable SSD")
+        return inventory(windows_bitlocker_disk(), usb)
+    return machine
+
+
+def test_a_drive_that_took_the_place_of_the_confirmed_one_is_not_erased(tmp_path, monkeypatch):
+    confirmed = with_serial("S3F5NX0T123456")(())
+    identity = confirmed.disk("/dev/sdb").identity
+    machine = FakeMachine(tmp_path, monkeypatch, machine=with_serial("ANOTHER-DRIVE-0000"))
+    with pytest.raises(InstallError, match="target-changed"):
+        engine.prepare(write_request(tmp_path, target_identity=identity))
+    assert not any(c[0] in ("blockdev", "mkfs.vfat", "mkfs.btrfs", "wipefs", "umount")
+                   or c[:2] == ["sfdisk", "--wipe"] for c in machine.commands)
+    assert not (tmp_path / "state" / "backup").exists()
+
+
+def test_the_confirmed_drive_is_written(tmp_path, monkeypatch):
+    identity = with_serial("S3F5NX0T123456")(()).disk("/dev/sdb").identity
+    machine = FakeMachine(tmp_path, monkeypatch, machine=with_serial("S3F5NX0T123456"))
+    engine.prepare(write_request(tmp_path, target_identity=identity))
+    assert machine.ran("sfdisk", "--wipe")
+
+
+# --- a boot loader step that fails must not leave the firmware changed ------------
+
+def internal_disk_next_to_windows(mounts):
+    return inventory(windows_plain_disk("sda"), disk("sdb", 465, "sata", [
+        part("sdb1", 1, "vfat", ESP),
+        part("sdb2", 464, "ext4", LINUX),
+    ]))
+
+
+class FirmwareOfAWindowsPc:
+    """efibootmgr on a machine that starts Windows, and a grub-install that
+    does what the real one does: adds its entry and puts it first."""
+
+    def __init__(self, machine, monkeypatch):
+        self.entries = {"0001": "Windows Boot Manager"}
+        self.order = ["0001"]
+        self.inner = machine.run
+        monkeypatch.setattr(engine, "run", self.run)
+
+    def listing(self):
+        return ("BootCurrent: 0001\nBootOrder: " + ",".join(self.order) + "\n"
+                + "".join(f"Boot{number}* {label}\tHD(1,GPT,x)\n" for number, label in self.entries.items()))
+
+    def run(self, argv, *, stdin=None, check=True):
+        argv = [str(a) for a in argv]
+        if argv[0] == "efibootmgr":
+            self.inner(argv, stdin=stdin, check=check)         # recorded
+            if "--delete-bootnum" in argv:
+                number = argv[argv.index("--bootnum") + 1]
+                self.entries.pop(number, None)
+                if number in self.order:
+                    self.order.remove(number)
+            elif "--bootorder" in argv:
+                self.order = argv[argv.index("--bootorder") + 1].split(",")
+            return self.listing()
+        output = self.inner(argv, stdin=stdin, check=check)
+        if "grub-install" in argv and "--no-nvram" not in argv:
+            self.entries["0003"] = "oboro"
+            self.order.insert(0, "0003")
+        return output
+
+
+def _ready_for_the_boot_loader(tmp_path):
+    (tmp_path / "target" / "etc/default").mkdir(parents=True)
+
+
+def test_a_failed_menu_file_takes_the_new_firmware_entry_out_again(tmp_path, monkeypatch):
+    machine = FakeMachine(tmp_path, monkeypatch, machine=internal_disk_next_to_windows,
+                          fail={("chroot", str(tmp_path / "target"), "grub-mkconfig"): "no kernel found"})
+    firmware = FirmwareOfAWindowsPc(machine, monkeypatch)
+    engine.prepare(write_request(tmp_path, scenario="whole-disk", confirmed_destroy_windows=True))
+    _ready_for_the_boot_loader(tmp_path)
+    with pytest.raises(InstallError) as caught:
+        engine.bootloader()
+    assert "no kernel found" in str(caught.value) and "removed again" in str(caught.value)
+    assert firmware.entries == {"0001": "Windows Boot Manager"} and firmware.order == ["0001"]
+
+
+def test_only_the_entry_the_installer_added_is_removed(tmp_path, monkeypatch):
+    machine = FakeMachine(tmp_path, monkeypatch, machine=internal_disk_next_to_windows,
+                          fail={("chroot", str(tmp_path / "target"), "grub-mkconfig"): "no kernel found"})
+    firmware = FirmwareOfAWindowsPc(machine, monkeypatch)
+    firmware.entries["0002"] = "oboro"                          # an earlier installation's entry
+    firmware.order = ["0002", "0001"]
+    engine.prepare(write_request(tmp_path, scenario="whole-disk", confirmed_destroy_windows=True))
+    _ready_for_the_boot_loader(tmp_path)
+    with pytest.raises(InstallError):
+        engine.bootloader()
+    assert set(firmware.entries) == {"0001", "0002"} and firmware.order == ["0002", "0001"]
+
+
+def test_an_isolated_installation_has_no_firmware_entry_to_take_back(tmp_path, monkeypatch):
+    machine = FakeMachine(tmp_path, monkeypatch,
+                          fail={("chroot", str(tmp_path / "target"), "grub-mkconfig"): "no kernel found"})
+    FirmwareOfAWindowsPc(machine, monkeypatch)
+    engine.prepare(write_request(tmp_path))
+    _ready_for_the_boot_loader(tmp_path)
+    with pytest.raises(InstallError, match="no kernel found") as caught:
+        engine.bootloader()
+    assert "removed again" not in str(caught.value)
+    assert machine.ran("efibootmgr", "--delete-bootnum") == []
+
+
+# --- a failed final check names the backup that can still be reached --------------
+
+def test_a_failed_safety_check_names_the_backup_in_memory_and_not_the_unmounted_target(
+        tmp_path, monkeypatch):
+    FakeMachine(tmp_path, monkeypatch)
+    state = engine.prepare(write_request(tmp_path))
+    run_dir, = backups(tmp_path)
+    state["protected"]["/dev/nvme0n1p3"] = {"start": 1, "size": 2, "type": "x", "uuid": "y"}
+    engine.save_state(state)
+    engine.LOG_FILE.write_text("log\n")                 # the real run() writes it; the fake does not
+    with pytest.raises(InstallError) as caught:
+        engine.finish()
+    message = str(caught.value)
+    assert "safety check failed" in message and "/dev/nvme0n1p3 changed" in message
+    assert str(run_dir) in message and "memory" in message and "restarts" in message
+    assert str(tmp_path / "target") not in message              # unmounted: nothing to find there
+    assert "/var/lib/oboro-installer/backup of the installed system" in message
+
+
+def test_a_second_copy_is_only_promised_when_it_was_made(tmp_path, monkeypatch):
+    FakeMachine(tmp_path, monkeypatch)
+    state = engine.prepare(write_request(tmp_path))
+    state["protected"]["/dev/nvme0n1p3"] = {"start": 1, "size": 2, "type": "x", "uuid": "y"}
+    engine.save_state(state)                              # no log file: the copying fails
+    with pytest.raises(InstallError) as caught:
+        engine.finish()
+    assert "memory" in str(caught.value) and "installed system" not in str(caught.value)
+
+
+def test_the_identity_of_the_confirmed_drive_travels_in_the_request():
+    raw = {"scenario": "isolated", "target_disk": "/dev/sdb", "target_identity": "a|b|c|1"}
+    assert engine.request_from_raw(raw, engine.Firmware.UEFI).target_identity == "a|b|c|1"
+    del raw["target_identity"]
+    assert engine.request_from_raw(raw, engine.Firmware.UEFI).target_identity is None

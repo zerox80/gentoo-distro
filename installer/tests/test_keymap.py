@@ -55,3 +55,22 @@ def test_vconsole_keymap_is_replaced_and_other_lines_kept(tmp_path, monkeypatch)
 def test_nothing_is_written_without_a_keyboard_file(tmp_path):
     assert fix_console_keymap(tmp_path) is None
     assert not (tmp_path / "etc/vconsole.conf").exists()
+
+
+def test_a_us_variant_without_a_row_gets_the_plain_layout_and_not_the_one_with_dead_keys():
+    # "us-acentos" has the model "pc105" the keyboard states, "us" only "pc105+inet":
+    # going by the model alone made every unlisted variant a layout with dead keys.
+    for variant in ("colemak", "altgr-intl", "euro", "workman", "mac"):
+        assert console_keymap(TABLE, "us", variant, "pc105") == "us"
+
+
+def test_a_variant_that_has_a_row_still_gets_it():
+    table = TABLE + "dvorak\t\t\tus\tpc105\t\tdvorak\t\tterminate:ctrl_alt_bksp\t\t\t\t-\n"
+    assert console_keymap(table, "us", "dvorak", "pc105") == "dvorak"
+    assert console_keymap(table, "us", "intl", "pc105") == "us-acentos"
+    assert console_keymap(table, "us", "", "pc105") == "us"
+
+
+def test_a_layout_without_a_plain_row_and_an_unknown_variant_gives_nothing():
+    only_variants = "de-latin1-nodeadkeys\tde\tpc105\t\tnodeadkeys\tterminate:ctrl_alt_bksp\t\t\t\t-\n"
+    assert console_keymap(only_variants, "de", "unlisted", "pc105") is None

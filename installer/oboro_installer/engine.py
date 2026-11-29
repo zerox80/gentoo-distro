@@ -110,6 +110,7 @@ def request_from_raw(raw: dict, firmware: Firmware) -> InstallRequest:
         confirmed_destroy_windows=bool(raw.get("confirmed_destroy_windows", False)),
         recovery_key_confirmed=bool(raw.get("recovery_key_confirmed", False)),
         replace_partitions=frozenset(replace),
+        target_identity=raw.get("target_identity"),
     )
 
 
@@ -163,6 +164,39 @@ def _firmware_entries() -> list[str]:
     """Boot entries and boot order as the firmware stores them."""
     out = run(["efibootmgr"], check=False)
     return sorted(l.strip() for l in out.splitlines() if re.match(r"Boot(Order|[0-9A-Fa-f]{4})", l))
+
+
+_BOOT_ENTRY = re.compile(r"Boot([0-9A-Fa-f]{4})\*?\s+([^\t]*?)\s*(?:\t|$)")
+
+
+def _remove_new_firmware_entry(before: list[str]) -> str:
+    """Take back the firmware boot entry a boot loader step added before it
+    failed, and the place it took at the front of the boot order. Only an entry
+    of ours that was not there at the start is removed; the rest of the
+    firmware's entries are left as they are. Never raises. Returns a sentence
+    for the message to the user, or an empty string."""
+    try:
+        known = {m.group(1).upper() for line in before if (m := _BOOT_ENTRY.match(line))}
+        order_before = next((l for l in before if l.startswith("BootOrder:")), None)
+        removed = False
+        for line in _firmware_entries():
+            entry = _BOOT_ENTRY.match(line)
+            if entry and entry.group(1).upper() not in known and entry.group(2) == BOOTLOADER_ID:
+                run(["efibootmgr", "--delete-bootnum", "--bootnum", entry.group(1)], check=False)
+                removed = True
+        order_now = next((l for l in _firmware_entries() if l.startswith("BootOrder:")), None)
+        if order_before and order_now != order_before:
+            order = order_before.split(":", 1)[1].strip()
+            run(["efibootmgr", "--bootorder", order], check=False)
+            removed = True
+        if removed:
+            return ("The firmware boot entry that the installer had added was removed again, "
+                    "and the boot order is as it was.")
+    except Exception as exc:  # noqa: BLE001 - this runs while another failure is being handled
+        log(f"could not take back the firmware boot entry: {exc}")
+        return ("The installer may have added a boot entry to this computer's firmware. If the "
+                "computer no longer starts Windows, choose it in the firmware's boot menu.")
+    return ""
 
 
 def _lock(state: dict) -> None:
@@ -528,8 +562,16 @@ def bootloader(distributor: str = "Oboro OS") -> dict:
     ]) + "\n"
     defaults.write_text(existing.split(marker)[0].rstrip("\n") + "\n\n" + block)
 
-    run(["chroot", TARGET, *plan.argv])
-    run(["chroot", TARGET, "grub-mkconfig", "-o", "/boot/grub/grub.cfg"])
+    try:
+        run(["chroot", TARGET, *plan.argv])
+        run(["chroot", TARGET, "grub-mkconfig", "-o", "/boot/grub/grub.cfg"])
+    except InstallError as exc:
+        # grub-install has already put its entry first in the firmware's boot
+        # order. Without a menu file it starts into a bare prompt, and the
+        # computer no longer starts Windows by itself.
+        note = _remove_new_firmware_entry(state["firmware_entries"]) \
+            if plan.writes_firmware_entry and state.get("firmware_entries") else ""
+        raise InstallError(f"{exc}\n\n{note}" if note else str(exc)) from exc
 
     state["bootloader"] = {
         "argv": list(plan.argv),
@@ -566,11 +608,13 @@ def finish() -> dict:
 
     # Keep the backups and the log with the installed system.
     keep = TARGET / "var/lib/oboro-installer"
+    kept = True
     try:
         keep.mkdir(parents=True, exist_ok=True)
         shutil.copytree(STATE_DIR / "backup", keep / "backup", dirs_exist_ok=True)
         shutil.copy(LOG_FILE, keep / "install.log")
     except OSError as exc:
+        kept = False
         log(f"could not keep the backups: {exc}")
 
     findings: list[str] = []
@@ -590,10 +634,15 @@ def finish() -> dict:
     state["findings"] = findings
     save_state(state)
     if findings:
-        raise InstallError(
-            "the installation finished, but a safety check failed: " + "; ".join(findings)
-            + f". Backups of the partition tables are in {keep / 'backup'}."
-        )
+        # The target is unmounted by now: the copy beside the installed system
+        # cannot be reached from here. The one in memory can, and is the one to
+        # name; it is gone when the computer restarts.
+        run_dir = Path(state.get("backup_dir") or STATE_DIR / "backup")
+        message = ("the installation finished, but a safety check failed: " + "; ".join(findings)
+                   + f".\n\n{backup_note(run_dir)}")
+        if kept:
+            message += " A second copy is in /var/lib/oboro-installer/backup of the installed system."
+        raise InstallError(message)
     return state
 
 
