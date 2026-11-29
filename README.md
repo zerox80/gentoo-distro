@@ -17,7 +17,7 @@ Early. The table says what exists and how far it has been verified.
 | --- | --- |
 | Live ISO build (`build/`) | Works: GNOME 50 on Wayland, Flatpak with Flathub, Chromium |
 | Boot test (`scripts/test-qemu.sh`) | Passes on UEFI and legacy BIOS, as DVD and as USB stick; checks session, dock, pinned apps, Chromium and the applied scroll scale |
-| GDX Dock and scroll shim (`overlay/`) | Preinstalled and checked by the boot test; no settings GUI for the shim yet. Known flaw: the shim's `LD_PRELOAD` is inherited by every program started from the desktop |
+| GDX Dock and scroll shim (`overlay/`) | Preinstalled and checked by the boot test; no settings GUI for the shim yet. The shim is loaded through GNOME Shell's `LD_PRELOAD`, which programs started from the desktop inherit, so it is loaded into those too |
 | Installer (`installer/`) | Installs on UEFI in three ways, each verified end to end in a VM: see below |
 | Installer on legacy BIOS | Layout and rules are written and unit-tested, never run |
 | Installer for `.deb` and `.rpm` files (`pkgtool/`) | Directly on the system: works in a VM for packages that fit; others are refused with the reason. See below |
