@@ -26,8 +26,11 @@ sector-size: 512
 
 
 class FakeMachine:
-    def __init__(self, tmp_path, monkeypatch, mounts=(), system_mounts=(), stuck=(), busy=()):
+    def __init__(self, tmp_path, monkeypatch, mounts=(), system_mounts=(), stuck=(), busy=(),
+                 fail=None, dump=None):
         self.commands: list[list[str]] = []
+        self.fail = fail or {}     # command prefix -> error message
+        self.dump = dump           # None: a real-looking dump; else what `sfdisk --dump` prints
         self.mounts = list(mounts)               # of /dev/sdb1
         self.system_mounts = list(system_mounts)
         self.stuck = set(stuck)    # umount "works", the mount stays
@@ -52,6 +55,11 @@ class FakeMachine:
     def run(self, argv, *, stdin=None, check=True):
         argv = [str(a) for a in argv]
         self.commands.append(argv)
+        for prefix, message in self.fail.items():
+            if argv[:len(prefix)] == list(prefix):
+                if check:
+                    raise InstallError(f"{argv[0]} failed (1): {message}")
+                return ""
         if argv[0] == "umount":
             if argv[1] in self.busy:
                 if check:
@@ -62,7 +70,7 @@ class FakeMachine:
         if argv[:2] == ["blockdev", "--getro"]:
             return "1\n"
         if argv[:2] == ["sfdisk", "--dump"]:
-            return SFDISK_DUMP.replace("{disk}", argv[2])
+            return SFDISK_DUMP.replace("{disk}", argv[2]) if self.dump is None else self.dump
         if argv[:2] == ["sfdisk", "--json"]:
             return json.dumps({"partitiontable": {"label": "gpt", "partitions": []}})
         if argv[0] == "efibootmgr":
@@ -127,3 +135,74 @@ def test_prepare_writes_nothing_when_the_desktop_mount_cannot_be_undone(tmp_path
         engine.prepare(write_request(tmp_path))
     assert not any(c[0] in ("blockdev", "mkfs.vfat", "mkfs.btrfs", "wipefs")
                    or c[:2] == ["sfdisk", "--wipe"] for c in machine.commands)
+
+
+# --- the backup made before the first write ---------------------------------------
+
+def backups(tmp_path):
+    return sorted((tmp_path / "state" / "backup").iterdir())
+
+
+def test_the_partition_tables_are_saved_before_the_first_write(tmp_path, monkeypatch):
+    machine = FakeMachine(tmp_path, monkeypatch)
+    engine.prepare(write_request(tmp_path))
+    run_dir, = backups(tmp_path)
+    assert (run_dir / "sdb.sfdisk").read_text().startswith("label: gpt")
+    assert (run_dir / "nvme0n1.sfdisk").read_text().startswith("label: gpt")
+    assert machine.ran("sfdisk", "--dump", "/dev/sdb")[0] < machine.ran("sfdisk", "--wipe")[0]
+
+
+def test_a_retry_leaves_the_backup_of_the_first_attempt_alone(tmp_path, monkeypatch):
+    # Attempt 1 writes a new table and fails later; the disk now holds the new
+    # partitions. Attempt 2 dumps *that* table: it must not replace the first.
+    before = SFDISK_DUMP.replace("{disk}", "/dev/sdb")
+    after = before + '/dev/sdb2 : start=   976773120, size=    33554432, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4\n'
+    machine = FakeMachine(tmp_path, monkeypatch, fail={("mkfs.btrfs",): "no space"}, dump=before)
+    with pytest.raises(InstallError):
+        engine.prepare(write_request(tmp_path))
+    first, = backups(tmp_path)
+    machine.dump, machine.fail = after, {}
+    engine.prepare(write_request(tmp_path))
+    second, = set(backups(tmp_path)) - {first}
+    assert (first / "sdb.sfdisk").read_text() == before
+    assert (second / "sdb.sfdisk").read_text() == after
+
+
+@pytest.mark.parametrize("fail, dump", [
+    ({("sfdisk", "--dump", "/dev/sdb"): "cannot open /dev/sdb"}, None),
+    ({}, ""),
+    ({}, "sfdisk: /dev/sdb: does not contain a recognized partition table\n"),
+])
+def test_a_backup_that_failed_or_is_empty_stops_before_anything_is_written(
+        tmp_path, monkeypatch, fail, dump):
+    machine = FakeMachine(tmp_path, monkeypatch, fail=fail, dump=dump)
+    with pytest.raises(InstallError, match="could not be saved"):
+        engine.prepare(write_request(tmp_path))
+    assert not any(c[0] in ("blockdev", "mkfs.vfat", "mkfs.btrfs", "wipefs")
+                   or c[:2] == ["sfdisk", "--wipe"] for c in machine.commands)
+
+
+def test_another_disk_that_cannot_be_dumped_does_not_stop_the_installation(tmp_path, monkeypatch):
+    # The Windows disk is write-protected; its table is a second copy only.
+    FakeMachine(tmp_path, monkeypatch, fail={("sfdisk", "--dump", "/dev/nvme0n1"): "bad table"})
+    engine.prepare(write_request(tmp_path))
+    run_dir, = backups(tmp_path)
+    assert (run_dir / "sdb.sfdisk").exists() and not (run_dir / "nvme0n1.sfdisk").exists()
+
+
+def test_a_failure_after_the_first_write_says_where_the_backup_is_and_that_it_is_volatile(
+        tmp_path, monkeypatch):
+    FakeMachine(tmp_path, monkeypatch, fail={("mkfs.btrfs",): "device is too small"})
+    with pytest.raises(InstallError) as caught:
+        engine.prepare(write_request(tmp_path))
+    run_dir, = backups(tmp_path)
+    message = str(caught.value)
+    assert "device is too small" in message
+    assert str(run_dir) in message and "memory" in message and "restarts" in message
+
+
+def test_a_failure_before_the_first_write_does_not_talk_about_a_backup(tmp_path, monkeypatch):
+    FakeMachine(tmp_path, monkeypatch, fail={("blockdev", "--setro"): "Operation not permitted"})
+    with pytest.raises(InstallError) as caught:
+        engine.prepare(write_request(tmp_path))
+    assert "memory" not in str(caught.value)

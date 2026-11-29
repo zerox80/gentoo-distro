@@ -22,6 +22,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -243,6 +244,69 @@ def _uuid(device: str) -> str:
     return value
 
 
+# --- backup ----------------------------------------------------------------
+
+def new_backup_dir() -> Path:
+    """A directory for this run's backup, never one that already exists. A
+    retry after a failure must not overwrite what the first run saved: the first
+    run's tables are the ones from before anything was written."""
+    root = STATE_DIR / "backup"
+    root.mkdir(parents=True, exist_ok=True)
+    # The time stamp keeps the directories in the order they were made.
+    return Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%dT%H%M%S-"), dir=root))
+
+
+def _save_table(disk: str, run_dir: Path, required: bool) -> None:
+    """Save a disk's partition table. For the disk about to be written, a dump
+    that fails or comes back empty stops the installation. Other disks are
+    write-protected anyway; an unreadable one must not stop an installation
+    onto a different disk."""
+    try:
+        dump = run(["sfdisk", "--dump", disk])
+        if not re.search(r"^label:\s*\S+", dump, re.MULTILINE):
+            raise InstallError(f"sfdisk --dump {disk} printed no partition table")
+    except InstallError as exc:
+        if required:
+            raise InstallError(
+                f"the partition table of {disk} could not be saved, so nothing was "
+                f"written: {exc}") from exc
+        log(f"partition table of {disk} not saved ({exc}); the disk is write-protected")
+        return
+    (run_dir / f"{Path(disk).name}.sfdisk").write_text(dump)
+
+
+def _save_esp(esp: str, inv: Inventory, run_dir: Path) -> None:
+    """Save the files of an EFI system partition, mounted read-only."""
+    part = inv.partition(esp)
+    if part is not None and not part.fstype:
+        log(f"{esp} has no file system; there are no files to save")
+        return
+    mnt = STATE_DIR / "esp-backup"
+    mnt.mkdir(exist_ok=True)
+    run(["mount", "-o", "ro", esp, mnt])
+    try:
+        run(["tar", "-C", mnt, "-cf", run_dir / f"esp-{Path(esp).name}.tar", "."])
+    finally:
+        run(["umount", mnt])
+
+
+def backup_before_writing(plan: ProtectionPlan, inv: Inventory, target_path: str) -> Path:
+    """Save the partition tables and the ESP files the plan asks for, into a
+    fresh directory. Returns it."""
+    run_dir = new_backup_dir()
+    for disk in plan.backup_partition_tables:
+        _save_table(disk, run_dir, required=disk == target_path)
+    for esp in plan.backup_esps:
+        _save_esp(esp, inv, run_dir)
+    return run_dir
+
+
+def backup_note(run_dir: Path) -> str:
+    return (f"The partition tables from before the installation were saved in {run_dir}. "
+            "That folder is in memory and is gone when the computer restarts, so copy "
+            "it somewhere safe first if you may need it.")
+
+
 # --- stages ----------------------------------------------------------------
 
 def prepare(request_file: Path = REQUEST_FILE) -> dict:
@@ -286,19 +350,7 @@ def prepare(request_file: Path = REQUEST_FILE) -> dict:
             entries.pop(layout.reuse_root or "", None)
         protected.update(entries)
 
-    backup = STATE_DIR / "backup"
-    backup.mkdir(parents=True, exist_ok=True)
-    for disk in plan.backup_partition_tables:
-        dump = run(["sfdisk", "--dump", disk], check=False)
-        (backup / f"{Path(disk).name}.sfdisk").write_text(dump)
-    for esp in plan.backup_esps:
-        mnt = STATE_DIR / "esp-backup"
-        mnt.mkdir(exist_ok=True)
-        run(["mount", "-o", "ro", esp, mnt])
-        try:
-            run(["tar", "-C", mnt, "-cf", backup / f"esp-{Path(esp).name}.tar", "."])
-        finally:
-            run(["umount", mnt])
+    run_dir = backup_before_writing(plan, inv, target.path)
 
     uefi = req.firmware is Firmware.UEFI
     state = {
@@ -311,6 +363,7 @@ def prepare(request_file: Path = REQUEST_FILE) -> dict:
         "firmware_entries": _firmware_entries() if uefi else None,
         "locked": False,
         "target_root": str(TARGET),
+        "backup_dir": str(run_dir),
     }
     save_state(state)
 
@@ -318,22 +371,35 @@ def prepare(request_file: Path = REQUEST_FILE) -> dict:
     save_state(state)
     _lock(state)
 
+    # From the first write on, the backup is all that is left of the old tables.
+    # It is in memory, so a failure has to say where it is and that it will not
+    # survive a restart.
+    try:
+        _write_target(state, layout, labels, target.path)
+    except InstallError as exc:
+        raise InstallError(f"{exc}\n\n{backup_note(run_dir)}") from exc
+    return state
+
+
+def _write_target(state: dict, layout: Layout, labels: Labels, target_path: str) -> None:
+    """Partition, format and mount the target; adds what it made to ``state``."""
+    uefi = state["firmware"] == Firmware.UEFI.value
     # --- partition ---------------------------------------------------------
     for argv, stdin in layout.commands:
         run(argv, stdin=stdin)
-    _settle(target.path)
+    _settle(target_path)
     # Re-reading a partition table recreates the partition devices and with
     # them their read-only flag, so the blocks are put in place again.
     _lock(state)
-    root = layout.reuse_root or _find_by_label(target.path, labels.root)
+    root = layout.reuse_root or _find_by_label(target_path, labels.root)
     esp = None
     if uefi:
-        esp = layout.reuse_esp or _find_by_label(target.path, labels.esp)
+        esp = layout.reuse_esp or _find_by_label(target_path, labels.esp)
 
     # --- format ------------------------------------------------------------
     # A desktop session mounts the new partitions of a plugged-in disk as soon
     # as they appear, and mkfs refuses a mounted device.
-    release_user_mounts(target.path)
+    release_user_mounts(target_path)
     if layout.creates_esp:
         run(["mkfs.vfat", "-F", "32", "-n", "OBORO_EFI", esp])
     run(["wipefs", "--all", root])
@@ -359,7 +425,6 @@ def prepare(request_file: Path = REQUEST_FILE) -> dict:
     state.update(root_device=root, esp_device=esp, root_uuid=_uuid(root),
                  esp_uuid=_uuid(esp) if esp else None, mounted=True)
     save_state(state)
-    return state
 
 
 def mount_api() -> None:
