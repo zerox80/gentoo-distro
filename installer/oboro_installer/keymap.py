@@ -1,6 +1,8 @@
-"""Console keymap for a desktop keyboard layout.
+"""The keyboard layout picked in the installer, as the installed system reads it.
 
-Calamares picks the text console's keymap from systemd's kbd-model-map by
+Two corrections to what Calamares' keyboard job leaves behind. Its X11
+keyboard file carries an option that systemd-localed rejects, which loses the
+layout for the login screen and the desktop. And it picks the text console's keymap from systemd's kbd-model-map by
 layout and keyboard model alone, which turns a plain US layout into
 "us-acentos", a keymap with dead keys. The row is chosen here by layout and
 variant first, the way systemd does it.
@@ -59,10 +61,35 @@ def x11_keyboard(xorg_conf: str) -> dict[str, str]:
     return found
 
 
+XORG_KEYBOARD = "etc/X11/xorg.conf.d/00-keyboard.conf"
+_EMPTY_OPTION = re.compile(r'\s*Option\s+"Xkb\w+"\s+""\s*')
+
+
+def fix_x11_keyboard(root: Path) -> bool:
+    """Drop the options without a value from the installed system's
+    xorg.conf.d keyboard file. Returns whether the file was changed.
+
+    Calamares writes `Option "XkbVariant" ""` for a layout without a variant.
+    systemd-localed discards the whole file over that line and reports no X11
+    layout at all. GNOME takes the login screen's layout from localed and
+    copies it into a user's settings at the first login, so both came up on a
+    US layout whatever was picked in the installer."""
+    xorg = root / XORG_KEYBOARD
+    if not xorg.exists():
+        return False
+    text = xorg.read_text()
+    fixed = "".join(line for line in text.splitlines(keepends=True)
+                    if not _EMPTY_OPTION.fullmatch(line.rstrip("\n")))
+    if fixed == text:
+        return False
+    xorg.write_text(fixed)
+    return True
+
+
 def fix_console_keymap(root: Path) -> str | None:
     """Rewrite KEYMAP in the installed system's vconsole.conf. Returns the
     keymap written, or None if there was nothing to decide."""
-    xorg = root / "etc/X11/xorg.conf.d/00-keyboard.conf"
+    xorg = root / XORG_KEYBOARD
     vconsole = root / "etc/vconsole.conf"
     if not xorg.exists() or not KBD_MODEL_MAP.exists():
         return None

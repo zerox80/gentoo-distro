@@ -13,8 +13,9 @@
 #           card in the VM: for the driver this proves that it installs, that
 #           its kernel module fits the kernel and that the system still boots,
 #           not that it drives a card.
-#   --dev   lay the working tree's installer files over the ones on the ISO,
-#           to try a change without rebuilding. A result with --dev says
+#   --dev   lay the working tree's installer and system files over the ones on
+#           the ISO, for the installation and again for the installed system's
+#           self-test, to try a change without rebuilding. A result with --dev says
 #           nothing about the ISO itself.
 #
 # Each run does four things:
@@ -119,6 +120,7 @@ VM_ARGS+=(-name "${DISTRO_ID}-installed-$scenario")
 [ "$scenario" = isolated ] || add_windows
 [ "$scenario" = alongside ] || add_target
 vm_credential distro.selftest tester
+if [ "$dev" = 1 ]; then vm_overlay "$work"; fi
 vm_start "$work"
 vm_wait "$work" 600 DISTRO-SELFTEST
 [ "$VM_RESULT" != pass ] || sleep 12

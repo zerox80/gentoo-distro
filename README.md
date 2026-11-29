@@ -116,6 +116,19 @@ Three ways of installing exist:
 The installed system is a copy of the live system on btrfs (subvolumes `@`
 and `@home`, zstd compression) with GRUB as boot loader.
 
+The language and keyboard layout picked in Calamares need two corrections of
+our own to reach the installed desktop:
+
+- Calamares writes the X11 keyboard file with an empty `XkbVariant` option.
+  systemd-localed rejects the file over it and reports no layout, and GNOME
+  takes the login screen's layout from localed and copies it into a user's
+  settings at the first login. The `oboro-keyboard` job removes such options,
+  so the login screen and the desktop start on the layout that was picked.
+- A desktop session starts through a login shell, which takes its language
+  from `/etc/profile.env`. The installer runs `env-update` after the language
+  is set, so that file carries it; the image build does the same for the live
+  system.
+
 ### Safety rules
 
 In none of these may a system that is already installed break unless the user
@@ -185,12 +198,16 @@ with a snapshot taken before:
 
 The unattended test runs the Calamares jobs that carry out the disk plan,
 without the pages: disk, unpacking, extras, boot loader and the final check.
-It does not run the jobs for language, keyboard, user account and display
-manager; it creates its test user with a script instead. Those jobs and the
-pages themselves have been clicked through by hand in a VM, not by an
-automated test. The wizard's page logic is tested with real GTK widgets where
-a display is available (`installer/tests/test_wizard.py`); window mapping and
-transitions are not.
+It does not run Calamares' own jobs for language, keyboard, user account and
+display manager; it creates its test user with a script instead, and writes the
+keyboard file exactly as Calamares' keyboard job leaves it for someone who
+picked German. Our job that corrects that file does run, and the installed
+system's self-test checks that systemd-localed reports the layout, that the
+session starts with it, and that the session runs in the system's language.
+Calamares' own jobs and the pages themselves have been clicked through by hand
+in a VM, not by an automated test. The wizard's page logic is tested with real
+GTK widgets where a display is available (`installer/tests/test_wizard.py`);
+window mapping and transitions are not.
 
 Only one installer session runs at a time: the launcher holds a lock in
 `/run/oboro-installer` for the whole installation, and a second start only

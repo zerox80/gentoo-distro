@@ -23,6 +23,12 @@ grep -q '^en_US\.UTF-8 UTF-8$' /etc/locale.gen &&
     { echo "/etc/locale.gen does not list the locales the installer can enable" >&2; exit 1; }
 locale-gen --quiet
 echo 'LANG=en_US.UTF-8' > /etc/locale.conf
+# /etc/env.d/02locale is a link to that file. Login shells, and with them the
+# desktop session, take LANG from /etc/profile.env, which env-update builds
+# from /etc/env.d; without this the session keeps the stage's C.UTF-8.
+env-update
+grep -q "LANG='en_US.UTF-8'" /etc/profile.env ||
+    { echo "/etc/profile.env does not carry the system language" >&2; exit 1; }
 ln -sf ../usr/share/zoneinfo/UTC /etc/localtime
 
 # --- services --------------------------------------------------------------

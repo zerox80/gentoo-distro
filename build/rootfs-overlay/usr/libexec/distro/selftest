@@ -67,6 +67,34 @@ case "$favorites" in
     *) check "pinned apps" fail "${favorites:-unreadable}" ;;
 esac
 
+# --- language and keyboard layout ---------------------------------------------
+# The desktop session has to run in the language of /etc/locale.conf. It is
+# started through a login shell, which takes LANG from /etc/profile.env, and
+# that file is only as new as the last env-update.
+want=$(sed -n 's/^LANG=//p' /etc/locale.conf 2>/dev/null | tr -d '"' | head -n1)
+have=$(tr '\0' '\n' < "/proc/$shell_pid/environ" | sed -n 's/^LANG=//p')
+check "session language" "$([ -n "$want" ] && [ "$have" = "$want" ] && echo ok || echo fail)" \
+    "system ${want:-unset}, session ${have:-unset}"
+
+# An installed system keeps the layout the installer was given in
+# /etc/X11/xorg.conf.d. systemd-localed has to accept that file: the login
+# screen takes its layout from localed, and at the first login GNOME copies it
+# into the user's settings. A file localed rejects leaves both on US. A live
+# session has no such file.
+xorg=/etc/X11/xorg.conf.d/00-keyboard.conf
+if [ -f "$xorg" ]; then
+    layout=$(sed -n 's/.*"XkbLayout" *"\([^"]*\)".*/\1/p' "$xorg" | head -n1)
+    system=$(busctl get-property org.freedesktop.locale1 /org/freedesktop/locale1 \
+        org.freedesktop.locale1 X11Layout 2>/dev/null | sed -n 's/^s "\(.*\)"$/\1/p')
+    check "keyboard layout of the system" "$([ -n "$layout" ] && [ "$system" = "$layout" ] && echo ok || echo fail)" \
+        "installed with ${layout:-nothing}, systemd-localed reports ${system:-none}"
+    sources=$(as_user gsettings get org.gnome.desktop.input-sources sources 2>/dev/null)
+    case "$sources" in
+        "[('xkb', '$layout')]"*|"[('xkb', '$layout+"*) check "keyboard layout of the session" ok "$sources" ;;
+        *) check "keyboard layout of the session" fail "installed with $layout, the session has ${sources:-nothing}" ;;
+    esac
+fi
+
 # --- flatpak ----------------------------------------------------------------
 if flatpak info --system org.chromium.Chromium >/dev/null 2>&1 &&
    [ -f /var/lib/flatpak/exports/share/applications/org.chromium.Chromium.desktop ]; then
