@@ -98,19 +98,14 @@ RUN --mount=type=cache,target=/var/cache/binhost \
 # rootfs: exactly what ends up in the squashfs of the ISO
 # ---------------------------------------------------------------------------
 FROM system AS rootfs
-COPY build/portage/package.use/40-extras /etc/portage/package.use/40-extras
-COPY installer/diskguard/ /usr/lib/oboro-installer/diskguard/
-COPY installer/oboro_installer/ /usr/lib/oboro-installer/oboro_installer/
-COPY installer/calamares/ /usr/lib/oboro-installer/calamares/
-COPY installer/wizard/ /usr/lib/oboro-installer/wizard/
-COPY updater/oboro_updater/ /usr/lib/oboro-updater/oboro_updater/
-COPY updater/gui/ /usr/lib/oboro-updater/gui/
-COPY pkgtool/oboro_pkg/ /usr/lib/oboro-pkg/oboro_pkg/
-COPY pkgtool/gui/ /usr/lib/oboro-pkg/gui/
-COPY build/portage/repos.conf/gentoo.conf /etc/portage/repos.conf/gentoo.conf
-COPY build/rootfs-overlay/ /
-RUN --mount=type=bind,source=build/configure-rootfs.sh,target=/run/configure-rootfs.sh \
-    DRACUT_NO_MKNOD=1 bash /run/configure-rootfs.sh
+# Two steps for all of it: a build step costs about two minutes on an image
+# this big, whatever it does, so our files are not copied one COPY line at a
+# time. The COPY is what makes a changed file rebuild the step; a bind mount
+# is not safe for that, its contents may not be part of the cache key.
+COPY . /ctx
+RUN bash /ctx/build/install-sources.sh /ctx / \
+    && DRACUT_NO_MKNOD=1 bash /ctx/build/configure-rootfs.sh \
+    && rm -rf /ctx
 
 # ---------------------------------------------------------------------------
 # extras: optional software as binary packages, shipped on the ISO beside the
@@ -126,9 +121,11 @@ RUN --mount=type=cache,target=/var/cache/distfiles \
     MAKEOPTS="-j${JOBS}" bash /run/build-extras.sh
 
 # ---------------------------------------------------------------------------
-# isotools: the rootfs plus the tools that assemble the ISO. Never shipped.
+# isotools: the tools that assemble the ISO. Never shipped. They do not need
+# the rootfs: build.sh mounts that separately. Built from the package layer,
+# a change to our own files does not run emerge here again.
 # ---------------------------------------------------------------------------
-FROM rootfs AS isotools
+FROM packages AS isotools
 ARG JOBS=4
 COPY build/portage/sets/distro-isotools /etc/portage/sets/distro-isotools
 RUN --mount=type=cache,target=/var/cache/binhost \

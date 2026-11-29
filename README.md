@@ -448,6 +448,7 @@ build/Containerfile     the live system as cached container layers
 build/portage/          package sets, USE flags, make.conf
 build/flatpak-apps      Flatpak applications installed into the image
 build/build-extras.sh   optional software as binary packages for the ISO
+build/install-sources.sh  our own files into the rootfs image, in one build step
 installer/extras.json   what that optional software is
 build/rootfs-overlay/   files copied into the system as they are
 overlay/                Portage repository with our own packages

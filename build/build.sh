@@ -6,7 +6,8 @@
 #   build/build.sh --image     stop after the rootfs image (no ISO)
 #
 # Environment: JOBS (parallel build jobs), OUT (output directory),
-#              SQUASHFS_LEVEL (zstd level 1-22, lower is faster).
+#              SQUASHFS_LEVEL (zstd level 1-22, lower is faster; default 6,
+#              use 15 for a release).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

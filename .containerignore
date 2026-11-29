@@ -5,3 +5,4 @@ updater/tests
 pkgtool/tests
 **/__pycache__
 **/.pytest_cache
+.claude

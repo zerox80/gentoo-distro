@@ -12,7 +12,9 @@ root=/rootfs
 work=/out/work
 iso=$work/iso
 iso_file="/out/${DISTRO_ID}-${DISTRO_VERSION}-amd64.iso"
-squashfs_level=${SQUASHFS_LEVEL:-15}
+# Level 6 is several times faster than 15 and makes the image a few percent
+# larger. Set SQUASHFS_LEVEL=15 for a release.
+squashfs_level=${SQUASHFS_LEVEL:-6}
 
 rm -rf "$work"
 mkdir -p "$iso/LiveOS" "$iso/boot/grub"
