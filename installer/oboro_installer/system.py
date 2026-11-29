@@ -77,8 +77,8 @@ class Settings:
 
     @property
     def xkb_variant(self) -> str:
-        """Empty when no layout has a variant: localed rejects a file with an
-        option that has no value (see keymap.fix_x11_keyboard)."""
+        """Empty when no layout has a variant: systemd-localed rejects a file
+        with an option that has no value, and then reports no layout at all."""
         variants = [variant for _, variant in self.layouts]
         return ",".join(variants) if any(variants) else ""
 
