@@ -18,19 +18,19 @@ policy=${1:-}
 root=${2:-}
 
 if [ "$policy" = --tidy ]; then
-    # The installed kernel is the one whose modules are still there: Portage
-    # removes the modules of an unmerged kernel, but not what depmod, dracut
-    # and installkernel made for it.
-    kept=""
+    # The installed kernel is the one an installed package records. Portage
+    # leaves everything under /lib/modules alone when it unmerges a kernel
+    # (UNINSTALL_IGNORE), and does not know what dracut and installkernel
+    # put into /boot for it.
+    kept=$(cat "$root"/var/db/pkg/sys-kernel/*/CONTENTS 2>/dev/null |
+        sed -n -E 's|^dir (/usr)?/lib/modules/([^/]+)$|\2|p' | sort -u)
+    case $(printf '%s\n' "$kept" | grep -c .) in
+        1) ;;
+        0) echo "kernel-series: no installed kernel found" >&2; exit 1 ;;
+        *) echo "kernel-series: more than one kernel is installed:" $kept >&2; exit 1 ;;
+    esac
     for dir in "$root"/lib/modules/*/; do
         [ -d "$dir" ] || continue
-        if [ -n "$(find "$dir" -name '*.ko*' -print -quit)" ]; then
-            [ -z "$kept" ] || { echo "kernel-series: more than one kernel is installed" >&2; exit 1; }
-            kept=$(basename "$dir")
-        fi
-    done
-    [ -n "$kept" ] || { echo "kernel-series: no installed kernel found" >&2; exit 1; }
-    for dir in "$root"/lib/modules/*/; do
         version=$(basename "$dir")
         [ "$version" = "$kept" ] && continue
         rm -rf "$dir"
