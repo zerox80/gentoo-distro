@@ -460,6 +460,58 @@ def test_old_restore_points_go_once_the_download_worked(machine, btrfs):
     assert f"oboro-{old[0]}" not in btrfs.read("@/boot/grub/custom.cfg")
 
 
+def test_the_top_level_of_the_volume_is_never_mounted_where_programs_could_run_from_it(machine, btrfs):
+    machine.fs = btrfs
+    machine.pretend = NOTHING
+    assert updater(machine).apply()["phase"] == "done"
+    mounts = btrfs.ran("mount -o")
+    assert mounts
+    for line in mounts:
+        assert "nosuid" in line and "nodev" in line and "noexec" in line
+
+
+def full_disk(*_args, **_kwargs):
+    raise OSError(28, "No space left on device")
+
+
+def test_a_boot_menu_that_cannot_be_written_is_reported_and_leaves_nothing_half_done(machine, btrfs, monkeypatch):
+    machine.fs = btrfs
+    monkeypatch.setattr(snapshots, "custom_cfg", full_disk)
+    status = updater(machine).apply()
+    assert status["phase"] == "failed"
+    assert "boot menu" in status["error"]
+    assert not state.STATE_FILE.exists()            # no restart picks the update up again
+
+
+def test_a_boot_menu_that_cannot_be_written_while_tidying_up_does_not_stop_the_update(machine, btrfs, monkeypatch):
+    machine.fs = btrfs
+    machine.pretend = NOTHING
+    real = snapshots.custom_cfg
+    calls = []
+
+    def fails_the_second_time(*args, **kwargs):
+        calls.append(1)
+        if len(calls) > 1:                          # the one after the download: pruning
+            raise OSError(28, "No space left on device")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(snapshots, "custom_cfg", fails_the_second_time)
+    status = updater(machine).apply()
+    assert len(calls) > 1
+    assert status["phase"] == "done"
+
+
+def test_a_disk_error_in_a_phase_ends_in_a_message_and_not_in_a_hanging_status(machine, monkeypatch):
+    def broken(self, work, resume):
+        raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr(service.Updater, "_phase_installing", broken)
+    status = updater(machine).apply()
+    assert status["phase"] == "failed"
+    assert "Input/output error" in status["error"]
+    assert not state.STATE_FILE.exists()
+
+
 # --- looking: a conflict is an error ---------------------------------------------
 
 def test_a_dependency_conflict_is_an_error_even_though_packages_are_listed(machine):

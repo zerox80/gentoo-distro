@@ -239,8 +239,16 @@ class Updater:
                     work["phase"] = phase
                     state.write_json(state.STATE_FILE, work, mode=0o600)
                     getattr(self, f"_phase_{phase}")(work, resume)
-            except UpdateError as exc:
-                state.STATE_FILE.unlink(missing_ok=True)
+            except (UpdateError, OSError) as exc:
+                # An OSError is a full or failing disk. Left uncaught it would end
+                # the run with the status still on "downloading", and every
+                # restart would resume that phase and fail the same way unseen.
+                if not isinstance(exc, UpdateError):
+                    exc = UpdateError(f"The update could not go on: {exc.strerror or exc}")
+                try:
+                    state.STATE_FILE.unlink(missing_ok=True)
+                except OSError:
+                    pass
                 self.publish(phase="failed", error=str(exc), progress=None, message="")
                 return self.status
             state.STATE_FILE.unlink(missing_ok=True)

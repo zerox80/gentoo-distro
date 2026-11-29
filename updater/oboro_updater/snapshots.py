@@ -20,6 +20,7 @@ SNAPSHOTS = "@snapshots"
 PREFIX = "update-"
 KEEP = 3
 TOP = Path("/run/oboro-updater/top")
+MOUNT_OPTIONS = "subvolid=5,nosuid,nodev,noexec"
 CMDLINE_FILE = Path("/proc/cmdline")
 SUBMENU_ID = "oboro-restore"
 # Updater files that describe the moment of the snapshot, not the restore point.
@@ -165,7 +166,10 @@ class Snapshots:
     def _mount_top(self, root: dict) -> Path:
         TOP.mkdir(parents=True, exist_ok=True)
         if not TOP.is_mount():
-            self._do(["mount", "-o", "subvolid=5", root["device"], TOP])
+            # The top level holds complete copies of older systems, setuid
+            # programs included. It is only ever looked at and edited here, so
+            # nobody may run anything from it while it is mounted.
+            self._do(["mount", "-o", MOUNT_OPTIONS, root["device"], TOP])
         return TOP
 
     def _unmount_top(self) -> None:
@@ -177,16 +181,22 @@ class Snapshots:
         return sorted(p.name for p in directory.iterdir()) if directory.is_dir() else []
 
     def _write_menu(self, top: Path, root: dict) -> None:
-        entries = []
-        for name in sorted((n for n in self._names(top) if n.startswith(PREFIX)), reverse=True):
-            boot = top / SNAPSHOTS / name / "boot"
-            files = boot_files([p.name for p in boot.iterdir()]) if boot.is_dir() else None
-            if files:
-                entries.append({"name": name, "kernel": files[0], "initrds": files[1]})
-        args = kernel_args(CMDLINE_FILE.read_text())
-        target = top / "@/boot/grub/custom.cfg"
-        if target.parent.is_dir():
-            target.write_text(custom_cfg(root["uuid"], entries, args))
+        # A full or failing disk is exactly when this goes wrong. It has to come
+        # out as a SnapshotError: the callers decide what that means for the
+        # update, and an OSError would pass them all and end the run half done.
+        try:
+            entries = []
+            for name in sorted((n for n in self._names(top) if n.startswith(PREFIX)), reverse=True):
+                boot = top / SNAPSHOTS / name / "boot"
+                files = boot_files([p.name for p in boot.iterdir()]) if boot.is_dir() else None
+                if files:
+                    entries.append({"name": name, "kernel": files[0], "initrds": files[1]})
+            args = kernel_args(CMDLINE_FILE.read_text())
+            target = top / "@/boot/grub/custom.cfg"
+            if target.parent.is_dir():
+                target.write_text(custom_cfg(root["uuid"], entries, args))
+        except OSError as exc:
+            raise SnapshotError(f"the boot menu entries could not be written: {exc}") from exc
 
     def exists(self, name: str) -> bool:
         root = self.root()
