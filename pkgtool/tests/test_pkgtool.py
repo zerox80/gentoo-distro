@@ -285,14 +285,217 @@ def test_a_program_is_checked_against_the_libraries_of_this_system(tmp_path):
     assert "libraries that are not available" in bare.problems[0]
 
 
+# --- where a package keeps its libraries ------------------------------------
+
+def _write_tree(destination, files):
+    """What unpacking a package would leave: {path: bytes | str | ("link", target)}."""
+    for name, content in files.items():
+        target = Path(destination) / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, tuple):
+            target.symlink_to(content[1])
+        else:
+            target.write_bytes(content if isinstance(content, bytes) else content.encode())
+
+
+def _rpm(tmp_path, monkeypatch, files):
+    """An .rpm (its header only) whose payload is ``files``: unpacking is
+    replaced, so bsdtar is not needed."""
+    monkeypatch.setattr(analysis.archive, "unpack", lambda path, destination, keep_owner=False:
+                        _write_tree(destination, files))
+    return make_rpm_header_only(tmp_path / "x.rpm")
+
+
+def _look(package, tmp_path, ldconfig=LDCONFIG, **options):
+    return analysis.analyze(package, root=tmp_path / "empty-system", ldconfig_output=ldconfig, **options)
+
+
+def library(**options):
+    return make_elf(kind="library", needed=options.pop("needed", ["libc.so.6"]), **options)
+
+
+def test_elf_files_say_where_they_look_for_libraries(tmp_path):
+    program = tmp_path / "program"
+    program.write_bytes(make_elf(needed=["liba.so.1", "libc.so.6"], runpath="$ORIGIN/../lib:/opt/x/lib"))
+    info = elf.read(program)
+    assert info.needed == ("liba.so.1", "libc.so.6") and info.runpath == ("$ORIGIN/../lib", "/opt/x/lib")
+    assert info.rpath == () and info.interpreter and not info.shared_object and info.machine == "x86-64"
+    old = tmp_path / "old"
+    old.write_bytes(make_elf(rpath="/opt/x/lib", bits=32, machine=3))
+    info = elf.read(old)
+    assert (info.bits, info.machine, info.rpath, info.runpath) == (32, "i386", ("/opt/x/lib",), ())
+    shared = tmp_path / "libx.so.1"
+    shared.write_bytes(library(soname="libx.so.1"))
+    assert elf.read(shared).shared_object and elf.read(shared).interpreter == ""
+
+
+@pytest.mark.parametrize("entry, expected", [
+    ("$ORIGIN/../lib", "/opt/x/lib"),
+    ("${ORIGIN}/../lib", "/opt/x/lib"),
+    ("$ORIGIN", "/opt/x/bin"),
+    ("/opt/x/lib/", "/opt/x/lib"),
+    ("/lib64", "/usr/lib64"),                      # a link on this system
+    ("/usr/lib/../lib64/x", "/usr/lib64/x"),
+    ("/opt/$LIB", "/opt/lib64"),
+    ("$PLATFORM", None), ("/opt/$PLATFORM/lib", None), ("lib", None), ("$ORIGINAL/lib", None),
+])
+def test_rpath_entries_are_read_as_the_loader_reads_them(entry, expected):
+    assert analysis.expand(entry, "/opt/x/bin", "x86-64") == expected
+
+
 @needs_bsdtar
-def test_a_library_inside_the_package_counts(tmp_path):
-    needed = elf.read(LS).needed
-    files = {"opt/demo/ls": LS.read_bytes()}
-    files.update({f"opt/demo/lib/{name}": b"not really a library" for name in needed})
-    deb = make_deb(tmp_path / "x.deb", files=files)
-    found = analysis.analyze(deb, root=tmp_path / "empty-system", ldconfig_output="")
-    assert found.installable and found.missing == []
+def test_debian_multiarch_libraries_are_not_found_by_this_system(tmp_path):
+    # The usual Debian layout (ntfs-3g is an example): the loader here searches
+    # /usr/lib64, and the program has no RUNPATH to say otherwise.
+    deb = make_deb(tmp_path / "x.deb", files={
+        "usr/bin/tool": make_elf(needed=["libtool-core.so.2", "libc.so.6"]),
+        "usr/lib/x86_64-linux-gnu/libtool-core.so.2.0.1": library(soname="libtool-core.so.2"),
+        "usr/lib/x86_64-linux-gnu/libtool-core.so.2": ("link", "libtool-core.so.2.0.1"),
+    })
+    found = _look(deb, tmp_path)
+    assert not found.installable and found.missing == []
+    assert found.misplaced == {"libtool-core.so.2": ["/usr/lib/x86_64-linux-gnu"]}
+    assert len(found.problems) == 1
+    assert "libtool-core.so.2 in /usr/lib/x86_64-linux-gnu" in found.problems[0]
+    assert "compatibility environment" in found.problems[0]
+
+
+@needs_bsdtar
+def test_a_library_next_to_a_program_that_names_its_folder_is_found(tmp_path):
+    files = {"opt/x/bin/x": make_elf(needed=["libx-core.so.1", "libc.so.6"], runpath="$ORIGIN/../lib"),
+             "opt/x/lib/libx-core.so.1": library(soname="libx-core.so.1")}
+    found = _look(make_deb(tmp_path / "x.deb", files=files), tmp_path)
+    assert found.installable and found.missing == [] and found.misplaced == {}
+    # The same files, but the program says nothing about its libraries.
+    files["opt/x/bin/x"] = make_elf(needed=["libx-core.so.1", "libc.so.6"])
+    found = _look(make_deb(tmp_path / "y.deb", files=files), tmp_path)
+    assert not found.installable and found.misplaced == {"libx-core.so.1": ["/opt/x/lib"]}
+
+
+@pytest.mark.parametrize("program, found_it", [
+    (dict(runpath="$ORIGIN/../lib"), True),
+    (dict(rpath="$ORIGIN/../lib"), True),
+    (dict(runpath="/opt/x/lib"), True),
+    (dict(runpath="/opt/y/lib:$ORIGIN/../lib"), True),
+    (dict(runpath="$ORIGIN/lib"), False),               # that is /opt/x/bin/lib
+    (dict(runpath="$ORIGIN/../lib64"), False),
+    (dict(runpath="/opt/$PLATFORM/lib"), False),        # not knowable: refused rather than guessed
+    (dict(runpath="../lib"), False),                    # relative to wherever it is started
+    (dict(), False),
+])
+def test_runpath_and_rpath_decide_what_is_found(tmp_path, monkeypatch, program, found_it):
+    rpm = _rpm(tmp_path, monkeypatch, {
+        "opt/x/bin/x": make_elf(needed=["libx-core.so.1", "libc.so.6"], **program),
+        "opt/x/lib/libx-core.so.1": library()})
+    assert _look(rpm, tmp_path).installable is found_it
+
+
+def test_an_rpm_with_its_libraries_in_usr_lib64_is_fine(tmp_path, monkeypatch):
+    rpm = _rpm(tmp_path, monkeypatch, {
+        "usr/bin/tool": make_elf(needed=["libtool-core.so.2", "libc.so.6"]),
+        "usr/lib64/libtool-core.so.2.0.1": library(),
+        "usr/lib64/libtool-core.so.2": ("link", "libtool-core.so.2.0.1")})
+    found = _look(rpm, tmp_path)
+    assert found.installable and found.missing == [] and found.misplaced == {}
+    # /lib64 is a link to it on this system.
+    rpm = _rpm(tmp_path, monkeypatch, {"bin/tool": make_elf(needed=["libtool-core.so.2"]),
+                                       "lib64/libtool-core.so.2": library()})
+    assert _look(rpm, tmp_path).installable
+
+
+def test_a_library_for_the_other_machine_type_does_not_count(tmp_path, monkeypatch):
+    # The loader skips a 32-bit file when a 64-bit program asks.
+    rpm = _rpm(tmp_path, monkeypatch, {
+        "usr/bin/tool": make_elf(needed=["libtool-core.so.2"]),
+        "usr/lib64/libtool-core.so.2": library(bits=32, machine=3)})
+    found = _look(rpm, tmp_path)
+    assert not found.installable and found.missing == ["libtool-core.so.2"] and found.misplaced == {}
+    # ... and for a 32-bit program, /usr/lib is the place.
+    rpm = _rpm(tmp_path, monkeypatch, {
+        "usr/bin/old": make_elf(bits=32, machine=3, needed=["libtool-core.so.2"]),
+        "usr/lib/libtool-core.so.2": library(bits=32, machine=3)})
+    assert _look(rpm, tmp_path).installable
+
+
+def test_a_file_that_is_not_a_library_does_not_count(tmp_path, monkeypatch):
+    rpm = _rpm(tmp_path, monkeypatch, {
+        "usr/bin/tool": make_elf(needed=["libtool-core.so.2"]),
+        "usr/lib64/libtool-core.so.2": "not really a library"})
+    found = _look(rpm, tmp_path)
+    assert not found.installable and found.missing == ["libtool-core.so.2"]
+
+
+def test_a_package_can_name_its_library_folder_in_ld_so_conf_d(tmp_path, monkeypatch):
+    files = {"usr/bin/tool": make_elf(needed=["libtool-core.so.2"]),
+             "usr/lib/x86_64-linux-gnu/libtool-core.so.2": library()}
+    assert not _look(_rpm(tmp_path, monkeypatch, files), tmp_path).installable
+    files["etc/ld.so.conf.d/tool.conf"] = "# libraries of tool\n/usr/lib/x86_64-linux-gnu\n"
+    assert _look(_rpm(tmp_path, monkeypatch, files), tmp_path).installable
+    files["etc/ld.so.conf.d/tool.conf"] = "# nothing for us\n/usr/lib/elsewhere\ninclude other.d/*.conf\n"
+    assert not _look(_rpm(tmp_path, monkeypatch, files), tmp_path).installable
+
+
+def test_an_rpath_reaches_the_libraries_a_library_loads(tmp_path, monkeypatch):
+    # liba needs libb, which lies next to it. liba says nothing about where to
+    # look, so it depends on the RPATH of the program that loaded it (a RUNPATH
+    # does not reach that far).
+    files = {"opt/x/lib/liba.so.1": library(needed=["libb.so.1"]), "opt/x/lib/libb.so.1": library()}
+    program = dict(needed=["liba.so.1"])
+    rpath = _rpm(tmp_path, monkeypatch, {**files, "opt/x/bin/x": make_elf(rpath="$ORIGIN/../lib", **program)})
+    assert _look(rpath, tmp_path).installable
+    runpath = _rpm(tmp_path, monkeypatch, {**files, "opt/x/bin/x": make_elf(runpath="$ORIGIN/../lib", **program)})
+    found = _look(runpath, tmp_path)
+    assert not found.installable and found.misplaced == {"libb.so.1": ["/opt/x/lib"]}
+
+
+def test_a_library_of_this_system_or_gentoo_beats_a_misplaced_one(tmp_path, monkeypatch):
+    files = {"usr/bin/tool": make_elf(needed=["libc.so.6", "libnspr4.so"]),
+             "usr/lib/x86_64-linux-gnu/libc.so.6": library(), "usr/lib/x86_64-linux-gnu/libnspr4.so": library()}
+    found = _look(_rpm(tmp_path, monkeypatch, files), tmp_path)
+    assert found.installable and found.misplaced == {}
+    assert found.uses == ["/usr/lib64/libc.so.6"] and found.to_add == {"libnspr4.so": "dev-libs/nspr"}
+
+
+def test_64_bit_libraries_directly_in_usr_lib_are_refused_before_portage_does(tmp_path, monkeypatch):
+    # FEATURES=multilib-strict makes emerge die on these; say so beforehand.
+    files = {"usr/bin/tool": make_elf(needed=["libtool-core.so.2"]),
+             "usr/lib/libtool-core.so.2": library(), "lib/libother.so.1": library(),
+             "usr/lib/libold.so.1": library(bits=32, machine=3),        # 32-bit: this is its folder
+             "usr/lib/helper": make_elf(),                             # a program, not a library
+             "usr/lib/libdata.so": "a linker script"}
+    found = _look(_rpm(tmp_path, monkeypatch, files), tmp_path)
+    assert not found.installable
+    assert len([p for p in found.problems if "64-bit libraries directly in /usr/lib" in p]) == 1
+    text = next(p for p in found.problems if "directly in" in p)
+    assert "libother.so.1" in text and "libtool-core.so.2" in text and "libold" not in text and "helper" not in text
+    assert "compatibility environment" in text
+    # In a folder below /usr/lib Portage's check does not look: only the loader matters.
+    below = _rpm(tmp_path, monkeypatch, {"usr/lib/tool/plugin.so": library(), "usr/bin/tool": make_elf()})
+    assert _look(below, tmp_path).installable
+
+
+def test_a_link_in_a_package_stays_inside_the_package(tmp_path):
+    tree = tmp_path / "tree"
+    _write_tree(tree, {
+        "usr/lib64/libreal.so.1.2": library(), "usr/lib64/libreal.so.1": ("link", "libreal.so.1.2"),
+        "usr/lib64/libabs.so.1": ("link", "/usr/lib64/libreal.so.1.2"),
+        "usr/lib64/libup.so.1": ("link", "../lib64/./libreal.so.1.2"),
+        "usr/lib64/libchain.so.1": ("link", "libabs.so.1"),
+        "usr/lib64/libhost.so.1": ("link", "/etc/passwd"),
+        "usr/lib64/libgone.so.1": ("link", "nothing"),
+        "usr/lib64/libloop.so.1": ("link", "libloop2.so.1"), "usr/lib64/libloop2.so.1": ("link", "libloop.so.1"),
+        "usr/lib64/libdir.so.1": ("link", "."),
+        "lib": ("link", "/usr/lib64"), "usr/lib64/libvia.so.1": ("link", "../../lib/libreal.so.1.2"),
+    })
+    (tree / "etc").mkdir()
+    (tree / "etc/passwd").write_text("a file of the package that is not a library")
+    real = tree / "usr/lib64/libreal.so.1.2"
+    for name in ("libreal.so.1", "libabs.so.1", "libup.so.1", "libchain.so.1", "libvia.so.1"):
+        assert analysis._inside(tree, tree / "usr/lib64" / name) == real, name
+    # An absolute target is the package's own /etc/passwd, never the machine's.
+    assert analysis._inside(tree, tree / "usr/lib64/libhost.so.1") == tree / "etc/passwd"
+    for name in ("libgone.so.1", "libloop.so.1", "libdir.so.1"):
+        assert analysis._inside(tree, tree / "usr/lib64" / name) is None
 
 
 @needs_bsdtar
