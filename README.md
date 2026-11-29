@@ -16,7 +16,7 @@ Early. The table says what exists and how far it has been verified.
 | Part | State |
 | --- | --- |
 | Live ISO build (`build/`) | Works: GNOME 50 on Wayland, Flatpak with Flathub, Chromium |
-| Boot test (`scripts/test-qemu.sh`) | Passes on UEFI and legacy BIOS, as DVD and as USB stick; checks session, dock, pinned apps, Chromium and the applied scroll scale |
+| Boot test (`scripts/test-qemu.sh`) | Passes on UEFI and legacy BIOS, as DVD and as USB stick; checks session, sound, dock, pinned apps, Chromium and the applied scroll scale |
 | GDX Dock and scroll shim (`overlay/`) | Preinstalled and checked by the boot test; no settings GUI for the shim yet. The shim is loaded through GNOME Shell's `LD_PRELOAD`, which programs started from the desktop inherit, so it is loaded into those too |
 | Installer (`installer/`) | Installs on UEFI in three ways, each verified end to end in a VM: see below |
 | Installer on legacy BIOS | Layout and rules are written and unit-tested, never run |
@@ -67,6 +67,13 @@ this repository writes to a physical disk.
   is loaded into GNOME Shell with a vertical scale of 0.4. A user changes it in
   `~/.config/libinput-scroll-shim/settings.conf`, for example `SCROLL_SCALE_Y=0.6`
   or `SCROLL_DISABLE=1`; the change applies while scrolling, without logging out.
+- **Sound:** PipeWire with WirePlumber, switched on for every user; programs
+  written for PulseAudio talk to it too. The firmware that the sound chips of
+  current Intel laptops need (SOF) is on the ISO, and so are ALSA's tools
+  (`alsamixer`, `aplay -l`). The boot test gives its VM an Intel HD Audio card
+  and checks that the desktop offers it as an output. A laptop's sound chip
+  cannot be put into a VM: for one Meteor Lake machine the driver, firmware and
+  profile it uses were compared file by file with the ISO, nothing more.
 - **Applications:** Flatpak with Flathub and GNOME Software as the app store.
   Chromium is installed as a Flatpak, pinned to the dock and set as the default
   browser. Flatpak applications are whatever Flathub serves on the day of the

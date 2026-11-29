@@ -41,6 +41,17 @@ systemctl enable gdm.service NetworkManager.service systemd-resolved.service blu
 systemctl set-default graphical.target
 # For every user: keeps the programs in compatibility environments up to date.
 systemctl --global enable oboro-pkg-update.timer
+# For every user: the sound server. PipeWire, its PulseAudio side and
+# WirePlumber, which finds the sound cards, are services of the user's own
+# session, and Gentoo installs them switched off. Without them the kernel has
+# a sound card and the desktop shows none: no output device in the settings,
+# no volume slider, silence in every application.
+systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service
+for unit in sockets.target.wants/pipewire.socket sockets.target.wants/pipewire-pulse.socket \
+    pipewire.service.wants/wireplumber.service; do
+    [ -e "/etc/systemd/user/$unit" ] ||
+        { echo "the sound server is not enabled for every user: $unit is missing" >&2; exit 1; }
+done
 
 # --- administration ----------------------------------------------------------
 # The installer grants the first user sudo rights through a file in here.

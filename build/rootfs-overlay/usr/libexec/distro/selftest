@@ -54,6 +54,26 @@ else
     check "name resolution" fail "resolver $(systemctl is-active systemd-resolved), /etc/resolv.conf -> $(readlink /etc/resolv.conf 2>/dev/null || echo missing)"
 fi
 
+# --- sound ------------------------------------------------------------------
+# A sound card the kernel found is not yet one the desktop can use: GNOME, and
+# every Flatpak application, only see what the sound server hands them.
+# PipeWire, its PulseAudio side and WirePlumber are services of the user, and
+# they only start where they are enabled for every user. Asked the way the
+# applications ask, through the PulseAudio socket.
+outputs() { as_user pactl list short sinks 2>/dev/null | awk '$2 != "auto_null" { print $2 }' | xargs; }
+has_output() { [ -n "$(outputs)" ]; }
+cards=$(grep -c '^ *[0-9]' /proc/asound/cards 2>/dev/null)
+server=$(as_user pactl info 2>/dev/null | sed -n 's/^Server Name: //p')
+if [ "${cards:-0}" -gt 0 ]; then
+    wait_for 60 has_output
+    found=$(outputs)
+    check "sound" "$([ -n "$found" ] && echo ok || echo fail)" \
+        "$cards sound card(s) in the kernel, outputs on the desktop: ${found:-none}, sound server: ${server:-not running}"
+else
+    check "sound" "$([ -n "$server" ] && echo ok || echo fail)" \
+        "no sound card in this machine, sound server: ${server:-not running}"
+fi
+
 # --- dock -------------------------------------------------------------------
 dock_state() { as_user gnome-extensions info "$dock" 2>/dev/null | sed -n 's/^ *State: *//p'; }
 dock_active() { [ "$(dock_state)" = ACTIVE ]; }

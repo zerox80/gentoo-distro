@@ -32,6 +32,10 @@ vm_args() {
         -device virtio-vga
         -device qemu-xhci,id=xhci -device usb-tablet
         -netdev user,id=net0 -device virtio-net-pci,netdev=net0
+        # A sound card, so the self-test can tell whether the desktop finds
+        # one. What the guest plays is thrown away, the host stays silent.
+        -audiodev none,id=snd0
+        -device ich9-intel-hda -device hda-duplex,audiodev=snd0
         -serial "file:$work/serial.log"
         -qmp "unix:$work/qmp.sock,server=on,wait=off"
     )

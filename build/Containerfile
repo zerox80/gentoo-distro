@@ -94,6 +94,16 @@ RUN --mount=type=cache,target=/var/cache/binhost \
     --mount=type=cache,target=/var/cache/distfiles \
     MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-containers
 
+# --- audio: ALSA's own tools. alsactl sets a sound card up when it appears
+# (the switches and levels its profile asks for, such as a laptop's built-in
+# microphones) and keeps the mixer across reboots; alsamixer and aplay are for
+# looking at a card by hand. The sound server itself, PipeWire, comes with
+# GNOME and is switched on in configure-rootfs.sh. ------------------------------
+COPY build/portage/sets/distro-audio /etc/portage/sets/distro-audio
+RUN --mount=type=cache,target=/var/cache/binhost \
+    --mount=type=cache,target=/var/cache/distfiles \
+    MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-audio
+
 # ---------------------------------------------------------------------------
 # rootfs: exactly what ends up in the squashfs of the ISO
 # ---------------------------------------------------------------------------
