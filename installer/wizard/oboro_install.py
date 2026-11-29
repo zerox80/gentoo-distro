@@ -11,9 +11,13 @@ written; anything else means the user closed the window.
 """
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import sys
+import time
+from dataclasses import dataclass, replace
+from types import SimpleNamespace
 
 sys.path.insert(0, "/usr/lib/oboro-installer")
 
@@ -42,6 +46,19 @@ EXPLANATIONS = {
                                  "computer's legacy BIOS.",
 }
 
+# A click this soon after a page was shown is the second half of a double click
+# on the button of the page before, not a decision of the user.
+SETTLE_SECONDS = 0.4
+
+
+def log(message: str) -> None:
+    """To stderr, which the session script keeps in /run/oboro-installer/wizard.log."""
+    print(f"wizard: {message}", file=sys.stderr, flush=True)
+
+
+def tag_of(page) -> str | None:
+    return page.get_tag() if page is not None else None
+
 
 def explain(message: str) -> str:
     code = message.split(":", 1)[0]
@@ -52,21 +69,45 @@ def escape(text: str) -> str:
     return GLib.markup_escape_text(text)
 
 
+@dataclass(frozen=True)
+class Picks:
+    """What has been chosen so far. Each page passes its own copy on to the
+    next, so a page that is left again takes its choices with it."""
+    disk_path: str | None = None
+    choice: choices.Choice | None = None
+    extras: frozenset[str] = frozenset()
+
+
+def request_for(picks: Picks, ticked: set[str], offered: list) -> dict:
+    extras = [extra.key for extra in offered if extra.key in picks.extras]
+    return choices.build_request(picks.disk_path, picks.choice, ticked, extras)
+
+
 class Wizard:
+    """Pages are never shared. Every visit to a page builds a new one that
+    keeps its own widgets and its own state, and what was chosen travels
+    forward in a Picks. Going back returns to a page exactly as it was left;
+    the pages after it are gone and are built again, unticked, when the user
+    goes forward once more."""
+
     def __init__(self, loop: GLib.MainLoop):
         self.loop = loop
         self.status = 1
         self.inventory = scan()
         self.firmware = engine.detect_firmware()
-        self.disk_path: str | None = None
-        self.choice: choices.Choice | None = None
-        self.ticked: set[str] = set()
-        self.extras: set[str] = set()
         self.offered = self.detect_extras()
+        self.page_numbers = itertools.count(1)
+        self.shown_at = time.monotonic()
 
         self.window = Adw.Window(title="Install Oboro OS", default_width=780, default_height=660)
         self.window.connect("close-request", self.on_close)
-        self.navigation = Adw.NavigationView()
+        # No sliding: a page is on screen or gone, never half way, so that what
+        # the user sees and what the code believes cannot drift apart on a
+        # slow machine.
+        self.navigation = Adw.NavigationView(animate_transitions=False)
+        self.navigation.connect("pushed", lambda view: log(f"on {tag_of(view.get_visible_page())}"))
+        self.navigation.connect("popped", lambda view, page: log(
+            f"left {tag_of(page)}, back on {tag_of(view.get_visible_page())}"))
         self.window.set_content(self.navigation)
         self.navigation.add(self.disk_page())
         self.window.present()
@@ -91,6 +132,8 @@ class Wizard:
         return False
 
     def make_page(self, title: str, tag: str, groups: list, button: str, on_next):
+        """``on_next`` returns the page to go to, or None when the button does
+        something else than going to another page."""
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24,
                       margin_top=24, margin_bottom=24, margin_start=12, margin_end=12)
         for group in groups:
@@ -99,16 +142,35 @@ class Wizard:
         scrolled = Gtk.ScrolledWindow(vexpand=True, child=clamp)
         scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
 
-        next_button = Gtk.Button(label=button)
-        next_button.add_css_class("suggested-action")
-        next_button.connect("clicked", on_next)
-        bar = Gtk.ActionBar()
-        bar.pack_end(next_button)
-
         view = Adw.ToolbarView(content=scrolled)
         view.add_top_bar(Adw.HeaderBar())
+        # The view refuses a page whose tag is still in use, and a page that
+        # was just popped can still hold its tag. Every page gets its own.
+        page = Adw.NavigationPage(title=title, tag=f"{tag}-{next(self.page_numbers)}", child=view)
+
+        next_button = Gtk.Button(label=button)
+        next_button.add_css_class("suggested-action")
+        next_button.connect("clicked", lambda _b: self.advance(page, on_next))
+        bar = Gtk.ActionBar()
+        bar.pack_end(next_button)
         view.add_bottom_bar(bar)
-        return Adw.NavigationPage(title=title, tag=tag, child=view), next_button
+        return page, next_button
+
+    def advance(self, page, on_next) -> None:
+        """The button of ``page`` was pressed. Only the page on screen may go
+        on, and not right after another page appeared: a double click would
+        otherwise push the next page twice, or press the new page's button
+        (it sits in the same place) before anybody has seen that page."""
+        if self.navigation.get_visible_page() is not page:
+            log(f"ignored a click on {tag_of(page)}, which is not on screen")
+            return
+        if time.monotonic() - self.shown_at < SETTLE_SECONDS:
+            log(f"ignored a click on {tag_of(page)} right after it appeared")
+            return
+        target = on_next()
+        if target is not None:
+            self.navigation.push(target)
+            self.shown_at = time.monotonic()
 
     @staticmethod
     def radio_row(title: str, subtitle: str, group: Gtk.CheckButton | None):
@@ -127,156 +189,158 @@ class Wizard:
             title="Where should Oboro OS be installed?",
             description="Nothing is changed until you have confirmed everything on the last page.",
         )
+        step = SimpleNamespace(disk_path=None, button=None)
         first = None
         any_selectable = False
-        self.disk_button = None
         for disk in self.inventory.disks:
             row, radio = self.radio_row(choices.disk_name(disk), choices.disk_summary(disk), first)
             first = first or radio
             if choices.selectable(disk):
                 any_selectable = True
-                radio.connect("toggled", self.on_disk_toggled, disk.path)
+                radio.connect("toggled", self.on_disk_toggled, step, disk.path)
             else:
                 row.set_sensitive(False)
             group.add(row)
         if not any_selectable:
             group.set_description("No disk was found that Oboro OS can be installed to.")
-        page, self.disk_button = self.make_page("Disk", "disk", [group], "Next", self.on_disk_next)
-        self.disk_button.set_sensitive(False)
+        page, step.button = self.make_page("Disk", "disk", [group], "Next",
+                                           lambda: self.choice_page(Picks(disk_path=step.disk_path)))
+        step.button.set_sensitive(False)
         return page
 
-    def on_disk_toggled(self, radio: Gtk.CheckButton, path: str) -> None:
+    @staticmethod
+    def on_disk_toggled(radio: Gtk.CheckButton, step, path: str) -> None:
         if radio.get_active():
-            self.disk_path = path
-            self.disk_button.set_sensitive(True)
-
-    def on_disk_next(self, _button) -> None:
-        free = 0
-        if os.geteuid() == 0:
-            free = engine.largest_free_bytes(self.disk_path)
-        self.options = choices.choices_for(self.inventory, self.disk_path, self.firmware, free)
-        self.navigation.push(self.choice_page())
+            step.disk_path = path
+            step.button.set_sensitive(True)
 
     # --- page 2: how to use it -----------------------------------------------
 
-    def choice_page(self):
-        disk = self.inventory.disk(self.disk_path)
+    def choice_page(self, picks: Picks):
+        free = 0
+        if os.geteuid() == 0:
+            free = engine.largest_free_bytes(picks.disk_path)
+        options = choices.choices_for(self.inventory, picks.disk_path, self.firmware, free)
+
+        disk = self.inventory.disk(picks.disk_path)
+        # The description is markup; a disk model may contain & or <.
         group = Adw.PreferencesGroup(title="How should this disk be used?",
-                                     description=choices.disk_name(disk))
-        self.choice = None
+                                     description=escape(choices.disk_name(disk)))
+        step = SimpleNamespace(choice=None, button=None)
         first = None
-        for option in self.options:
+        for option in options:
             row, radio = self.radio_row(option.title, option.detail, first)
             first = first or radio
-            radio.connect("toggled", self.on_choice_toggled, option)
+            radio.connect("toggled", self.on_choice_toggled, step, option)
             group.add(row)
-        page, self.choice_button = self.make_page("Method", "method", [group], "Next",
-                                                  self.on_choice_next)
-        self.choice_button.set_sensitive(False)
-        if len(self.options) == 1:
+        page, step.button = self.make_page(
+            "Method", "method", [group], "Next",
+            lambda: self.page_after_choice(replace(picks, choice=step.choice)))
+        step.button.set_sensitive(False)
+        if len(options) == 1:
             first.set_active(True)
         return page
 
-    def on_choice_toggled(self, radio: Gtk.CheckButton, option: choices.Choice) -> None:
+    @staticmethod
+    def on_choice_toggled(radio: Gtk.CheckButton, step, option: choices.Choice) -> None:
         if radio.get_active():
-            self.choice = option
-            self.choice_button.set_sensitive(True)
+            step.choice = option
+            step.button.set_sensitive(True)
 
-    def on_choice_next(self, _button) -> None:
-        self.navigation.push(self.extras_page() if self.offered else self.confirm_page())
+    def page_after_choice(self, picks: Picks):
+        return self.extras_page(picks) if self.offered else self.confirm_page(picks)
 
     # --- page 3: optional software -------------------------------------------
 
-    def extras_page(self):
+    def extras_page(self, picks: Picks):
         group = Adw.PreferencesGroup(
             title="Additional software",
             description="Installed from this medium, without an internet connection. "
                         "These components are not open source or are covered by patents.",
         )
-        self.extras = set()
+        step = SimpleNamespace(extras=set())
         for extra in self.offered:
             check = Gtk.CheckButton(valign=Gtk.Align.CENTER)
-            check.connect("toggled", self.on_extra_toggled, extra.key)
+            check.connect("toggled", self.on_extra_toggled, step, extra.key)
             row = Adw.ActionRow(title=escape(extra.title), subtitle=escape(extra.detail))
             row.set_subtitle_lines(0)
             row.add_prefix(check)
             row.set_activatable_widget(check)
             group.add(row)
             check.set_active(extra.preselected)
-        page, _button = self.make_page("Software", "software", [group], "Next",
-                                       lambda _b: self.navigation.push(self.confirm_page()))
+        page, _button = self.make_page(
+            "Software", "software", [group], "Next",
+            lambda: self.confirm_page(replace(picks, extras=frozenset(step.extras))))
         return page
 
-    def on_extra_toggled(self, check: Gtk.CheckButton, key: str) -> None:
-        (self.extras.add if check.get_active() else self.extras.discard)(key)
+    @staticmethod
+    def on_extra_toggled(check: Gtk.CheckButton, step, key: str) -> None:
+        (step.extras.add if check.get_active() else step.extras.discard)(key)
 
     # --- last page: confirmations ----------------------------------------------
 
-    def confirm_page(self):
-        self.ticked = set()
+    def confirm_page(self, picks: Picks):
+        # Nothing is ticked on a new page, however often the user came here.
+        step = SimpleNamespace(picks=picks, ticked=set(), notes=None, note_rows=[], button=None)
         groups = []
 
         kept = Adw.PreferencesGroup(title="What stays untouched")
-        lines = choices.untouched(self.inventory, self.disk_path, self.choice)
+        lines = choices.untouched(self.inventory, picks.disk_path, picks.choice)
         for line in lines or ["There is no other disk in this computer."]:
             kept.add(Adw.ActionRow(title=escape(line)))
         groups.append(kept)
 
-        picked = [extra for extra in self.offered if extra.key in self.extras]
+        picked = [extra for extra in self.offered if extra.key in picks.extras]
         if picked:
             software = Adw.PreferencesGroup(title="Additional software")
             for extra in picked:
                 software.add(Adw.ActionRow(title=escape(extra.title)))
             groups.append(software)
 
-        needed = choices.confirmations_for(self.inventory, self.disk_path, self.choice)
+        needed = choices.confirmations_for(self.inventory, picks.disk_path, picks.choice)
         if needed:
             confirm = Adw.PreferencesGroup(title="Please confirm")
             for item in needed:
                 check = Gtk.CheckButton(valign=Gtk.Align.CENTER)
-                check.connect("toggled", self.on_confirm_toggled, item.key)
+                check.connect("toggled", self.on_confirm_toggled, step, item.key)
                 row = Adw.ActionRow(title=escape(item.text))
                 row.add_prefix(check)
                 row.set_activatable_widget(check)
                 confirm.add(row)
             groups.append(confirm)
 
-        self.notes = Adw.PreferencesGroup(title="Good to know")
-        self.note_rows: list = []
-        groups.append(self.notes)
+        step.notes = Adw.PreferencesGroup(title="Good to know")
+        groups.append(step.notes)
 
-        page, self.confirm_button = self.make_page("Confirm", "confirm", groups, "Continue",
-                                                   self.on_confirm_next)
-        self.refresh_verdict()
+        page, step.button = self.make_page("Confirm", "confirm", groups, "Continue",
+                                           lambda: self.on_confirm_next(step))
+        self.refresh_verdict(step)
         return page
 
-    def on_confirm_toggled(self, check: Gtk.CheckButton, key: str) -> None:
-        (self.ticked.add if check.get_active() else self.ticked.discard)(key)
-        self.refresh_verdict()
+    def on_confirm_toggled(self, check: Gtk.CheckButton, step, key: str) -> None:
+        (step.ticked.add if check.get_active() else step.ticked.discard)(key)
+        self.refresh_verdict(step)
 
-    def current_request(self) -> dict:
-        extras = [extra.key for extra in self.offered if extra.key in self.extras]
-        return choices.build_request(self.disk_path, self.choice, self.ticked, extras)
-
-    def refresh_verdict(self) -> None:
-        raw = self.current_request()
+    def refresh_verdict(self, step) -> None:
+        raw = request_for(step.picks, step.ticked, self.offered)
         verdict = evaluate(self.inventory, engine.request_from_raw(raw, self.firmware))
-        needed = {c.key for c in choices.confirmations_for(self.inventory, self.disk_path, self.choice)}
-        for row in self.note_rows:
-            self.notes.remove(row)
-        self.note_rows = []
+        needed = {c.key for c in choices.confirmations_for(self.inventory, step.picks.disk_path,
+                                                           step.picks.choice)}
+        for row in step.note_rows:
+            step.notes.remove(row)
+        step.note_rows = []
         for message in list(verdict.blockers) + list(verdict.warnings):
             row = Adw.ActionRow(title=escape(explain(message)))
             row.set_title_lines(0)
             if message in verdict.blockers:
                 row.add_css_class("error")
-            self.notes.add(row)
-            self.note_rows.append(row)
-        self.notes.set_visible(bool(self.note_rows))
-        self.confirm_button.set_sensitive(verdict.allowed and needed <= self.ticked)
+            step.notes.add(row)
+            step.note_rows.append(row)
+        step.notes.set_visible(bool(step.note_rows))
+        step.button.set_sensitive(verdict.allowed and needed <= step.ticked)
 
-    def on_confirm_next(self, _button) -> None:
-        raw = self.current_request()
+    def on_confirm_next(self, step) -> None:
+        raw = request_for(step.picks, step.ticked, self.offered)
         if not evaluate(self.inventory, engine.request_from_raw(raw, self.firmware)).allowed:
             return
         engine.STATE_DIR.mkdir(parents=True, exist_ok=True)

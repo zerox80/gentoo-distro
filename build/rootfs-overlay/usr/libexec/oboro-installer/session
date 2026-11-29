@@ -10,9 +10,12 @@ export GSETTINGS_BACKEND=memory HOME=/root
 [ ! -d /run/oboro-fake-sysfs ] || export OBORO_FAKE_SYSFS=/run/oboro-fake-sysfs
 
 dir=/run/oboro-installer
+mkdir -p "$dir"
 rm -f "$dir/request.json" "$dir/state.json"
 
-python3 /usr/lib/oboro-installer/wizard/oboro_install.py || exit 0
+# Whatever the wizard complains about (GTK warnings, a traceback) is kept in a
+# log next to the installer's own, and still shows on the terminal.
+python3 /usr/lib/oboro-installer/wizard/oboro_install.py 2> >(tee -a "$dir/wizard.log" >&2) || exit 0
 [ -f "$dir/request.json" ] || exit 0
 
 # Calamares finds our gsettings stand-in first; see the file for why.
