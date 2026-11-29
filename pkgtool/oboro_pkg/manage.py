@@ -138,9 +138,13 @@ def install(path: Path, report=lambda message: None, *, expected_sha256: str | N
         shutil.rmtree(directory, ignore_errors=True)
         directory.mkdir(parents=True)
         recipe = directory / f"{name}-{version}.ebuild"
-        recipe.write_text(ebuild.render(
-            name=found.name, version=found.version, kind=found.kind, summary=found.summary,
-            homepage=found.homepage, source_name=Path(path).name, depends=depends))
+        try:
+            text = ebuild.render(
+                name=found.name, version=found.version, kind=found.kind, summary=found.summary,
+                homepage=found.homepage, source_name=Path(path).name, depends=depends)
+        except ValueError as exc:
+            raise InstallError(f"The package cannot be installed: {exc}") from exc
+        recipe.write_text(text, encoding="utf-8")
         code, output = _run(["ebuild", str(recipe), "manifest"])
         if code != 0:
             raise InstallError("Portage did not accept the package: " + output.strip()[-400:])

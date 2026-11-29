@@ -1,4 +1,6 @@
+import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -8,6 +10,7 @@ from oboro_pkg import analyze as analysis, archive, ebuild, elf, manage
 from packages import make_deb, make_rpm_header_only
 
 needs_bsdtar = pytest.mark.skipif(shutil.which("bsdtar") is None, reason="bsdtar is not installed")
+needs_bash = pytest.mark.skipif(shutil.which("bash") is None, reason="bash is not installed")
 LS = Path("/bin/ls")
 LDCONFIG = """\tlibc.so.6 (libc6,x86-64) => /usr/lib64/libc.so.6
 \tlibc.so.6 (libc6) => /usr/lib/libc.so.6
@@ -197,6 +200,111 @@ def test_recipe_installs_the_files_unchanged_and_names_what_it_uses():
     rpm = ebuild.render(name="demo", version="2.0-1", kind="rpm", summary="x", homepage="https://e.org/",
                         source_name="demo.rpm", depends=[])
     assert "data.tar" not in rpm and 'HOMEPAGE="https://e.org/"' in rpm
+
+
+def _source(tmp_path, text):
+    """Check that bash parses the ebuild, then source it the way Portage does
+    (``inherit`` stubbed) in a throw-away directory. Returns what it sets, and
+    fails if sourcing left anything behind: a command that ran would have."""
+    sandbox = tmp_path / "sandbox"
+    sandbox.mkdir()
+    recipe = sandbox / "demo-1.0.ebuild"
+    recipe.write_text(text, encoding="utf-8")
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(sandbox), "LC_ALL": "C.UTF-8"}
+    bash = ["bash", "--noprofile", "--norc"]
+    parsed = subprocess.run([*bash, "-n", str(recipe)], cwd=sandbox, env=env, capture_output=True, text=True)
+    assert parsed.returncode == 0, parsed.stderr
+    script = ('inherit() { :; }\nsource "$1" || exit 9\n'
+              'printf "%s\\0" "$DESCRIPTION" "$HOMEPAGE" "$SRC_URI" "$RDEPEND"\n')
+    done = subprocess.run([*bash, "-c", script, "bash", str(recipe)], cwd=sandbox, env=env,
+                          capture_output=True, text=True)
+    assert done.returncode == 0 and done.stderr == "", done.stderr
+    assert [p.name for p in sandbox.iterdir()] == [recipe.name], "sourcing the ebuild ran something"
+    description, homepage, src_uri, rdepend, _end = done.stdout.split("\0")
+    return {"DESCRIPTION": description, "HOMEPAGE": homepage, "SRC_URI": src_uri,
+            "RDEPEND": " ".join(rdepend.split())}
+
+
+def _recipe(**changes):
+    fields = dict(name="demo", version="1.0-1", kind="deb", summary="A demo", homepage="https://e.org/demo",
+                  source_name="demo_1.0-1_amd64.deb", depends=["sys-libs/glibc"])
+    return ebuild.render(**{**fields, **changes})
+
+
+@needs_bash
+def test_recipe_is_read_back_by_bash_as_written(tmp_path):
+    set_by_bash = _source(tmp_path, _recipe(summary='Say "hi" $HOME `x` \\', homepage="https://e.org/a?b=1&c=2;d"))
+    assert set_by_bash == {"DESCRIPTION": 'Say "hi" $HOME `x` \\ (deb 1.0-1)',
+                           "HOMEPAGE": "https://e.org/a?b=1&c=2;d",
+                           "SRC_URI": "oboro-foreign-demo-1.0.deb", "RDEPEND": "sys-libs/glibc"}
+
+
+@needs_bash
+@pytest.mark.parametrize("homepage", [
+    "http://x.org/$(touch${IFS}SENTINEL)",                  # runs when the ebuild is sourced
+    'https://example.org/";touch${IFS}SENTINEL;:"',         # ends the string, then a command
+    "https://example.org/`touch${IFS}SENTINEL`",
+    "https://example.org/${IFS}$(touch${IFS}SENTINEL)",
+    "https://example.org/\\",                               # a backslash would eat the closing quote
+    "https://example.org/\ntouch SENTINEL\n",
+    "https://example.org/a b",
+    "https://example.org/ touch SENTINEL",
+    "javascript:alert(1)",
+])
+def test_a_hostile_homepage_cannot_run_anything(tmp_path, homepage):
+    sentinel = tmp_path / "sandbox" / "pwned"
+    set_by_bash = _source(tmp_path, _recipe(homepage=homepage.replace("SENTINEL", str(sentinel))))
+    assert set_by_bash["HOMEPAGE"] == ebuild.DEFAULT_HOMEPAGE
+
+
+@needs_bash
+@pytest.mark.parametrize("summary, expected", [
+    ('Nice tool"\ntouch SENTINEL\n"', 'Nice tool" touch SENTINEL "'),
+    ("Nice tool\x85here\rnow\x00!", "Nice tool here now !"),
+    ("$(touch SENTINEL) `touch SENTINEL` ${IFS}", "$(touch SENTINEL) `touch SENTINEL` ${IFS}"),
+    ("a" * 179 + "$", "a" * 179 + "$"),                     # cut right after an escaped character
+    ("b" * 179 + "\\", "b" * 179 + "\\"),
+    ("c" * 179 + '"', "c" * 179 + '"'),
+])
+def test_a_hostile_summary_stays_text(tmp_path, summary, expected):
+    sentinel = str(tmp_path / "sandbox" / "pwned")
+    set_by_bash = _source(tmp_path, _recipe(summary=summary.replace("SENTINEL", sentinel)))
+    assert set_by_bash["DESCRIPTION"] == expected.replace("SENTINEL", sentinel) + " (deb 1.0-1)"
+
+
+@needs_bash
+def test_hostile_version_name_and_file_name_stay_text(tmp_path):
+    touch = f"touch${{IFS}}{tmp_path / 'sandbox' / 'pwned'}"
+    set_by_bash = _source(tmp_path, _recipe(
+        name=f'x"; {touch}; #', version=f'1.0"; {touch}; " {touch}',
+        source_name=f"a.deb\n{touch} {touch}\r{touch}"))
+    assert re.fullmatch(r"oboro-foreign-x-[a-z0-9+_-]+-1\.0\.deb", set_by_bash["SRC_URI"])
+    assert "\n" not in set_by_bash["DESCRIPTION"] and " " not in set_by_bash["DESCRIPTION"]
+
+
+@pytest.mark.parametrize("depends", [
+    ["sys-libs/glibc\ntouch x"], ["$(touch x)"], ["sys-libs/glibc touch"], ["`x`/y"], ['a/b"'], [""], ["glibc"],
+])
+def test_dependencies_must_look_like_portage_atoms(depends):
+    with pytest.raises(ValueError, match="not a Portage dependency"):
+        _recipe(depends=depends)
+    assert ebuild.ATOM.fullmatch("x11-libs/gtk+:3") and ebuild.ATOM.fullmatch("virtual/libudev")
+
+
+def test_a_final_newline_of_the_homepage_is_dropped_not_kept():
+    # "$" in a regex matches before a final newline; fullmatch does not.
+    assert ebuild.web_address("https://example.org/\n") == "https://example.org/"
+    assert ebuild.web_address("https://example.org/\n\n") == "https://example.org/"
+    assert ebuild.web_address("https://example.org/\nx") == ebuild.DEFAULT_HOMEPAGE
+
+
+def test_only_the_two_kinds_of_package_are_written():
+    with pytest.raises(ValueError, match="unknown kind"):
+        _recipe(kind='deb"; touch x; "')
+
+
+def test_digits_of_a_version_are_ascii():
+    assert ebuild.portage_version("١٢.3") == "0"      # Arabic-Indic digits are not a version
 
 
 def test_owners_of_libraries_are_read_from_qfile():
