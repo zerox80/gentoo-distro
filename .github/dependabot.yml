@@ -1,8 +1,71 @@
-# Keeps the actions used by the workflows current. The packages on the ISO
-# need no bot: every build installs them from the Gentoo snapshot in distro.conf.
+# Dependabot proposes updates for everything in this repository that it can
+# read. Each ecosystem below is one that is actually used here:
+#
+#   github-actions  the actions of .github/workflows, pinned by commit
+#   pub             the Dart packages of the installer's window
+#                   (installer/app/pubspec.yaml and its pubspec.lock)
+#   docker          the base images of build/Containerfile that are written
+#                   out with tag and digest (Debian, which builds the window)
+#
+# What it cannot read, and what therefore has no entry: the Gentoo snapshot
+# and stage3 tags and the Flutter SDK version in distro.conf (build arguments,
+# and the SDK is no package of any ecosystem), the upstream commits our own
+# ebuilds in overlay/ pin, and the packages on the ISO, which every build
+# installs from the pinned Gentoo snapshot. The Python code uses the standard
+# library only, so there is no pip manifest either.
+#
+# Every update waits a week after its release before it is proposed: a
+# release that is pulled again in its first days never reaches a pull request.
+# Security updates are not held back by that.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: monthly
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Berlin
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+    open-pull-requests-limit: 10
+
+  - package-ecosystem: pub
+    directory: /installer/app
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Berlin
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    groups:
+      dart-minor-and-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
+        patterns: ["*"]
+    commit-message:
+      prefix: installer
+    open-pull-requests-limit: 10
+
+  - package-ecosystem: docker
+    directory: /build
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Berlin
+    cooldown:
+      default-days: 7
+    groups:
+      base-images:
+        patterns: ["*"]
+    commit-message:
+      prefix: build
+    open-pull-requests-limit: 5
