@@ -80,6 +80,7 @@ cp -r /usr/lib/oboro-installer/calamares/config/. /etc/calamares/
 python3 -m compileall -q /usr/lib/oboro-installer
 python3 -m compileall -q /usr/lib/oboro-updater
 python3 -m compileall -q /usr/lib/oboro-pkg
+python3 -m compileall -q /usr/lib/oboro-scroll
 
 # --- live initramfs --------------------------------------------------------
 # A second initramfs that can find and mount the squashfs on the ISO. The

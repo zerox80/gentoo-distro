@@ -71,8 +71,11 @@ vm_overlay() {
         --transform 's,^updater/gui,usr/lib/oboro-updater/gui,' \
         --transform 's,^pkgtool/oboro_pkg,usr/lib/oboro-pkg/oboro_pkg,' \
         --transform 's,^pkgtool/gui,usr/lib/oboro-pkg/gui,' \
+        --transform 's,^scroll/oboro_scroll,usr/lib/oboro-scroll/oboro_scroll,' \
+        --transform 's,^scroll/gui,usr/lib/oboro-scroll/gui,' \
         installer/diskguard installer/oboro_installer installer/calamares installer/wizard \
         updater/oboro_updater updater/gui pkgtool/oboro_pkg pkgtool/gui \
+        scroll/oboro_scroll scroll/gui \
         -C build/rootfs-overlay .
     VM_ARGS+=(-fw_cfg "name=opt/oboro/overlay.tar,file=$1/overlay.tar")
     vm_credential distro.overlay 1

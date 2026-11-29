@@ -1,0 +1,2 @@
+#!/bin/bash
+exec python3 /usr/lib/oboro-scroll/gui/oboro_scroll_gui.py "$@"

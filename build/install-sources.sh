@@ -34,6 +34,8 @@ put updater/oboro_updater usr/lib/oboro-updater/oboro_updater
 put updater/gui usr/lib/oboro-updater/gui
 put pkgtool/oboro_pkg usr/lib/oboro-pkg/oboro_pkg
 put pkgtool/gui usr/lib/oboro-pkg/gui
+put scroll/oboro_scroll usr/lib/oboro-scroll/oboro_scroll
+put scroll/gui usr/lib/oboro-scroll/gui
 put build/portage/repos.conf/gentoo.conf etc/portage/repos.conf/gentoo.conf
 # Last, so that it can override anything above, as the COPY into / did.
 put build/rootfs-overlay .

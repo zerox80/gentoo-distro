@@ -3,6 +3,7 @@ out
 installer/tests
 updater/tests
 pkgtool/tests
+scroll/tests
 **/__pycache__
 **/.pytest_cache
 .claude

@@ -17,7 +17,8 @@ Early. The table says what exists and how far it has been verified.
 | --- | --- |
 | Live ISO build (`build/`) | Works: GNOME 50 on Wayland, Flatpak with Flathub, Chromium |
 | Boot test (`scripts/test-qemu.sh`) | Passes on UEFI and legacy BIOS, as DVD and as USB stick; checks session, sound, dock, pinned apps, Chromium and the applied scroll scale |
-| GDX Dock and scroll shim (`overlay/`) | Preinstalled and checked by the boot test; no settings GUI for the shim yet. The shim is loaded through GNOME Shell's `LD_PRELOAD`, which programs started from the desktop inherit, so it is loaded into those too |
+| GDX Dock and scroll shim (`overlay/`) | Preinstalled and checked by the boot test. The shim is loaded through GNOME Shell's `LD_PRELOAD`, which programs started from the desktop inherit, so it is loaded into those too |
+| Scroll settings (`scroll/`) | Works in a VM with a mouse wheel: a slider moved in the window changes the scale the shim applies to the next wheel step. The touchpad and pointing stick sliders have never been tried with such a device. See below |
 | Installer (`installer/`) | Installs on UEFI in three ways, each verified end to end in a VM: see below |
 | Installer on legacy BIOS | Layout and rules are written and unit-tested, never run |
 | Installer for `.deb` and `.rpm` files (`pkgtool/`) | Directly on the system: works in a VM for packages that fit; others are refused with the reason. See below |
@@ -44,7 +45,7 @@ scripts/try-installer.sh     # try the installer by hand against simulated disks
 scripts/test-update.sh       # updater: power cut in mid-update, resume, restore point
 scripts/test-pkg.sh          # .deb/.rpm installer: real packages from Debian and Fedora
 scripts/test-pkg.sh --env    # the same in compatibility environments (Ubuntu, Fedora)
-python3 -m pytest installer/tests updater/tests pkgtool/tests
+python3 -m pytest installer/tests updater/tests pkgtool/tests scroll/tests
 ```
 
 Almost every package comes as a signed binary from the official Gentoo binary
@@ -64,9 +65,11 @@ this repository writes to a physical disk.
 - **Desktop:** GNOME on Wayland with [GDX Dock](https://github.com/zerox80/gdx-dock)
   enabled for every user by default. It can be turned off in Extensions.
 - **Scrolling:** the [libinput scroll shim](https://github.com/zerox80/LD_PRELOAD-shim)
-  is loaded into GNOME Shell with a vertical scale of 0.4. A user changes it in
-  `~/.config/libinput-scroll-shim/settings.conf`, for example `SCROLL_SCALE_Y=0.6`
-  or `SCROLL_DISABLE=1`; the change applies while scrolling, without logging out.
+  is loaded into GNOME Shell with a vertical scale of 0.4. "Scrolling" in the
+  application menu changes that for one user: sliders for the vertical and the
+  horizontal speed and for touchpad, mouse wheel and pointing stick, a switch
+  that turns the adjustment off, and an area to try it in. A change applies
+  while scrolling, without logging out; see below.
 - **Sound:** PipeWire with WirePlumber, switched on for every user; programs
   written for PulseAudio talk to it too. The firmware that the sound chips of
   current Intel laptops need (SOF) is on the ISO, and so are ALSA's tools
@@ -310,6 +313,62 @@ Known limits:
   merged; the app does not mention them.
 - No desktop notification yet when updates are found.
 
+## Scroll speed
+
+"Scrolling" in the application menu sets how far a movement on the touchpad
+or a step of the mouse wheel scrolls. It is a window for the settings file of
+the scroll shim, `~/.config/libinput-scroll-shim/settings.conf`: every change
+is written to that file at once, and the shim, which sits inside GNOME Shell,
+reads the file again while scrolling. So a slider is felt as soon as it is let
+go, in the area beside the settings or in any other window.
+
+- **Speed.** One slider for vertical and one for horizontal scrolling
+  (`SCROLL_SCALE_Y`, `SCROLL_SCALE_X`). 1.00× is what the device reports; the
+  system's default is 0.40× vertically and is marked on the slider.
+- **Devices.** One slider each for touchpad, mouse wheel and pointing stick
+  (`SCROLL_SCALE_FINGER`, `SCROLL_SCALE_WHEEL`, `SCROLL_SCALE_CONTINUOUS`).
+  It is multiplied with the speed of the direction: 0.40× vertically and 0.50×
+  for the wheel make a wheel step scroll 0.20× as far.
+- **Off.** A switch passes scrolling through as the devices report it
+  (`SCROLL_DISABLE`). Another one has the shim write every scroll movement to
+  the system journal (`SCROLL_DEBUG`), for finding a problem.
+- **Reset to Defaults** takes the shim's settings out of the file, and the
+  file away if nothing else was in it. It can be undone for a few seconds.
+
+The shim has a sixth scale, `SCROLL_SCALE`, for both directions at once. It
+has no slider: the system's default sets the vertical scale, and a setting
+for one direction always wins over the one for both, so on Oboro OS it could
+never change vertical scrolling. A line for it in the file is left alone and
+still counts for the horizontal direction until that has a value of its own.
+
+The file can be edited by hand as before, for example `SCROLL_SCALE_Y=0.6` or
+`SCROLL_DISABLE=1`, and the window follows while it is open. It rewrites the
+line of the setting that was changed and nothing else: comments, blank lines
+and settings it does not know stay where they are. A value outside a slider's
+range (0.10× to 3.00×) is shown as it is and kept until that slider is moved;
+a negative one, which reverses the direction, keeps its sign. The shim ignores
+the whole file if it cannot read one line of it. The window then says so and
+offers to turn the lines in question into comments.
+
+### How this is tested
+
+The unit tests (`scroll/tests`) cover what the file means and how it is
+changed, with the shim's own rules for numbers, switches and precedence:
+reading and writing back unchanged, comments and unknown settings kept,
+values the shim would refuse, a missing file, reset and undo.
+
+The window was tried by hand in a VM, first on the 0.4 ISO with the working
+tree laid over it (`vm_overlay` in `scripts/vm.sh`), then on the 0.5 ISO as
+built: started from the application menu, the logging switched on in the
+window, and a wheel step sent to the VM after each change. The shim logged a
+scale of 0.400 at first, 0.800 after the vertical slider was moved there,
+0.775 with 1.55× vertically and 0.50× for the wheel, and nothing while the
+adjustment was switched off. With an unreadable line in the file it went on
+with the scale it had, and took the file's again once the window had turned
+the line into a comment. Reset, undo and a file edited by hand were tried the
+same way. A VM has no touchpad and no pointing stick: their sliders write
+their settings like the others, but their effect has not been seen.
+
 ## Software from .deb and .rpm files
 
 Opening a `.deb` or `.rpm` file starts "Package Installer". It shows what the
@@ -460,7 +519,6 @@ the list of installed packages, and removing it there.
 
 - Disk encryption, and the disk plan on the installer's summary page.
 - More hardware that needs a proprietary driver (for example Broadcom Wi-Fi).
-- A settings GUI for the scroll shim.
 - A package server of our own with tested snapshots, so that an update has
   been installed and booted in a VM before any user is offered it.
 - A notification when updates are found.
@@ -492,6 +550,9 @@ updater/tests/          unit tests
 pkgtool/oboro_pkg/      installer for .deb and .rpm files, directly or in a container
 pkgtool/gui/            its window (GTK 4)
 pkgtool/tests/          unit tests
+scroll/oboro_scroll/    the scroll shim's settings file, and what the session gave the shim
+scroll/gui/             the "Scrolling" window (GTK 4)
+scroll/tests/           unit tests
 scripts/test-qemu.sh    boot test
 scripts/test-install.sh installation tests against a simulated Windows disk
 scripts/try-installer.sh  the same VM with a window, for trying by hand

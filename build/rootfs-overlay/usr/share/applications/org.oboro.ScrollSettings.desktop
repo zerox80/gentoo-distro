@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Scrolling
+Comment=Set how fast the touchpad and the mouse wheel scroll
+Exec=oboro-scroll
+Icon=input-mouse
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=scroll;speed;touchpad;mouse;wheel;trackpoint;
+StartupNotify=true
