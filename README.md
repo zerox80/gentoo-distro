@@ -123,7 +123,12 @@ them out.
 1. **Nothing is erased by default.** Erasing a disk that holds data needs a
    confirmation naming that exact disk. Erasing a disk that holds Windows needs
    a second, separate confirmation, and so does erasing a disk whose EFI system
-   partition may start a Windows on another disk.
+   partition may start a Windows on another disk. The confirmation is for the
+   drive and not only for its name: if another drive has taken the name in the
+   meantime (one unplugged, another plugged in), the installation is refused.
+   The drive is recognised by its serial number, WWN, model and size; a drive
+   that states neither a serial number nor a WWN is told apart by model and
+   size only.
 2. **Only the target disk is written.** Every other disk is switched to
    read-only at the block layer for the duration of the installation, so the
    kernel refuses the write whichever tool attempts it. The installer checks
@@ -197,6 +202,12 @@ Known limits:
   with BitLocker makes Windows ask for the recovery key at its next start.
 - Calamares' summary page does not list the disk plan; the wizard's last page
   does.
+- Calamares' clock job stores the time in the computer's hardware clock as UTC,
+  as Linux expects. Windows expects local time there. After installing next to
+  Windows, Windows can show the wrong time until it synchronises its clock. It
+  is fixed for good by setting the `RealTimeIsUniversal` value in Windows'
+  registry, or by telling Linux to use local time (`timedatectl set-local-rtc 1`).
+  The installer does not decide this for the user.
 - No disk encryption and no manual partitioning yet.
 - The NVIDIA driver is tested as far as a VM allows: it installs, its kernel
   module is built for the installed kernel, the open-source driver is kept
@@ -297,6 +308,12 @@ Before that, the package is unpacked into a temporary directory and checked:
   program's RUNPATH or RPATH. Debian's `/usr/lib/x86_64-linux-gnu` layout is
   refused and pointed to the environment, and so is a 64-bit library placed
   directly in `/usr/lib`.
+
+The file is not trusted, so the unpacking itself is limited: it is stopped when
+it would use more than 32 GiB or leave less than 1 GiB of the disk free, because
+a few MiB of compressed data can hold far more than a disk. Closing the window
+stops it, and whatever a killed analysis left in `/var/tmp` is removed at the
+next one.
 
 A package that fails a check is refused with the reason. It is not installed
 half-working. Two things this way cannot do: the package's setup scripts are
