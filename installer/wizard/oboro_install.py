@@ -43,6 +43,10 @@ EXPLANATIONS = {
     "bitlocker-key-unconfirmed": "Confirm that you have the BitLocker recovery key.",
     "erase-not-confirmed": "Confirm that this disk may be erased.",
     "windows-would-be-destroyed": "Confirm that Windows on this disk may be deleted.",
+    "windows-boot-at-risk": "A Windows on another disk may start from the EFI system partition of "
+                            "this disk. Erasing this disk can stop that Windows from starting; "
+                            "confirm that this is all right.",
+    "target-mounted": "The desktop has mounted this disk. It is unmounted before anything is written.",
     "bios-dualboot-unsupported": "Installing next to Windows is not possible on this "
                                  "computer's legacy BIOS.",
 }
@@ -63,7 +67,9 @@ def tag_of(page) -> str | None:
 
 def explain(message: str) -> str:
     code = message.split(":", 1)[0]
-    return EXPLANATIONS.get(code, message.split(":", 1)[-1].strip().capitalize())
+    text = message.split(":", 1)[-1].strip()
+    # Only the first letter: str.capitalize() would lower-case device paths.
+    return EXPLANATIONS.get(code, text[:1].upper() + text[1:])
 
 
 def escape(text: str) -> str:

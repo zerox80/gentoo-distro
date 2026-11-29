@@ -308,3 +308,13 @@ def test_the_request_holds_only_what_was_picked_and_ticked():
     nothing = oboro_install.Picks("/dev/nvme0n1", erase)
     assert "extras" not in oboro_install.request_for(nothing, set(), EXTRAS)
     assert oboro_install.request_for(nothing, set(), EXTRAS)["confirmed_erase_of"] is None
+
+
+def test_every_blocker_and_warning_diskguard_can_raise_reads_as_a_sentence():
+    # The codes the policy raises that the user is meant to act on have a text
+    # of their own; the rest keep the capitals of device paths and of "EFI".
+    assert "EFI system partition" in oboro_install.explain("windows-boot-at-risk: /dev/sda holds an ESP")
+    assert "unmounted" in oboro_install.explain("target-mounted: /dev/sdb is mounted at /run/media/x")
+    assert oboro_install.explain("target-in-use: /dev/sdA is the live medium") == "/dev/sdA is the live medium"
+    assert oboro_install.explain("table-not-gpt: /dev/NVMe0n1 uses a dos table") == "/dev/NVMe0n1 uses a dos table"
+    assert oboro_install.explain("something-new: it did not work") == "It did not work"
