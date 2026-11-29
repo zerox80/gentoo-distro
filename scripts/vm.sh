@@ -54,8 +54,9 @@ vm_args() {
 }
 
 # A systemd credential, readable in the guest under /run/credentials/@system.
+# QEMU separates its options with commas, so a comma in the value is doubled.
 vm_credential() { # <name> <value>
-    VM_ARGS+=(-smbios "type=11,value=io.systemd.credential:$1=$2")
+    VM_ARGS+=(-smbios "type=11,value=io.systemd.credential:$1=${2//,/,,}")
 }
 
 # vm_overlay <workdir>: hand the working tree's installer files and system
