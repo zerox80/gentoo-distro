@@ -39,6 +39,7 @@ class FakeHost:
         self.containers: dict[str, dict] = {}
         self.created: list[list[str]] = []
         self.images_removed: list[str] = []
+        self.scoped: list[str] = []            # environments started in a scope of their own
         self.refuses: set[str] = set()         # packages whose installation fails
         self.unreachable: set[str] = set()     # images that cannot be pulled
         self.newer: dict[str, str] = {}        # what an update brings
@@ -50,7 +51,14 @@ class FakeHost:
             assert f"label={container.LABEL}" in argv
             return 0, "".join(name + "\n" for name in self.containers), ""
         if argv[:2] == ["podman", "inspect"]:
-            return 0, self.containers[argv[-1]]["image"] + "\n", ""
+            box = self.containers.get(argv[-1])
+            if box is None:
+                return 125, "", "Error: no such container"
+            if "{{.State.Status}}" in argv:
+                return 0, ("running" if box["running"] else "exited") + "\n", ""
+            return 0, box["image"] + "\n", ""
+        if argv[0] == "systemd-run":
+            return 0, "", ""                   # the session can make scopes
         if argv[:2] == ["podman", "rm"]:
             self.containers.pop(argv[-1], None)
             return 0, "", ""
@@ -69,10 +77,14 @@ class FakeHost:
             name, image = argv[argv.index("--name") + 1], argv[argv.index("--image") + 1]
             if image in self.unreachable:
                 return 125, "Error: unable to pull the image"
-            self.containers[name] = {"image": image, "packages": {}}
+            self.containers[name] = {"image": image, "packages": {}, "running": False}
             if on_line:
                 on_line(f"Trying to pull {image}")
             return 0, "done"
+        if argv[0] == "systemd-run":
+            assert argv[1:5] == ["--user", "--scope", "--quiet", "--collect"]
+            argv = argv[argv.index("--") + 1:]
+            self.scoped.append(argv[argv.index("--name") + 1])
         if argv[:2] == ["distrobox", "enter"]:
             code, output, errors = self.entered(argv)
             return code, output + errors
@@ -80,6 +92,7 @@ class FakeHost:
 
     def entered(self, argv):
         box = self.containers[argv[argv.index("--name") + 1]]
+        box["running"] = True                  # distrobox-enter starts what is not running
         script, args = argv[argv.index("-c") + 1], argv[argv.index("-c") + 3:]
         if script == "true":
             return 0, "", ""
@@ -425,6 +438,24 @@ def test_entering_never_makes_a_container(home, host):
     assert container.enter("oboro-missing", "true")[0] == 125
     assert container.enter_capture("oboro-missing", "true")[0] == 125
     assert host.containers == {}
+
+
+def test_an_environment_is_started_in_a_scope_of_its_own(home, host, tmp_path, monkeypatch):
+    container.install(demo_deb(tmp_path))
+    assert host.scoped == [UBUNTU]                     # the first start, and only that one
+    host.containers[UBUNTU]["running"] = False         # the computer was switched off
+    container.upgrade()                                # the daily update is a service
+    assert host.scoped == [UBUNTU, UBUNTU] and host.containers[UBUNTU]["running"]
+    container.upgrade()
+    assert len(host.scoped) == 2                       # it was running; nothing to start
+
+    # Without a session that can make scopes it is started all the same.
+    fake_capture = host.capture
+    monkeypatch.setattr(container, "capture", lambda argv: (1, "", "Failed to connect to bus")
+                        if argv[0] == "systemd-run" else fake_capture(argv))
+    host.containers[UBUNTU]["running"] = False
+    assert container.enter(UBUNTU, "true")[0] == 0
+    assert len(host.scoped) == 2 and host.containers[UBUNTU]["running"]
 
 
 # --- where a file came from -----------------------------------------------------

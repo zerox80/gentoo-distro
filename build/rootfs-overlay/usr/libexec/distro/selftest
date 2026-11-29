@@ -75,6 +75,19 @@ else
     check "chromium flatpak" fail "not installed system-wide"
 fi
 
+# --- software from other distributions ---------------------------------------
+# What the package installer's compatibility environments need: the container
+# tools, the daily update for every user, and the user's own commands on the
+# PATH of the desktop session.
+session_path=$(tr '\0' '\n' < "/proc/$shell_pid/environ" | sed -n 's/^PATH=//p')
+if command -v podman >/dev/null && command -v distrobox >/dev/null &&
+    [ -e /etc/systemd/user/timers.target.wants/oboro-pkg-update.timer ] &&
+    case ":$session_path:" in *":/home/$user/.local/bin:"*) true ;; *) false ;; esac; then
+    check "compatibility environments" ok "podman $(podman --version | awk '{print $3}'), distrobox $(distrobox --version | awk '{print $2}'), daily update enabled, ~/.local/bin on the session's PATH"
+else
+    check "compatibility environments" fail "podman=$(command -v podman) distrobox=$(command -v distrobox) timer=$(ls /etc/systemd/user/timers.target.wants/ 2>/dev/null | xargs) PATH=$session_path"
+fi
+
 # --- scroll shim ------------------------------------------------------------
 if grep -q liblibinput_scroll_shim "/proc/$shell_pid/maps" 2>/dev/null; then
     check "shim loaded" ok "mapped into gnome-shell ($shell_pid)"

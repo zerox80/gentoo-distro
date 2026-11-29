@@ -281,6 +281,9 @@ def _environ() -> dict:
     env = dict(os.environ)
     env.setdefault("USER", _user())       # distrobox enters as $USER
     env["DBX_NON_INTERACTIVE"] = "1"
+    # distrobox passes the environment on. Libraries this system preloads are
+    # not in the environment, and every program there would complain.
+    env.pop("LD_PRELOAD", None)
     return env
 
 
@@ -316,22 +319,51 @@ def container_exists(name: str) -> bool:
     return capture(["podman", "container", "exists", name])[0] == 0
 
 
+def container_state(name: str) -> str:
+    """"running", "exited", ... or "" if there is no such container."""
+    code, output, _ = capture(["podman", "inspect", "--type", "container",
+                               "--format", "{{.State.Status}}", name])
+    return output.strip() if code == 0 else ""
+
+
 def _enter_argv(name: str, script: str, args: tuple[str, ...]) -> list[str]:
     return ["distrobox", "enter", "--name", name, "--no-workdir", "--", "sh", "-c", script, "sh", *args]
+
+
+def start(name: str, on_line=None) -> tuple[int, str]:
+    """Start an environment and wait until it is ready. It gets a scope of its
+    own in the user's session: podman leaves a container's supervisor with
+    whatever started the container, so one started by a service would be
+    stopped when that service ends, together with every program running in
+    it. The daily update is such a service."""
+    argv = _enter_argv(name, "true", ())
+    scope = ["systemd-run", "--user", "--scope", "--quiet", "--collect"]
+    if capture([*scope, "true"])[0] == 0:
+        argv = [*scope, f"--description=Compatibility environment {name}", "--", *argv]
+    return stream(argv, on_line)
 
 
 # distrobox-enter creates a container from its own default image when the one
 # it is asked for does not exist. That must never happen under our names.
 
-def enter(name: str, script: str, *args: str, on_line=None) -> tuple[int, str]:
-    if not container_exists(name):
+def _ready(name: str, on_line=None) -> tuple[int, str]:
+    state = container_state(name)
+    if not state:
         return 125, f"the environment {name} does not exist"
+    return (0, "") if state == "running" else start(name, on_line)
+
+
+def enter(name: str, script: str, *args: str, on_line=None) -> tuple[int, str]:
+    code, output = _ready(name, on_line)
+    if code != 0:
+        return code, output
     return stream(_enter_argv(name, script, args), on_line)
 
 
 def enter_capture(name: str, script: str, *args: str) -> tuple[int, str, str]:
-    if not container_exists(name):
-        return 125, "", f"the environment {name} does not exist"
+    code, output = _ready(name)
+    if code != 0:
+        return code, "", output
     return capture(_enter_argv(name, script, args))
 
 
