@@ -1029,6 +1029,117 @@ def test_window_reports_a_tool_that_fails_without_an_answer():
     assert answers == [{"error": "refused"}]
 
 
+def _gui_parts(*names):
+    """Pieces of the window's module that need no GTK, taken from its source."""
+    import __future__
+    import ast
+    tree = ast.parse((Path(__file__).parents[1] / "gui/oboro_pkg_gui.py").read_text())
+    wanted = [node for node in tree.body
+              if (isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name in names)
+              or (isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id in names
+                                                       for t in node.targets))]
+    scope: dict = {}
+    code = compile(ast.Module(wanted, []), "gui", "exec", flags=__future__.annotations.compiler_flag)
+    exec(code, scope)
+    return {name: scope[name] for name in names}
+
+
+def _checksum_gate():
+    return _gui_parts("ChecksumGate")["ChecksumGate"]()
+
+
+PUBLISHED = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+OTHER = "60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752"
+
+
+def test_a_pasted_checksum_keeps_install_off_until_the_file_is_compared_and_matches():
+    gate = _checksum_gate()
+    assert gate.state == "empty" and not gate.blocks_install        # nothing pasted: nothing to wait for
+    # 1. Pasted, Apply not pressed: installing must not be possible.
+    gate.edited(PUBLISHED)
+    assert gate.state == "unchecked" and gate.blocks_install
+    # 2. Apply pressed, the hashing of a big file still running.
+    assert gate.apply() == PUBLISHED
+    assert gate.state == "comparing" and gate.blocks_install
+    # The answer comes: only now.
+    assert gate.answered(PUBLISHED, {"algorithm": "sha256", "matches": True})
+    assert gate.state == "matches" and not gate.blocks_install
+    # 3. Edited to another checksum without Apply: the old "matches" is gone.
+    gate.edited(OTHER)
+    assert gate.state == "unchecked" and gate.blocks_install and gate.answer is None
+
+
+def test_a_checksum_that_does_not_match_or_is_not_one_keeps_install_off():
+    gate = _checksum_gate()
+    gate.edited(PUBLISHED)
+    gate.apply()
+    gate.answered(PUBLISHED, {"algorithm": "sha256", "matches": False})
+    assert gate.state == "differs" and gate.blocks_install
+    gate.edited("not a checksum at all")
+    gate.apply()
+    gate.answered("not a checksum at all", {"algorithm": None, "matches": None})
+    assert gate.state == "not-a-checksum" and gate.blocks_install
+    gate.edited("   ")                                              # emptied: the user gave up comparing
+    assert gate.state == "empty" and not gate.blocks_install
+
+
+def test_a_comparison_that_fails_is_not_taken_for_a_match():
+    gate = _checksum_gate()
+    gate.edited(PUBLISHED)
+    gate.apply()
+    gate.answered(PUBLISHED, {"error": "No such file or directory"})
+    assert gate.state == "failed" and gate.blocks_install
+
+
+def test_a_late_answer_for_other_text_is_ignored():
+    gate = _checksum_gate()
+    gate.edited(PUBLISHED)
+    first = gate.apply()
+    gate.edited(OTHER)                                              # changed while the first is running
+    assert gate.state == "unchecked" and gate.blocks_install
+    assert gate.answered(first, {"algorithm": "sha256", "matches": True}) is False
+    assert gate.state == "unchecked" and gate.blocks_install        # the old answer says nothing about OTHER
+    second = gate.apply()
+    assert gate.answered(second, {"algorithm": "sha256", "matches": False})
+    assert gate.state == "differs"
+    # The slow answer for the first text arrives last: it must not overwrite the second.
+    assert gate.answered(first, {"algorithm": "sha256", "matches": True}) is False
+    assert gate.state == "differs" and gate.blocks_install
+
+
+def test_the_text_of_the_answer_is_the_text_that_was_compared():
+    gate = _checksum_gate()
+    gate.edited(PUBLISHED)
+    sent = gate.apply()
+    gate.edited(OTHER)
+    gate.edited(PUBLISHED)                                          # back to the same text, still running
+    assert gate.state == "comparing" and gate.blocks_install
+    assert gate.answered(sent, {"algorithm": "sha256", "matches": True})
+    assert gate.state == "matches" and not gate.blocks_install
+    gate.edited(" " + PUBLISHED + "\n")                             # spaces around it are not other text
+    assert gate.state == "matches" and not gate.blocks_install
+
+
+def test_nothing_is_compared_when_the_field_is_empty():
+    gate = _checksum_gate()
+    assert gate.apply() is None and gate.state == "empty"
+
+
+def test_every_state_of_the_comparison_is_explained():
+    parts = _gui_parts("OK", "BAD", "INFO", "verdict_text")
+    verdict_text = parts["verdict_text"]
+    answer = {"algorithm": "sha256", "matches": True}
+    for state in ("unchecked", "comparing", "failed", "not-a-checksum", "matches", "differs"):
+        icon, title, text = verdict_text(state, answer if state != "failed" else {"error": "It broke."})
+        assert icon in (parts["OK"], parts["BAD"], parts["INFO"]) and title and text
+    assert "SHA-256" in verdict_text("matches", answer)[2]
+    assert "Do not install it" in verdict_text("differs", {"algorithm": "sha256", "matches": False})[2]
+    assert "It broke." in verdict_text("failed", {"error": "It broke."})[2]
+    # Whatever keeps installing off says so.
+    for state in ("unchecked", "comparing", "failed", "not-a-checksum"):
+        assert "Installing stays off" in verdict_text(state, {})[2]
+
+
 @needs_bsdtar
 def test_command_line_answers_in_one_line(tmp_path, monkeypatch, capsys):
     from oboro_pkg import __main__ as cli

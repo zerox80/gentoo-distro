@@ -54,6 +54,86 @@ def tool(*arguments: str) -> list[str]:
     return [sys.executable, "-m", "oboro_pkg", *arguments]
 
 
+class ChecksumGate:
+    """Whether installing may go on, as far as a pasted checksum is concerned.
+
+    Whoever pastes the publisher's checksum has said they want the file
+    checked, so the install buttons stay off from the first character until
+    the comparison of exactly that text has come back and says the file
+    matches. An answer belongs to the text that was compared: after the field
+    has changed, the old answer is gone, and a late one for other text is
+    ignored. An empty field asks for nothing. No GTK in here."""
+
+    def __init__(self) -> None:
+        self.text = ""                         # what the field holds now, without outer spaces
+        self.pending: set[str] = set()         # texts sent for comparison, no answer yet
+        self.answer: dict | None = None        # the answer for ``text``, once it is here
+
+    def edited(self, text: str) -> None:
+        """The field changed, for whatever reason."""
+        text = text.strip()
+        if text != self.text:               # a space at the end is not another checksum
+            self.answer = None
+        self.text = text
+
+    def apply(self) -> str | None:
+        """The comparison was asked for. The text to compare, or None if the
+        field is empty."""
+        if not self.text:
+            return None
+        self.pending.add(self.text)
+        self.answer = None
+        return self.text
+
+    def answered(self, text: str, answer: dict) -> bool:
+        """The comparison of ``text`` came back. True if the field still holds
+        that text, so the answer is to be shown."""
+        self.pending.discard(text)
+        if text != self.text:
+            return False
+        self.answer = answer
+        return True
+
+    @property
+    def state(self) -> str:
+        """empty, unchecked, comparing, matches, differs, not-a-checksum or failed."""
+        if not self.text:
+            return "empty"
+        if self.answer is None:
+            return "comparing" if self.text in self.pending else "unchecked"
+        if "matches" not in self.answer:
+            return "failed"                     # the tool gave an error, not an answer
+        if self.answer["matches"] is None:
+            return "not-a-checksum"
+        return "matches" if self.answer["matches"] else "differs"
+
+    @property
+    def blocks_install(self) -> bool:
+        return self.state not in ("empty", "matches")
+
+
+def verdict_text(state: str, answer: dict | None) -> tuple[tuple[str, str | None], str, str]:
+    """(icon, title, text) for the row that says what became of the comparison."""
+    name = ((answer or {}).get("algorithm") or "").upper().replace("SHA", "SHA-")
+    if state == "unchecked":
+        return INFO, "Not compared yet", \
+            "Press Enter or the tick to compare. Installing stays off until the file matches."
+    if state == "comparing":
+        return INFO, "Comparing…", "Installing stays off until the file matches."
+    if state == "failed":
+        return BAD, "The file could not be compared", \
+            f"{(answer or {}).get('error') or 'It did not work.'} Installing stays off."
+    if state == "not-a-checksum":
+        return INFO, "This is not a checksum", \
+            "A checksum is 32, 40, 64 or 128 digits and the letters a to f. Installing stays off " \
+            "until the file matches, or the field is empty."
+    if state == "matches":
+        return OK, "The file matches", f"This is exactly the file this {name} checksum describes."
+    return BAD, "The file does not match", \
+        f"This is not the file this {name} checksum describes. Do not install it; " \
+        "download it again from its publisher."
+
+
 def run_tool(argv: list[str], on_progress, done) -> None:
     """Start the tool and follow it without blocking the window. It prints one
     JSON object per line: progress while it works, and its answer last.
@@ -113,7 +193,7 @@ class Window(Adw.ApplicationWindow):
         self.path = path
         self.analysis: dict = {}
         self.after_reload: tuple[str, bool] | None = None
-        self.wrong_checksum = False
+        self.gate = ChecksumGate()
         self.working = False           # an installation, removal or look at the file is running
 
         self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24,
@@ -198,6 +278,7 @@ class Window(Adw.ApplicationWindow):
     def on_analyzed(self, data: dict) -> None:
         self.analysis = data
         self.working = False
+        self.gate = ChecksumGate()
         self.clear()
         if "name" not in data:
             self.body.append(Adw.StatusPage(icon_name="dialog-warning-symbolic",
@@ -311,52 +392,50 @@ class Window(Adw.ApplicationWindow):
         entry = Adw.EntryRow(title="Paste the publisher's checksum to compare", show_apply_button=True)
         verdict = self.row("", "")
         verdict.set_visible(False)
-        self.wrong_checksum = False
+        gate = self.gate = ChecksumGate()
 
-        def show(result: dict | None) -> None:
+        def render() -> None:
+            """Show what became of the comparison; the install buttons follow it."""
             while (old := getattr(verdict, "mark", None)) is not None:
                 verdict.remove(old)
                 verdict.mark = None
-            self.wrong_checksum = bool(result) and result.get("matches") is False
-            verdict.set_visible(result is not None)
-            if result is not None:
-                name = (result.get("algorithm") or "").upper().replace("SHA", "SHA-")
-                if result.get("matches") is None:
-                    icon, title, text = INFO, "This is not a checksum", \
-                        "A checksum is 32, 40, 64 or 128 digits and the letters a to f."
-                elif result["matches"]:
-                    icon, title, text = OK, "The file matches", \
-                        f"This is exactly the file this {name} checksum describes."
-                else:
-                    icon, title, text = BAD, "The file does not match", \
-                        f"This is not the file this {name} checksum describes. Do not install it; " \
-                        "download it again from its publisher."
-                verdict.set_title(title)
-                verdict.set_subtitle(text)
+            verdict.set_visible(gate.state != "empty")
+            if gate.state != "empty":
+                icon, title, text = verdict_text(gate.state, gate.answer)
+                verdict.set_title(escape(title))
+                verdict.set_subtitle(escape(text))
                 verdict.mark = Gtk.Image.new_from_icon_name(icon[0])
                 if icon[1]:
                     verdict.mark.add_css_class(icon[1])
                 verdict.add_prefix(verdict.mark)
             self.set_buttons_sensitive(not self.working)
 
+        def answered(text: str, answer: dict) -> None:
+            if gate.answered(text, answer):     # not for text that has been changed since
+                render()
+
         def compare(_row) -> None:
-            text = entry.get_text().strip()
-            if not text:
-                show(None)
-                return
-            self.run(tool("checksum", self.path, text), show)
+            text = gate.apply()
+            render()
+            if text is not None:
+                self.run(tool("checksum", self.path, text), lambda answer: answered(text, answer))
+
+        def edited(row) -> None:
+            gate.edited(row.get_text())
+            render()
 
         entry.connect("apply", compare)
-        entry.connect("changed", lambda row: show(None) if not row.get_text().strip() else None)
+        entry.connect("changed", edited)
         group.add(entry)
         group.add(verdict)
         return group
 
     def set_buttons_sensitive(self, sensitive: bool) -> None:
-        """The install buttons stay off while a wrong checksum is on the page."""
+        """The install buttons stay off while a pasted checksum has not been
+        compared, or is not the file's."""
         self.remove_button.set_sensitive(sensitive)
         for button in (self.install_button, self.environment_button):
-            button.set_sensitive(sensitive and not self.wrong_checksum)
+            button.set_sensitive(sensitive and not self.gate.blocks_install)
 
     def busy(self, text: str) -> None:
         self.working = True
