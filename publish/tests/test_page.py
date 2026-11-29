@@ -64,6 +64,18 @@ def test_a_legal_notice_stands_on_the_page_as_it_was_written():
     assert not re.search(r"@[A-Z_0-9]+@", text)
 
 
+def test_the_legal_notice_is_a_closed_link_in_the_footer_and_not_a_card_of_its_own():
+    text = page.render(TEMPLATE, CURRENT, SUM, [OLD], "https://dl.example.org/files", "Who runs this site\n")
+    footer = text[text.index("<footer>"):text.index("</footer>")]
+    assert "<details>" in footer and "<details open" not in text
+    assert "<summary>Legal notice (Impressum)</summary>" in footer
+    assert '<p class="notice">Who runs this site</p>' in footer
+    assert text.count("Who runs this site") == 1
+    assert 'aria-label="Legal notice"' not in text
+    # The older versions stay above the footer.
+    assert text.index("Older versions") < text.index("<footer>")
+
+
 def test_without_a_legal_notice_the_page_has_no_place_for_one():
     text = page.render(TEMPLATE, CURRENT, SUM, [], "https://dl.example.org/files", "  \n")
     assert "Legal notice" not in text
@@ -71,5 +83,6 @@ def test_without_a_legal_notice_the_page_has_no_place_for_one():
 
 def test_an_empty_server_shows_the_legal_notice_too():
     text = page.nothing("Test OS", "Who runs this site\n<second>")
-    assert "Legal notice (Impressum)" in text and "Who runs this site\n&lt;second&gt;" in text
+    assert "<summary>Legal notice (Impressum)</summary>" in text and "<details open" not in text
+    assert "Who runs this site\n&lt;second&gt;" in text
     assert "Legal notice" not in page.nothing("Test OS")

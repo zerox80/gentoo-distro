@@ -575,8 +575,9 @@ remote shell for rsync, `limit = 4000` an upload limit in KiB per second.
 
 A legal notice, where the law asks the operator of a site for one (in
 Germany: an Impressum), is not in the repository either. The text in
-`~/.config/oboro/notice.txt` is put at the foot of every page as it was
-written, line by line; `notice-NAME.txt` is for the server `NAME` alone. The
+`~/.config/oboro/notice.txt` is put at the foot of every page behind a small
+link, "Legal notice (Impressum)", which opens it as it was written, line by
+line; `notice-NAME.txt` is for the server `NAME` alone. The
 menu has an entry to type it in, and `scripts/publish-iso.sh page` puts a
 change on the pages.
 

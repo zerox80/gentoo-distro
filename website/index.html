@@ -57,8 +57,12 @@ code { padding: 2px 6px; }
 a { color: var(--accent); }
 ul { margin: 0; padding-left: 1.2em; }
 li { margin-bottom: 6px; }
-.notice { white-space: pre-line; margin: 0; color: var(--dim); font-size: 0.95rem; }
 footer { color: var(--dim); font-size: 0.9rem; margin-top: 32px; }
+/* The legal notice: a small link in the footer that opens the text below it. */
+footer details { margin-top: 6px; font-size: 0.85rem; }
+footer summary { display: inline; cursor: pointer; color: var(--accent); text-decoration: underline; }
+footer summary::-webkit-details-marker { display: none; }
+.notice { white-space: pre-line; margin: 8px 0 0; }
 </style>
 </head>
 <body>
@@ -106,9 +110,9 @@ footer { color: var(--dim); font-size: 0.9rem; margin-top: 32px; }
     </section>
 
 @OLDER@
-@NOTICE@
     <footer>
         <a href="https://github.com/zerox80/oboro-linux">Source code and documentation</a>
+@NOTICE@
     </footer>
 </main>
 <script>
