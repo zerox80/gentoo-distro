@@ -249,3 +249,13 @@ def test_an_esp_without_a_file_system_has_no_files_to_save(tmp_path, monkeypatch
     machine = FakeMachine(tmp_path, monkeypatch, machine=blank_esp)
     engine.prepare(write_request(tmp_path, confirmed_destroy_windows=True))
     assert machine.ran("mount", "-o", "ro", "/dev/sdb1") == []
+
+
+def test_prepare_refuses_free_space_on_an_mbr_disk_before_touching_anything(tmp_path, monkeypatch):
+    from disks import mbr_linux_disk
+    machine = FakeMachine(tmp_path, monkeypatch, machine=lambda mounts: inventory(mbr_linux_disk()))
+    request = write_request(tmp_path, scenario="alongside", target_disk="/dev/sda")
+    with pytest.raises(InstallError, match="table-not-gpt"):
+        engine.prepare(request)
+    assert not any(c[0] in ("blockdev", "umount", "sgdisk") or c[:2] == ["sfdisk", "--wipe"]
+                   for c in machine.commands)

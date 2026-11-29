@@ -24,11 +24,13 @@ def part(name, size_gib, fstype=None, parttype=LINUX, mountpoints=None, children
 
 
 def disk(name, size_gib, tran, parts=(), rm=False, hotplug=False, ro=False, fstype=None,
-         mountpoints=None):
+         mountpoints=None, table="gpt"):
+    """``table`` is what lsblk reports as PTTYPE; a disk without partitions has none."""
     return {
         "name": name, "path": f"/dev/{name}", "type": "disk", "tran": tran,
         "rm": rm, "hotplug": hotplug, "ro": ro, "size": int(size_gib * GIB),
-        "fstype": fstype, "parttype": None, "partlabel": None,
+        "fstype": fstype, "pttype": table if parts else None,
+        "parttype": None, "partlabel": None,
         "mountpoints": mountpoints or [None], "children": list(parts),
     }
 
@@ -81,3 +83,12 @@ def automounted_usb_ssd(name="sdb"):
     return disk(name, 465, "usb", [
         part(f"{name}1", 465, "exfat", MS_DATA, mountpoints=["/run/media/liveuser/Data"]),
     ], hotplug=True)
+
+
+def mbr_linux_disk(name="sda", with_esp=False):
+    """An old disk with a DOS partition table: Linux root and swap, lots of free
+    space behind them. MBR type codes are what lsblk prints as PARTTYPE."""
+    parts = [part(f"{name}1", 100, "ext4", "0x83"), part(f"{name}2", 8, "swap", "0x82")]
+    if with_esp:
+        parts.append(part(f"{name}3", 1, "vfat", "0xef"))
+    return disk(name, 500, "sata", parts, table="dos")

@@ -124,3 +124,19 @@ Sector size (logical/physical): 512 bytes / 512 bytes
     assert parse_largest_free(listing) == 20109590528
     assert parse_largest_free("") == 0
     assert parse_largest_free("Unpartitioned space /dev/sda: 0 B, 0 bytes, 0 sectors\n") == 0
+
+
+def test_free_space_on_an_mbr_disk_is_refused_because_sgdisk_would_not_save():
+    from disks import mbr_linux_disk
+    req = InstallRequest(Scenario.ALONGSIDE, "/dev/sda")
+    for inv in (inventory(mbr_linux_disk()), inventory(mbr_linux_disk(with_esp=True))):
+        with pytest.raises(LayoutError, match="MBR partition table"):
+            plan_layout(inv, req, LABELS, largest_free_bytes=300 * GIB)
+
+
+def test_replacing_a_partition_on_an_mbr_disk_needs_no_table_change():
+    from disks import mbr_linux_disk
+    inv = inventory(mbr_linux_disk(with_esp=True))
+    req = InstallRequest(Scenario.ALONGSIDE, "/dev/sda", replace_partitions=frozenset({"/dev/sda1"}))
+    layout = plan_layout(inv, req, LABELS, root_partition="/dev/sda1")
+    assert layout.commands == () and layout.reuse_esp == "/dev/sda3"

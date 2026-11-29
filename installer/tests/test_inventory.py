@@ -121,3 +121,20 @@ def test_disk_of_resolves_partitions_and_disks():
     assert inv.disk_of("/dev/nvme0n1p3").path == "/dev/nvme0n1"
     assert inv.disk_of("/dev/sdb").path == "/dev/sdb"
     assert inv.disk_of("/dev/nope") is None
+
+
+def test_partition_table_type_is_read_from_the_disk_node():
+    raw = {"blockdevices": [
+        disk("sda", 100, "sata", [part("sda1", 100, "ext4", LINUX)]),
+        disk("sdb", 100, "sata", [part("sdb1", 100, "ext4", "0x83")], table="DOS"),
+        disk("sdc", 100, "sata"),
+        {"name": "sdd", "type": "disk", "size": 1},       # an lsblk without PTTYPE
+    ]}
+    sda, sdb, sdc, sdd = from_lsblk_json(json.dumps(raw)).disks
+    assert (sda.table, sdb.table, sdc.table, sdd.table) == ("gpt", "dos", "", "")
+    assert (sda.table_label, sdb.table_label, sdd.table_label) == ("GPT", "MBR", "unknown")
+
+
+def test_lsblk_is_asked_for_the_partition_table_type():
+    from diskguard.inventory import LSBLK_COLUMNS
+    assert "PTTYPE" in LSBLK_COLUMNS.split(",")

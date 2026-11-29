@@ -187,6 +187,14 @@ def _alongside_blockers(inv: Inventory, req: InstallRequest, target: Disk) -> li
             "bios-dualboot-unsupported: installing next to Windows on a BIOS "
             "machine would overwrite the Windows boot code in the MBR"
         )
+    if not req.replace_partitions and target.table != "gpt":
+        # Free space is claimed with sgdisk, which silently refuses to save on a
+        # disk that is not GPT unless told to convert it. We never do that.
+        blockers.append(
+            f"table-not-gpt: {target.path} uses a {target.table_label} partition "
+            "table; installing next to what is there needs GPT, and the installer "
+            "never converts a partition table"
+        )
     for path in sorted(req.replace_partitions | req.shrink_partitions):
         part = inv.partition(path)
         if part is None or part.disk != target.path:

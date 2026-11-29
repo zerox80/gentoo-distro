@@ -190,3 +190,24 @@ def test_an_external_disk_with_an_esp_and_bitlocker_elsewhere_asks_for_the_recov
     needed = {c.key for c in confirmations_for(inv, USB, choice)}
     assert needed == {"erase", "windows", "recovery-key"}
     assert evaluate(inv, request_from_raw(build_request(USB, choice, needed), UEFI)).allowed
+
+
+def test_free_space_is_offered_on_gpt_disks_only():
+    from disks import mbr_linux_disk
+    gpt = inventory(disk("sda", 500, "sata", [part("sda1", 100, "ext4", LINUX)]))
+    assert keys(choices_for(gpt, "/dev/sda", UEFI, 300 * GIB)) == ["free-space", "whole-disk"]
+    mbr = inventory(mbr_linux_disk())
+    assert keys(choices_for(mbr, "/dev/sda", UEFI, 300 * GIB)) == ["whole-disk"]
+    assert "MBR partition table" in disk_summary(mbr.disk("/dev/sda"))
+    assert "MBR" not in disk_summary(gpt.disk("/dev/sda"))
+
+
+def test_replacing_a_partition_stays_possible_on_an_mbr_disk_with_an_esp():
+    from disks import mbr_linux_disk
+    mbr = inventory(mbr_linux_disk(with_esp=True))
+    assert keys(choices_for(mbr, "/dev/sda", UEFI, 300 * GIB)) == ["replace:/dev/sda1", "whole-disk"]
+
+
+def test_an_external_disk_does_not_mention_its_table_type():
+    stick = inventory(disk("sdb", 64, "usb", [part("sdb1", 64, "vfat", "0xc")], hotplug=True, table="dos"))
+    assert "MBR" not in disk_summary(stick.disk("/dev/sdb"))

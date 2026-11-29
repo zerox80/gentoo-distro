@@ -318,3 +318,37 @@ def test_the_esp_of_an_erased_disk_is_backed_up_first(scenario, name, tran):
     assert plan.backup_esps == (f"/dev/{name}p1",)
     no_esp = windows_and_a_linux_disk(second_has_esp=False)
     assert protection_plan(no_esp, InstallRequest(Scenario.WHOLE_DISK, "/dev/nvme1n1")).backup_esps == ()
+
+
+# --- installing into free space needs a GPT disk ------------------------------
+
+def test_free_space_on_an_mbr_disk_is_refused_not_converted():
+    from disks import mbr_linux_disk
+    inv = inventory(mbr_linux_disk())
+    verdict = evaluate(inv, InstallRequest(Scenario.ALONGSIDE, "/dev/sda"))
+    assert codes(verdict.blockers) == {"table-not-gpt"}
+    assert "MBR" in verdict.blockers[0] and "never converts" in verdict.blockers[0]
+
+
+def test_free_space_on_a_disk_with_an_unknown_table_type_is_refused_too():
+    raw = disk("sda", 500, "sata", [part("sda1", 100, "ext4", LINUX)], table="")
+    verdict = evaluate(inventory(raw), InstallRequest(Scenario.ALONGSIDE, "/dev/sda"))
+    assert codes(verdict.blockers) == {"table-not-gpt"} and "unknown" in verdict.blockers[0]
+
+
+def test_free_space_on_a_gpt_disk_is_fine():
+    inv = inventory(disk("sda", 500, "sata", [part("sda1", 100, "ext4", LINUX)]))
+    assert evaluate(inv, InstallRequest(Scenario.ALONGSIDE, "/dev/sda")).allowed
+
+
+def test_replacing_a_partition_never_touches_the_table_so_mbr_is_fine():
+    from disks import mbr_linux_disk
+    inv = inventory(mbr_linux_disk(with_esp=True))
+    req = InstallRequest(Scenario.ALONGSIDE, "/dev/sda", replace_partitions=frozenset({"/dev/sda1"}))
+    assert evaluate(inv, req).allowed
+
+
+def test_erasing_a_whole_mbr_disk_is_fine():
+    from disks import mbr_linux_disk
+    req = InstallRequest(Scenario.WHOLE_DISK, "/dev/sda", confirmed_erase_of="/dev/sda")
+    assert evaluate(inventory(mbr_linux_disk()), req).allowed

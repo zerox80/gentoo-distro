@@ -85,6 +85,8 @@ def disk_summary(disk: Disk) -> str:
         facts.append("contains data")
     else:
         facts.append("empty")
+    if disk.partitions and disk.table != "gpt" and not disk.is_external:
+        facts.append(f"{disk.table_label} partition table: its free space cannot be used")
     if disk.user_mounts:
         facts.append("mounted by the desktop, unmounted before installing")
     return " · ".join(facts)
@@ -115,7 +117,8 @@ def choices_for(inv: Inventory, disk_path: str, firmware: Firmware, free_bytes: 
     uefi = firmware is Firmware.UEFI
     if disk.has_data and uefi and len(disk.esps) <= 1:
         needed = MIN_ROOT_BYTES + (0 if disk.esps else ESP_SIZE_MIB * 1024**2)
-        if free_bytes >= needed:
+        # Free space is claimed with sgdisk, which only works on a GPT disk.
+        if free_bytes >= needed and disk.table == "gpt":
             out.append(Choice(
                 key="free-space",
                 scenario=Scenario.ALONGSIDE,

@@ -12,7 +12,7 @@ import subprocess
 from dataclasses import dataclass, field
 
 LSBLK_COLUMNS = (
-    "NAME,PATH,TYPE,TRAN,RM,HOTPLUG,RO,SIZE,MODEL,FSTYPE,PARTTYPE,PARTLABEL,MOUNTPOINTS"
+    "NAME,PATH,TYPE,TRAN,RM,HOTPLUG,RO,SIZE,MODEL,FSTYPE,PTTYPE,PARTTYPE,PARTLABEL,MOUNTPOINTS"
 )
 
 # GPT partition type GUIDs (lower case) and their MBR counterparts.
@@ -118,6 +118,8 @@ class Disk:
     # (a file system on the whole disk, a whole-disk LUKS or LVM). Mounts of
     # partitions are on the partitions.
     mountpoints: tuple[str, ...] = ()
+    # Partition table type as lsblk reports it ("gpt", "dos"); empty if unknown.
+    table: str = ""
 
     @property
     def is_external(self) -> bool:
@@ -160,6 +162,10 @@ class Disk:
         """True for the disk we are running from: the live medium or the host
         system. A mount by the user's desktop does not count, see ``user_mounts``."""
         return bool(self.system_mounts)
+
+    @property
+    def table_label(self) -> str:
+        return {"gpt": "GPT", "dos": "MBR", "": "unknown"}.get(self.table, self.table.upper())
 
     @property
     def in_use_reason(self) -> str:
@@ -276,6 +282,7 @@ def from_lsblk_json(text: str) -> Inventory:
                 partitions=tuple(_collect_partitions(node, path)),
                 model=(node.get("model") or "").strip(),
                 mountpoints=_disk_level_mounts(node),
+                table=(node.get("pttype") or "").lower(),
             )
         )
     return Inventory(tuple(disks))

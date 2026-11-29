@@ -133,6 +133,12 @@ def plan_layout(
                 f"{target.path} has no free region of at least {needed} bytes; "
                 "shrink a partition first (a BitLocker volume from inside Windows)"
             )
+        if target.table != "gpt":
+            # sgdisk would only change the table in memory and not save it.
+            raise LayoutError(
+                f"{target.path} uses a {target.table_label} partition table; installing "
+                "next to what is there needs GPT, and the installer never converts one"
+            )
         sgdisk: list[str] = ["sgdisk"]
         if reuse_esp is None:
             sgdisk += [
