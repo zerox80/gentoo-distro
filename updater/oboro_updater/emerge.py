@@ -98,20 +98,39 @@ def parse_progress(line: str) -> tuple[str, int, int, str] | None:
     return step.lower(), int(current), int(total), f"{name} {version}".strip()
 
 
-_FAILED = re.compile(r"^\s+\(([^,\s]+)[,\s].*scheduled for merge\)")
+# Portage prints the --keep-going summary through eerror, so every line starts
+# with " * ". The heading is "The following package has failed ..." for one
+# package and "The following 2 packages have failed ..." (wrapped at 72
+# columns, so "postinst:" lands on a line of its own) for more.
+_STAR = re.compile(r"^\s*\*\s?")
+_FAILED_HEADING = re.compile(r"\b(?:packages have|package has) failed to build")
+_FAILED = re.compile(r"^\s*\(([^,\s]+)[,\s].*scheduled for merge\)")
+_COMPLETED = re.compile(r"^>>> Completed \(\d+ of \d+\) ")
 
 
 def parse_failed(output: str) -> list[str]:
-    """Packages emerge gave up on, from the summary --keep-going prints."""
-    failed, collecting = [], False
-    for line in output.splitlines():
-        if "packages have failed to build" in line:
-            collecting = True
+    """Packages emerge gave up on, from the summary --keep-going prints: the
+    heading, an empty line, one entry per package, an empty line."""
+    failed, collecting, found = [], False, 0
+    for raw in output.splitlines():
+        line = _STAR.sub("", raw, count=1)
+        if _FAILED_HEADING.search(line):
+            collecting, found = True, 0
             continue
-        if collecting:
-            match = _FAILED.match(line)
-            if match:
-                failed.append(_split(match.group(1))[0])
-            elif line.strip() and not line.startswith(" "):
-                collecting = False
+        if not collecting:
+            continue
+        match = _FAILED.match(line)
+        text = line.strip()
+        if match:
+            failed.append(_split(match.group(1))[0])
+            found += 1
+        elif not text:
+            collecting = found == 0     # the empty line after the entries ends it
+        elif not text.startswith("'") and text != "postinst:":
+            collecting = False          # something else
     return failed
+
+
+def merged_count(output: str) -> int:
+    """How many packages emerge reports as installed."""
+    return sum(1 for line in output.splitlines() if _COMPLETED.match(line))

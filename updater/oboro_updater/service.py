@@ -28,6 +28,11 @@ class UpdateError(Exception):
     """An update step failed in a way the user should be told about."""
 
 
+def tail(output: str, lines: int = 6) -> str:
+    """The last few lines of a command's output, for an error message."""
+    return "\n".join([l for l in output.strip().splitlines() if l.strip()][-lines:])
+
+
 def run_logged(argv: list[str], on_line=None) -> tuple[int, str]:
     """Run a command, append its output to the log, return (code, output)."""
     state.LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -164,8 +169,8 @@ class Updater:
                 return self.status
             work = saved or {"started_at": state.now(), "snapshot": None, "phase": None}
             start = state.PHASES.index(state.next_phase(work.get("phase")))
-            self.publish(error=None, failed_packages=[], finished_at=None,
-                         snapshot=work.get("snapshot"))
+            self.publish(error=None, failed_packages=work.get("failed_packages", []),
+                         finished_at=None, snapshot=work.get("snapshot"))
             try:
                 for phase in state.PHASES[start:]:
                     # Recorded first: after a power cut this is the phase to redo.
@@ -223,8 +228,13 @@ class Updater:
         code, output = self.run(emerge.install_argv(), self._progress("Installing updates"))
         failed = emerge.parse_failed(output)
         if code != 0 and not failed:
-            tail = [l for l in output.strip().splitlines() if l.strip()][-6:]
-            raise UpdateError("The updates could not be installed:\n" + "\n".join(tail))
+            if not emerge.merged_count(output):
+                raise UpdateError("The updates could not be installed:\n" + tail(output))
+            # Something was installed and the summary was not recognised.
+            # Stopping here would skip the finishing steps for what was installed.
+            failed = ["Some packages"]
+        work["failed_packages"] = failed
+        state.write_json(state.STATE_FILE, work, mode=0o600)
         self.publish(failed_packages=failed)
 
     def _phase_finishing(self, work: dict, resume: bool) -> None:

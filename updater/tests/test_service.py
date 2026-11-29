@@ -4,6 +4,7 @@ import json
 import pytest
 
 from oboro_updater import service, state
+from portage_output import ONE_FAILED, TWO_FAILED
 
 PENDING = "[binary     U  ] dev-libs/glib-2.86.3-1:2::gentoo [2.86.2:2::gentoo] 5,112 KiB\n"
 NOTHING = "Total: 0 packages, Size of downloads: 0 KiB\n"
@@ -183,15 +184,30 @@ def test_a_failed_download_is_reported_and_not_retried_at_every_boot(machine):
     assert not state.STATE_FILE.exists()
 
 
-def test_packages_that_fail_do_not_stop_the_others(machine):
-    machine.results["emerge --keep-going"] = (1, """
-The following packages have failed to build, install, or execute postinst:
-
- (app-misc/bad-2:0/0::oboro, ebuild scheduled for merge), Log file:
-""")
+@pytest.mark.parametrize("output, names", [
+    (TWO_FAILED, ["app-misc/bad", "dev-libs/worse"]),
+    (ONE_FAILED, ["app-misc/bad"]),
+], ids=["two failed", "one failed"])
+def test_packages_that_fail_do_not_stop_the_others(machine, output, names):
+    machine.results["emerge --keep-going"] = (1, output)
+    machine.pretend = NOTHING
     status = updater(machine).apply()
-    assert status["phase"] == "done" and status["failed_packages"] == ["app-misc/bad"]
-    assert machine.ran("flatpak update")
+    assert status["phase"] == "done" and status["failed_packages"] == names
+    # The finishing steps still ran for what was installed.
+    assert machine.ran("@preserved-rebuild") and machine.ran("flatpak update")
+    assert not state.STATE_FILE.exists()
+
+
+def test_a_failure_that_cannot_be_read_does_not_hide_what_was_installed(machine):
+    """If Portage's summary is not recognised, one package that merged is
+    reason enough to go on to the finishing steps."""
+    machine.results["emerge --keep-going"] = (
+        1, ">>> Completed (1 of 2) sys-apps/ok-1::gentoo\n>>> Emerging (2 of 2) app-misc/bad-2::oboro\n"
+           " * something Portage has not said before\n")
+    machine.pretend = NOTHING
+    status = updater(machine).apply()
+    assert status["phase"] == "done" and status["failed_packages"] == ["Some packages"]
+    assert machine.ran("@preserved-rebuild")
 
 
 def test_an_installation_that_cannot_start_is_a_failure(machine):
@@ -231,3 +247,13 @@ def test_a_restore_point_never_carries_on_with_the_update_it_undoes(machine):
     status = service.Updater(run=in_restore_point, sleep=lambda s: None).apply(resume=True)
     assert not any("emerge" in c for c in calls)
     assert not state.STATE_FILE.exists() and status["phase"] != "done"
+
+
+def test_the_failed_packages_survive_a_power_cut_before_the_finishing_phase(machine):
+    machine.results["emerge --keep-going"] = (1, ONE_FAILED)
+    machine.power_cut_at = "flatpak update"
+    with pytest.raises(KeyboardInterrupt):
+        updater(machine).apply()
+    after = Machine()
+    after.pretend = NOTHING
+    assert updater(after).apply(resume=True)["failed_packages"] == ["app-misc/bad"]

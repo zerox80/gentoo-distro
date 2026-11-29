@@ -1,4 +1,5 @@
 from oboro_updater import emerge
+from portage_output import ONE_FAILED, TWO_FAILED
 
 PRETEND = """
 These are the packages that would be merged, in order:
@@ -61,19 +62,28 @@ def test_progress_lines():
 
 
 def test_failed_packages_are_read_from_the_keep_going_summary():
-    output = """>>> Completed (2 of 3) sys-apps/ok-1::gentoo
- * Messages for package app-misc/bad-2:
-
-The following packages have failed to build, install, or execute postinst:
-
- (app-misc/bad-2:0/0::oboro, ebuild scheduled for merge), Log file:
-  '/var/tmp/portage/app-misc/bad-2/temp/build.log'
- (dev-libs/worse-1.2-r1:0/0::gentoo, binary scheduled for merge)
-
- * GNU info directory index is up-to-date.
-"""
-    assert emerge.parse_failed(output) == ["app-misc/bad", "dev-libs/worse"]
+    assert emerge.parse_failed(TWO_FAILED) == ["app-misc/bad", "dev-libs/worse"]
     assert emerge.parse_failed(">>> Completed (3 of 3) x/y-1::gentoo\n") == []
+
+
+def test_a_single_failed_package_is_found_too():
+    assert emerge.parse_failed(ONE_FAILED) == ["app-misc/bad"]
+
+
+def test_dependency_listings_after_the_summary_are_not_failed_packages():
+    """Portage prints "(cat/pkg, ebuild scheduled for merge) pulled in by"
+    when it explains a conflict; that is not a failure."""
+    output = ONE_FAILED + """
+  (dev-libs/other-3:0/0::gentoo, ebuild scheduled for merge) pulled in by
+    dev-libs/thing-1 requires >=dev-libs/other-3
+"""
+    assert emerge.parse_failed(output) == ["app-misc/bad"]
+
+
+def test_installed_packages_are_counted_from_the_progress_lines():
+    assert emerge.merged_count(TWO_FAILED) == 1
+    assert emerge.merged_count(">>> Emerging (1 of 1) a/b-1::gentoo\n") == 0
+    assert emerge.merged_count("") == 0
 
 
 def test_looking_and_installing_use_the_same_package_selection():
