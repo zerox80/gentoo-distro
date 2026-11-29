@@ -1,4 +1,7 @@
-app-admin/calamares
+# Tools the installer's helper calls (oboro_installer, diskguard).
 sys-apps/gptfdisk
 sys-boot/os-prober
 sys-fs/squashfs-tools
+# What the installer's window links against (Flutter's GTK 3 embedder).
+x11-libs/gtk+:3
+media-libs/libepoxy

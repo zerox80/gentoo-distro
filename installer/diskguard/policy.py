@@ -18,9 +18,9 @@ from enum import Enum
 from .inventory import Disk, Inventory
 
 # Smallest disk that is erased and used completely (whole disk, external disk).
-# The same figure as `requiredStorage` in Calamares' welcome.conf, which only
-# checks that *some* disk is that big, not the one chosen. It must cover the
-# installer's ESP and minimum root partition (see oboro_installer.layout).
+# The installer offers no smaller disk, and diskguard refuses one. It must
+# cover the installer's ESP and minimum root partition (see
+# oboro_installer.layout).
 MIN_TARGET_DISK_BYTES = 20 * 1024**3
 
 

@@ -55,6 +55,8 @@ build_stage() { # <stage> <tag>
         --build-arg PORTAGE_TAG="$PORTAGE_TAG" \
         --build-arg JOBS="$JOBS" \
         --build-arg KERNEL="$KERNEL" \
+        --build-arg FLUTTER_VERSION="$FLUTTER_VERSION" \
+        --build-arg FLUTTER_SHA256="$FLUTTER_SHA256" \
         --file build/Containerfile .
 }
 

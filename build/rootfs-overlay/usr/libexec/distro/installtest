@@ -2,22 +2,30 @@
 # Runs one unattended installation inside the test VM and reports on the first
 # serial port. Lines start with DISTRO-INSTALLTEST; the last one is PASS or FAIL.
 #
-# The credential names the scenario and, after plus signs, optional software
-# to install with it, for example "isolated+multimedia+nvidia-current". The
-# disks are found by the serial numbers the harness gives them, never by
+# It talks to the installer's helper exactly the way the installer's window
+# does (installer/app/lib/backend/helper_backend.dart): the same requests, the
+# same checks, the same installation. Only the clicks are left out.
+#
+# Credentials (QEMU: -smbios type=11,value=io.systemd.credential:NAME=VALUE):
+#   distro.installtest    the scenario and, after plus signs, optional
+#                         software, for example "isolated+multimedia"
+#   distro.installsystem  locale,layout,variant,timezone, for example
+#                         "de_DE.UTF-8,de,nodeadkeys,Europe/Berlin"
+#                         (default: en_US.UTF-8,us,,UTC)
+#
+# The disks are found by the serial numbers the harness gives them, never by
 # guessing device names:
 #   OBOROTARGET  the disk to install to (isolated, whole-disk)
 #   WINDOWS      the simulated Windows disk (target of "alongside")
 out=/dev/ttyS0
 say() { echo "DISTRO-INSTALLTEST: $*" > "$out"; }
-dir=/run/oboro-installer
-export PYTHONPATH=/usr/lib/oboro-installer
 
 wanted=$(cat /run/credentials/@system/distro.installtest 2>/dev/null)
+system=$(cat /run/credentials/@system/distro.installsystem 2>/dev/null)
 scenario=${wanted%%+*}
 extras=""
-case "$wanted" in *+*) extras=$(echo "${wanted#*+}" | sed 's/+/", "/g; s/^/"/; s/$/"/') ;; esac
-say "START scenario=${scenario:-missing} extras=[${extras}]"
+case "$wanted" in *+*) extras=${wanted#*+} ;; esac
+say "START scenario=${scenario:-missing} extras=${extras:-none} system=${system:-default}"
 
 find_disk() { # <serial>
     local link
@@ -44,57 +52,104 @@ case "$scenario" in
 esac
 [ -n "$target" ] || finish FAIL "target disk not found"
 
+export PYTHONPATH=/usr/lib/oboro-installer
 python3 -m diskguard | while read -r line; do say "SCAN $line"; done
 
 # The confirmations a user would give for this scenario, and no more: an
 # isolated installation gets none, and nobody ever agrees to destroy Windows.
-mkdir -p "$dir"
-case "$scenario" in
-    isolated)   erase="\"$target\""; key=false ;;
-    whole-disk) erase="\"$target\""; key=true ;;
-    alongside)  erase=null; key=true ;;
-esac
-cat > "$dir/request.json" <<JSON
-{"scenario": "$scenario", "target_disk": "$target", "confirmed_erase_of": $erase,
- "confirmed_destroy_windows": false, "recovery_key_confirmed": $key, "extras": [$extras]}
-JSON
-say "REQUEST $(tr -d '\n' < "$dir/request.json")"
-verdict=$(python3 -m oboro_installer check 2>&1 | tr -d '\n')
-say "CHECK $verdict"
+python3 - "$scenario" "$target" "$extras" "$system" <<'PY' 2>&1 | while IFS= read -r line; do say "$line"; done
+import json, subprocess, sys
 
-# The test runs the installer's own configuration, with only the sequence and
-# the test user swapped in.
-cp -rf /usr/lib/oboro-installer/calamares/config/. /etc/calamares/
-cp -f /usr/lib/oboro-installer/calamares/test/settings.conf /etc/calamares/settings.conf
-cp -f /usr/lib/oboro-installer/calamares/test/modules/*.conf /etc/calamares/modules/
-mkdir -p "$dir/xdg" && chmod 700 "$dir/xdg"
-export QT_QPA_PLATFORM=offscreen XDG_RUNTIME_DIR="$dir/xdg" HOME=/root LANG=C.UTF-8
-calamares -d > "$dir/calamares.log" 2>&1 &
-pid=$!
+scenario, target, extras, system = sys.argv[1:5]
+locale, layout, variant, timezone = (system.split(",") + ["", "", "", ""])[:4] if system else \
+    ("en_US.UTF-8", "us", "", "UTC")
+settings = {"locale": locale, "layout": layout, "variant": variant, "timezone": timezone,
+            "hostname": "oboro-test", "fullname": "Test User", "username": "tester",
+            "autologin": True}
+# The self-test of the installed system checks that this password opens it.
+password = "Oboro-Test-1"
 
-result="" detail=""
-for ((waited = 0; waited < 2400; waited += 3)); do
-    sleep 3
-    if grep -q '"verified": true' "$dir/state.json" 2>/dev/null; then
-        result=PASS detail="installation finished and verified"; break
-    fi
-    if grep -q '"verified": false' "$dir/state.json" 2>/dev/null; then
-        result=FAIL detail="safety verification failed"; break
-    fi
-    if grep -q 'Installation failed' "$dir/calamares.log" 2>/dev/null; then
-        result=FAIL detail="a job failed"; break
-    fi
-    if grep -q 'STARTUP: failed modules' "$dir/calamares.log" 2>/dev/null; then
-        result=FAIL detail="the installer could not load its modules"; break
-    fi
-    if ! kill -0 "$pid" 2>/dev/null; then
-        result=FAIL detail="calamares exited early"; break
-    fi
-done
-[ -n "$result" ] || { result=FAIL; detail="timeout"; }
-kill "$pid" 2>/dev/null
+helper = subprocess.Popen(["/usr/libexec/oboro-installer/helper"], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, text=True, bufsize=1)
+ids = iter(range(1, 1000))
 
-if [ "$result" = PASS ]; then
+
+def call(method, params=None):
+    ident = next(ids)
+    helper.stdin.write(json.dumps({"id": ident, "method": method, "params": params or {}}) + "\n")
+    helper.stdin.flush()
+    while True:
+        line = helper.stdout.readline()
+        if not line:
+            print("RESULT FAIL the helper stopped")
+            sys.exit(0)
+        message = json.loads(line)
+        if message.get("id") == ident:
+            if "error" in message:
+                print(f"RESULT FAIL {method}: {message['error']}")
+                sys.exit(0)
+            return message["result"]
+
+
+hello = call("hello")
+print(f"HELLO {hello['distro_name']} {hello['distro_version']} firmware={hello['firmware']}")
+problems = call("check-settings", {"settings": settings, "password": password})["problems"]
+print(f"SETTINGS {json.dumps(settings)} problems={problems}")
+if problems:
+    print(f"RESULT FAIL the settings were refused: {problems}")
+    sys.exit(0)
+
+scan = call("scan")
+disk = next((d for d in scan["disks"] if d["path"] == target), None)
+if disk is None:
+    print(f"RESULT FAIL the helper does not list {target}")
+    sys.exit(0)
+keys = {"isolated": "isolated", "whole-disk": "whole-disk", "alongside": "free-space"}
+choice = next((c for c in disk["choices"] if c["key"] == keys[scenario]), None)
+if choice is None:
+    print(f"RESULT FAIL {target} offers no {keys[scenario]}: {[c['key'] for c in disk['choices']]}")
+    sys.exit(0)
+ticks = {c["key"] for c in choice["confirmations"]} - {"windows"}
+request = {
+    "scenario": choice["scenario"],
+    "target_disk": target,
+    "confirmed_erase_of": target if "erase" in ticks else None,
+    "confirmed_destroy_windows": False,
+    "recovery_key_confirmed": "recovery-key" in ticks,
+    "target_identity": disk["identity"],
+}
+if extras:
+    request["extras"] = extras.split("+")
+print(f"REQUEST {json.dumps(request)}")
+verdict = call("check", {"request": request})
+print(f"CHECK {json.dumps(verdict)}")
+
+call("install", {"request": request, "settings": settings, "password": password})
+shown = -1
+while True:
+    line = helper.stdout.readline()
+    if not line:
+        print("RESULT FAIL the helper stopped during the installation")
+        sys.exit(0)
+    event = json.loads(line)
+    if event.get("event") == "progress":
+        percent = int(event["fraction"] * 100)
+        if percent // 10 != shown // 10 or event["step"] in ("configure", "verify", "finish") and percent != shown:
+            shown = percent
+            print(f"PROGRESS {percent}% {event['step']} {event.get('detail', '')}")
+    elif event.get("event") == "finished":
+        if event["ok"]:
+            print("RESULT PASS installation finished and verified")
+        else:
+            print(f"RESULT FAIL in step {event['step']}: " + event["message"].replace("\n", " | "))
+        break
+helper.stdin.close()
+helper.wait(timeout=60)
+PY
+
+dir=/run/oboro-installer
+if grep -q '"verified": true' "$dir/state.json" 2>/dev/null &&
+   grep -a -q 'installation finished and verified' "$dir/install.log" 2>/dev/null; then
     python3 - "$dir/state.json" <<'PY' | while read -r line; do say "INFO $line"; done
 import json, sys
 s = json.load(open(sys.argv[1]))
@@ -108,10 +163,8 @@ print("protected partitions verified", len(s["protected"]))
 print("additional software", " ".join(s.get("extras_installed", [])) or "none")
 print("extra kernel arguments", " ".join(s.get("kernel_args", [])) or "none")
 PY
-else
-    python3 -m oboro_installer abort 2>&1 | while read -r line; do say "ABORT $line"; done
-    grep -a -A3 -E 'ERROR|Installation failed|WARNING' "$dir/calamares.log" | tail -n 24 | cut -c1-300 |
-        while read -r line; do say "LOG $line"; done
-    tail -n 25 "$dir/install.log" 2>/dev/null | cut -c1-300 | while read -r line; do say "INSTALL $line"; done
+    grep -a -E 'system configured|verify:' "$dir/install.log" | cut -c1-300 | while read -r line; do say "INFO $line"; done
+    finish PASS "installation finished and verified"
 fi
-finish "$result" "$detail"
+tail -n 40 "$dir/install.log" 2>/dev/null | cut -c1-300 | while read -r line; do say "INSTALL $line"; done
+finish FAIL "the installation did not finish"

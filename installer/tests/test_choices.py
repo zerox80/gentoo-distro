@@ -228,13 +228,8 @@ def test_a_disk_of_the_minimum_size_is_offered():
     assert keys(choices_for(inv, USB, UEFI, 0)) == ["isolated"]
 
 
-def test_the_size_limits_agree_with_each_other_and_with_calamares():
-    import re
-    from pathlib import Path
+def test_the_size_limits_agree_with_each_other():
     from diskguard import MIN_TARGET_DISK_BYTES
     from oboro_installer.layout import ESP_SIZE_MIB, MIN_ROOT_BYTES
     # A disk that passes must hold the ESP and a root partition the layout accepts.
     assert MIN_ROOT_BYTES + ESP_SIZE_MIB * 1024**2 <= MIN_TARGET_DISK_BYTES
-    welcome = Path(__file__).resolve().parents[1] / "calamares/config/modules/welcome.conf"
-    required_gib = float(re.search(r"^\s*requiredStorage:\s*([\d.]+)", welcome.read_text(), re.M).group(1))
-    assert required_gib * 1024**3 == MIN_TARGET_DISK_BYTES

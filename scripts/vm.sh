@@ -61,21 +61,24 @@ vm_credential() { # <name> <value>
 # vm_overlay <workdir>: hand the working tree's installer files and system
 # files to the live system, which lays them over its own at boot. For trying a
 # change without rebuilding the ISO; such a run does not test the ISO as built.
+# The installer's window comes along when it has been built
+# (scripts/flutter.sh build linux --release).
 vm_overlay() {
+    local app=installer/app/build/linux/x64/release/bundle app_args=()
+    [ -x "$app/oboro-installer" ] &&
+        app_args=(--transform "s,^$app,usr/lib/oboro-installer/app," "$app")
     tar -cf "$1/overlay.tar" --owner=0 --group=0 --exclude=__pycache__ \
         --transform 's,^installer/diskguard,usr/lib/oboro-installer/diskguard,' \
         --transform 's,^installer/oboro_installer,usr/lib/oboro-installer/oboro_installer,' \
-        --transform 's,^installer/calamares,usr/lib/oboro-installer/calamares,' \
-        --transform 's,^installer/wizard,usr/lib/oboro-installer/wizard,' \
         --transform 's,^updater/oboro_updater,usr/lib/oboro-updater/oboro_updater,' \
         --transform 's,^updater/gui,usr/lib/oboro-updater/gui,' \
         --transform 's,^pkgtool/oboro_pkg,usr/lib/oboro-pkg/oboro_pkg,' \
         --transform 's,^pkgtool/gui,usr/lib/oboro-pkg/gui,' \
         --transform 's,^scroll/oboro_scroll,usr/lib/oboro-scroll/oboro_scroll,' \
         --transform 's,^scroll/gui,usr/lib/oboro-scroll/gui,' \
-        installer/diskguard installer/oboro_installer installer/calamares installer/wizard \
+        installer/diskguard installer/oboro_installer \
         updater/oboro_updater updater/gui pkgtool/oboro_pkg pkgtool/gui \
-        scroll/oboro_scroll scroll/gui \
+        scroll/oboro_scroll scroll/gui "${app_args[@]}" \
         -C build/rootfs-overlay .
     VM_ARGS+=(-fw_cfg "name=opt/oboro/overlay.tar,file=$1/overlay.tar")
     vm_credential distro.overlay 1

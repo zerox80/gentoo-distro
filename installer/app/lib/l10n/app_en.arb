@@ -1,0 +1,486 @@
+{
+  "@@locale": "en",
+  "appTitle": "Install {distro}",
+  "@appTitle": {
+    "placeholders": {
+      "distro": {
+        "type": "String"
+      }
+    }
+  },
+  "sidebarSafe": "Nothing on your disks changes until you confirm on the last page.",
+  "stepLanguage": "Language",
+  "stepKeyboard": "Keyboard",
+  "stepTimezone": "Time Zone",
+  "stepDisk": "Disk",
+  "stepSoftware": "Software",
+  "stepAccount": "Account",
+  "stepSummary": "Summary",
+  "stepInstall": "Installation",
+  "back": "Back",
+  "next": "Next",
+  "close": "Close",
+  "retry": "Try Again",
+  "searchClear": "Clear search",
+  "loadingTitle": "Getting ready…",
+  "loadingBody": "Looking at the disks of this computer.",
+  "alreadyRunningTitle": "The installer is already running",
+  "alreadyRunningBody": "An installation is under way in another window. A second installer would interfere with it, so none was started. If you cannot find that window, give it a few minutes; if nothing changes, restart the computer.",
+  "helperFailedTitle": "The installer could not start",
+  "helperFailedBody": "The part of the installer that works on the disks did not answer. Nothing was changed on this computer.",
+  "welcomeTitle": "Welcome to {distro}",
+  "@welcomeTitle": {
+    "placeholders": {
+      "distro": {
+        "type": "String"
+      }
+    }
+  },
+  "welcomeSubtitle": "Choose your language. It is used for this installer and for the installed system.",
+  "languageSearchHint": "Search languages",
+  "languageNotTranslated": "This installer is not translated into {language} yet, so it is shown in English. The installed system will use {language}.",
+  "@languageNotTranslated": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "noMatch": "Nothing matches “{query}”.",
+  "@noMatch": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "keyboardTitle": "Keyboard Layout",
+  "keyboardSubtitle": "Choose the layout of your keyboard. It takes effect right away, so you can try it below.",
+  "keyboardSearchHint": "Search keyboard layouts",
+  "keyboardVariants": "Variants",
+  "keyboardStandard": "Standard",
+  "keyboardTestLabel": "Try your keyboard",
+  "keyboardTestHint": "Type some letters, digits and special characters",
+  "keyboardLatinCompanion": "English (US) is added beside {layout}, so that you can type user names and commands. Switch between them with Super+Space.",
+  "@keyboardLatinCompanion": {
+    "placeholders": {
+      "layout": {
+        "type": "String"
+      }
+    }
+  },
+  "timezoneTitle": "Time Zone",
+  "timezoneSubtitle": "Choose where you are, so that the clock shows the right time.",
+  "timezoneSearchHint": "Search cities and countries",
+  "timezoneUtc": "Coordinated Universal Time",
+  "diskTitle": "Installation Disk",
+  "diskSubtitle": "Choose where {distro} will be installed.",
+  "@diskSubtitle": {
+    "placeholders": {
+      "distro": {
+        "type": "String"
+      }
+    }
+  },
+  "diskInternal": "Internal",
+  "diskExternal": "External",
+  "diskEmpty": "Empty",
+  "diskWindows": "Windows",
+  "diskBitlocker": "Windows with BitLocker",
+  "diskData": "Contains data",
+  "diskLiveMedium": "This is the installation medium",
+  "diskInUse": "In use by the running system",
+  "diskTooSmall": "Too small: at least {size} are needed",
+  "@diskTooSmall": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "diskReadOnly": "Write-protected",
+  "diskMbr": "MBR partition table: its free space cannot be used",
+  "diskMounted": "Opened on the desktop; it is closed before installing",
+  "diskNoneTitle": "No suitable disk was found",
+  "diskNoneBody": "There is no disk in this computer that {distro} can be installed to. Connect a disk of at least {size} and look again.",
+  "@diskNoneBody": {
+    "placeholders": {
+      "distro": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "diskRescan": "Look Again",
+  "methodTitle": "How should this disk be used?",
+  "choiceIsolatedTitle": "Use this external disk",
+  "choiceIsolatedDetail": "The system and its boot loader go on this disk only. The disks inside this computer and its firmware settings are not changed, and the disk also starts on other computers.",
+  "choiceFreeSpaceTitle": "Install next to what is there",
+  "choiceFreeSpaceDetail": "Uses the {size} of unallocated space on this disk. Every existing partition is kept as it is.",
+  "@choiceFreeSpaceDetail": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "choiceReplaceTitle": "Replace {partition}",
+  "@choiceReplaceTitle": {
+    "placeholders": {
+      "partition": {
+        "type": "String"
+      }
+    }
+  },
+  "choiceReplaceDetail": "{contents}, {size}. This partition is erased; every other partition is kept.",
+  "@choiceReplaceDetail": {
+    "placeholders": {
+      "contents": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "choiceUnknownContents": "Unknown contents",
+  "choiceEraseTitle": "Erase the whole disk",
+  "choiceEraseDetail": "Everything on this disk is removed and the disk is used for {distro}.",
+  "@choiceEraseDetail": {
+    "placeholders": {
+      "distro": {
+        "type": "String"
+      }
+    }
+  },
+  "choiceUseTitle": "Use the whole disk",
+  "choiceUseDetail": "The disk is empty and will be used completely.",
+  "makeRoomHint": "To install next to Windows, first free at least {size} of space: shrink the Windows partition with Windows’ own Disk Management, then look again.",
+  "@makeRoomHint": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "diskNow": "Now",
+  "diskAfter": "After the installation",
+  "segFree": "Free space",
+  "segEsp": "EFI system partition",
+  "segMsr": "Microsoft reserved",
+  "segWindows": "Windows",
+  "segBitlocker": "Windows (BitLocker)",
+  "segRecovery": "Windows recovery",
+  "segLinux": "Linux",
+  "segSwap": "Swap",
+  "segData": "Data",
+  "segUnknown": "Unknown",
+  "segNewEsp": "New EFI system partition",
+  "softwareTitle": "Additional Software",
+  "softwareSubtitle": "Installed from this medium, without an internet connection. These components are not open source or are covered by patents.",
+  "extraMultimediaTitle": "Additional media formats",
+  "extraMultimediaBody": "Plays H.264, H.265 and other patent-encumbered video formats in the built-in video player, and opens RAR archives. Whether these formats may be used without a licence depends on where you live.",
+  "extraNvidiaCurrentTitle": "NVIDIA graphics driver",
+  "extraNvidiaCurrentBody": "NVIDIA’s own driver. It is not open source.",
+  "extraNvidia580Title": "NVIDIA graphics driver (580 series)",
+  "extraNvidia580Body": "NVIDIA’s own driver in the last series that supports this older graphics card. It is not open source.",
+  "driverDetected": "{device}: found in this computer.",
+  "@driverDetected": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "driverUnsupported": "{device}: this card is not in NVIDIA’s list of supported cards, so the open-source driver is used.",
+  "@driverUnsupported": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "driverLegacy": "{device}: NVIDIA supports this card only in its {series} driver series, which is not provided, so the open-source driver is used.",
+  "@driverLegacy": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "series": {
+        "type": "String"
+      }
+    }
+  },
+  "driverNotOnMedium": "{device}: the matching driver is not on this installation medium, so the open-source driver is used.",
+  "@driverNotOnMedium": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "recommended": "Recommended",
+  "accountTitle": "Your Account",
+  "accountSubtitle": "This account is an administrator: it can install software and change settings, confirmed with its password.",
+  "fullNameLabel": "Full name",
+  "usernameLabel": "User name",
+  "usernameHelp": "For logging in and for your home folder.",
+  "hostnameLabel": "Computer name",
+  "hostnameHelp": "How this computer appears to others on the network.",
+  "passwordLabel": "Password",
+  "passwordRepeatLabel": "Repeat the password",
+  "passwordShow": "Show password",
+  "passwordHide": "Hide password",
+  "passwordWeak": "Weak",
+  "passwordFair": "Fair",
+  "passwordGood": "Good",
+  "passwordStrong": "Strong",
+  "passwordWeakHint": "A longer password, or one with digits and symbols, is harder to guess.",
+  "capsLockOn": "Caps Lock is on.",
+  "typingWith": "You are typing with {layout}.",
+  "@typingWith": {
+    "placeholders": {
+      "layout": {
+        "type": "String"
+      }
+    }
+  },
+  "autologinLabel": "Log in automatically",
+  "autologinHelp": "Starts the desktop without asking for the password. Anyone with access to this computer can then use it.",
+  "errorUsernameEmpty": "Enter a user name.",
+  "errorUsernameInvalid": "Start with a lower-case letter, and use only lower-case letters, digits, “-” and “_” — at most 32.",
+  "errorUsernameTaken": "This name is already used by the system. Choose another one.",
+  "errorHostnameInvalid": "Use lower-case letters, digits and “-” — at most 63, and not “-” at the start or end.",
+  "errorFullnameInvalid": "The full name must not contain “:” or “,”.",
+  "errorPasswordEmpty": "Enter a password.",
+  "errorPasswordMismatch": "The passwords do not match.",
+  "summaryTitle": "Ready to Install",
+  "summarySubtitle": "Check everything once more. Nothing has been changed yet.",
+  "summaryRegion": "Language and region",
+  "summaryLanguage": "Language",
+  "summaryKeyboard": "Keyboard",
+  "summaryTimezone": "Time zone",
+  "summaryAccount": "Account",
+  "summaryUser": "User",
+  "summaryComputer": "Computer name",
+  "summaryAutologin": "Automatic login",
+  "on": "On",
+  "off": "Off",
+  "summaryDisk": "Disk",
+  "summarySoftware": "Additional software",
+  "summaryNoSoftware": "None",
+  "change": "Change",
+  "untouchedTitle": "What stays untouched",
+  "untouchedDisk": "{disk}: write-protected during the installation",
+  "@untouchedDisk": {
+    "placeholders": {
+      "disk": {
+        "type": "String"
+      }
+    }
+  },
+  "untouchedFirmware": "The boot entries in this computer’s firmware: not changed",
+  "untouchedPartitions": "Kept on this disk: {partitions}",
+  "@untouchedPartitions": {
+    "placeholders": {
+      "partitions": {
+        "type": "String"
+      }
+    }
+  },
+  "untouchedNothing": "There is no other disk in this computer.",
+  "confirmTitle": "Please confirm",
+  "confirmErase": "Erase everything on {disk}",
+  "@confirmErase": {
+    "placeholders": {
+      "disk": {
+        "type": "String"
+      }
+    }
+  },
+  "confirmWindowsThisDisk": "This deletes the Windows installation on this disk",
+  "confirmWindowsBootFiles": "This disk holds an EFI system partition that Windows on another disk may start from. Erasing it can stop that Windows from starting",
+  "confirmPartition": "Erase the partition {partition}",
+  "@confirmPartition": {
+    "placeholders": {
+      "partition": {
+        "type": "String"
+      }
+    }
+  },
+  "confirmRecoveryKey": "I have the BitLocker recovery key for Windows at hand",
+  "notesTitle": "Good to know",
+  "noteBitlockerPresent": "Keep your BitLocker recovery key within reach. Windows asks for it when firmware settings such as Secure Boot are changed.",
+  "noteBitlockerNoChainload": "Windows will not appear in the {distro} boot menu, because BitLocker only unlocks when the firmware starts Windows directly. Start Windows from your computer’s boot menu.",
+  "@noteBitlockerNoChainload": {
+    "placeholders": {
+      "distro": {
+        "type": "String"
+      }
+    }
+  },
+  "noteBitlockerKeyUnconfirmed": "Confirm that you have the BitLocker recovery key.",
+  "noteEraseNotConfirmed": "Confirm that this disk may be erased.",
+  "noteWindowsWouldBeDestroyed": "Confirm that Windows on this disk may be deleted.",
+  "noteWindowsBootAtRisk": "A Windows on another disk may start from the EFI system partition of this disk. Erasing this disk can stop that Windows from starting; confirm that this is all right.",
+  "noteTargetMounted": "The desktop has opened this disk. It is closed before anything is written.",
+  "noteBiosDualboot": "Installing next to Windows is not possible on this computer’s legacy BIOS.",
+  "noteTargetChanged": "The disk is no longer the one that was chosen: a different drive now has its name. Look at the disks again.",
+  "noteTargetTooSmall": "This disk is too small for {distro}.",
+  "@noteTargetTooSmall": {
+    "placeholders": {
+      "distro": {
+        "type": "String"
+      }
+    }
+  },
+  "noteTableNotGpt": "This disk uses an MBR partition table. Installing next to what is there needs GPT.",
+  "noteExternalIsolated": "An external disk can only be installed to on its own, without changing this computer.",
+  "noteTargetInUse": "This disk is in use by the running system.",
+  "noteOther": "The installation cannot go ahead: {detail}",
+  "@noteOther": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsNeedAttention": "Some settings need another look: go back to “{page}”.",
+  "@settingsNeedAttention": {
+    "placeholders": {
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "installButton": "Install",
+  "eraseAndInstallButton": "Erase and Install",
+  "installingTitle": "Installing {distro}",
+  "@installingTitle": {
+    "placeholders": {
+      "distro": {
+        "type": "String"
+      }
+    }
+  },
+  "installingSubtitle": "This takes a while. You can go on using this computer, but do not switch it off.",
+  "phasePrepare": "Preparing the disk",
+  "phaseCopy": "Copying the system",
+  "phaseMount": "Preparing the copied system",
+  "phaseConfigure": "Setting up language, keyboard and your account",
+  "phaseExtras": "Installing additional software",
+  "phaseBootloader": "Installing the boot loader",
+  "phaseVerify": "Checking the installed settings",
+  "phaseFinish": "Checking that other systems are untouched",
+  "phaseHelper": "Talking to the disks",
+  "minutesLeft": "{minutes, plural, one{About 1 minute left} other{About {minutes} minutes left}}",
+  "@minutesLeft": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "lessThanAMinute": "Less than a minute left",
+  "estimating": "Estimating the time left…",
+  "cannotClose": "The installer cannot be closed while it installs.",
+  "slideDockTitle": "A dock that is yours",
+  "slideDockBody": "GDX Dock keeps your favourite apps at hand. Pin, rearrange or turn it off in Extensions.",
+  "slideFlathubTitle": "Thousands of apps from Flathub",
+  "slideFlathubBody": "The Software app installs from Flathub, and every app runs in its own sandbox.",
+  "slidePackagesTitle": "Software from other distributions",
+  "slidePackagesBody": "Opens .deb and .rpm files. What does not fit the system runs in a container of its own.",
+  "slideUpdatesTitle": "Updates you can undo",
+  "slideUpdatesBody": "Every update starts with a restore point, and an update cut off by a power failure finishes by itself.",
+  "slideSafetyTitle": "Safe for what is already there",
+  "slideSafetyBody": "Every other disk is write-protected while installing, and the installer checks afterwards that they are exactly as they were.",
+  "doneTitle": "{distro} is installed",
+  "@doneTitle": {
+    "placeholders": {
+      "distro": {
+        "type": "String"
+      }
+    }
+  },
+  "doneBody": "Restart the computer and remove the installation medium to start your new system.",
+  "doneIsolatedBody": "To use it, start a computer from this disk: choose it in the computer’s boot menu. The disks inside this computer were not changed.",
+  "doneVerified": "Every setting was checked, and every other disk is exactly as it was.",
+  "restartNow": "Restart Now",
+  "keepExploring": "Keep Exploring",
+  "failedTitle": "The installation did not finish",
+  "failedBody": "It stopped at this step: {step}. Nothing is mounted any more, and the write protection of the other disks has been lifted.",
+  "@failedBody": {
+    "placeholders": {
+      "step": {
+        "type": "String"
+      }
+    }
+  },
+  "failedHelperGone": "The part of the installer that works on the disks stopped unexpectedly.",
+  "failedDetails": "What happened",
+  "showLog": "Show the Log",
+  "hideLog": "Hide the Log",
+  "logPath": "The whole log is in {path}.",
+  "@logPath": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "sizeBytes": "{size} B",
+  "@sizeBytes": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "sizeKB": "{size} kB",
+  "@sizeKB": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "sizeMB": "{size} MB",
+  "@sizeMB": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "sizeGB": "{size} GB",
+  "@sizeGB": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "sizeTB": "{size} TB",
+  "@sizeTB": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "listSeparator": ", ",
+  "diskLabel": "{model} ({size})",
+  "@diskLabel": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "diskUnnamed": "Disk"
+}

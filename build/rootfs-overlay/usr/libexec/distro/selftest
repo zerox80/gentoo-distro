@@ -101,19 +101,101 @@ check "session language" "$([ -n "$want" ] && [ "$have" = "$want" ] && echo ok |
 # screen takes its layout from localed, and at the first login GNOME copies it
 # into the user's settings. A file localed rejects leaves both on US. A live
 # session has no such file.
+localed() { # <property>
+    busctl get-property org.freedesktop.locale1 /org/freedesktop/locale1 \
+        org.freedesktop.locale1 "$1" 2>/dev/null | sed -n 's/^s "\(.*\)"$/\1/p'
+}
 xorg=/etc/X11/xorg.conf.d/00-keyboard.conf
 if [ -f "$xorg" ]; then
     layout=$(sed -n 's/.*"XkbLayout" *"\([^"]*\)".*/\1/p' "$xorg" | head -n1)
-    system=$(busctl get-property org.freedesktop.locale1 /org/freedesktop/locale1 \
-        org.freedesktop.locale1 X11Layout 2>/dev/null | sed -n 's/^s "\(.*\)"$/\1/p')
-    check "keyboard layout of the system" "$([ -n "$layout" ] && [ "$system" = "$layout" ] && echo ok || echo fail)" \
-        "installed with ${layout:-nothing}, systemd-localed reports ${system:-none}"
+    variant=$(sed -n 's/.*"XkbVariant" *"\([^"]*\)".*/\1/p' "$xorg" | head -n1)
+    system=$(localed X11Layout)
+    system_variant=$(localed X11Variant)
+    check "keyboard layout of the system" \
+        "$([ -n "$layout" ] && [ "$system" = "$layout" ] && [ "$system_variant" = "$variant" ] && echo ok || echo fail)" \
+        "installed with ${layout:-nothing} (${variant:-no variant}), systemd-localed reports ${system:-none} (${system_variant:-no variant})"
+    # What GNOME makes of the layouts: one input source per layout, in order.
+    expected="["
+    IFS=, read -r -a layouts <<< "$layout"
+    IFS=, read -r -a variants <<< "$variant"
+    for i in "${!layouts[@]}"; do
+        source=${layouts[$i]}
+        [ -z "${variants[$i]:-}" ] || source="$source+${variants[$i]}"
+        [ "$i" = 0 ] || expected="$expected, "
+        expected="$expected('xkb', '$source')"
+    done
+    expected="$expected]"
     sources=$(as_user gsettings get org.gnome.desktop.input-sources sources 2>/dev/null)
-    case "$sources" in
-        "[('xkb', '$layout')]"*|"[('xkb', '$layout+"*) check "keyboard layout of the session" ok "$sources" ;;
-        *) check "keyboard layout of the session" fail "installed with $layout, the session has ${sources:-nothing}" ;;
-    esac
+    check "keyboard layout of the session" "$([ "$sources" = "$expected" ] && echo ok || echo fail)" \
+        "expected $expected, the session has ${sources:-nothing}"
+    keymap=$(localed VConsoleKeymap)
+    found=$(find /usr/share/keymaps -name "$keymap.map*" 2>/dev/null | head -n1)
+    check "keyboard layout of the console" "$([ -n "$keymap" ] && [ -n "$found" ] && echo ok || echo fail)" \
+        "keymap ${keymap:-none} (${found:-no such file})"
 fi
+
+# --- what the installer was asked for -----------------------------------------
+# The VM test of an installed system says what it installed with: locale,
+# layout, variant and time zone (credential distro.expect). Each of them has to
+# be what the installed system actually uses.
+expect=$(cat /run/credentials/@system/distro.expect 2>/dev/null)
+if [ -n "$expect" ]; then
+    IFS=, read -r e_locale e_layout e_variant e_zone <<< "$expect"
+    check "installed language" "$([ "$want" = "$e_locale" ] && echo ok || echo fail)" \
+        "asked for $e_locale, /etc/locale.conf has ${want:-nothing}"
+    normal=$(echo "$e_locale" | sed -E 's/\.UTF-8/.utf8/')
+    if locale -a 2>/dev/null | grep -qx "$normal"; then
+        check "language generated" ok "$normal"
+    else
+        check "language generated" fail "$normal is not in locale -a"
+    fi
+    lang=${e_locale%%[_.@]*}
+    if [ "$lang" = en ] || [ -f "/usr/share/locale/$lang/LC_MESSAGES/gnome-shell.mo" ] ||
+       [ -f "/usr/share/locale/${e_locale%%[.@]*}/LC_MESSAGES/gnome-shell.mo" ]; then
+        check "desktop translated" ok "GNOME Shell has a translation for $lang"
+    else
+        check "desktop translated" fail "no GNOME Shell translation for $lang"
+    fi
+    first=${layout%%,*}
+    first_variant=${variant%%,*}
+    check "installed keyboard" "$([ "$first" = "$e_layout" ] && [ "$first_variant" = "$e_variant" ] && echo ok || echo fail)" \
+        "asked for $e_layout ${e_variant:-(standard)}, installed $first ${first_variant:-(standard)}"
+    zone=$(timedatectl show -p Timezone --value 2>/dev/null)
+    check "time zone" "$([ "$zone" = "$e_zone" ] && echo ok || echo fail)" "asked for $e_zone, the system has ${zone:-nothing}"
+    name=$(hostnamectl hostname 2>/dev/null || cat /etc/hostname)
+    check "computer name" "$([ "$name" = oboro-test ] && echo ok || echo fail)" "${name:-unset}"
+    # The account the installer made: its password opens it, it administers.
+    if python3 -c '
+import ctypes, sys
+hashed = next(l.split(":")[1] for l in open("/etc/shadow") if l.split(":")[0] == sys.argv[1])
+lib = ctypes.CDLL("libcrypt.so.2")
+lib.crypt.restype = ctypes.c_char_p
+lib.crypt.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+sys.exit(0 if lib.crypt(b"Oboro-Test-1", hashed.encode()).decode() == hashed else 1)
+' "$user"; then
+        check "password" ok "the password given to the installer opens the account"
+    else
+        check "password" fail "the stored password does not match"
+    fi
+    groups=$(id -nG "$user" 2>/dev/null)
+    rights=$(sudo -l -U "$user" 2>/dev/null | grep -c '(ALL : ALL) ALL')
+    mode=$(stat -c %a "/home/$user" 2>/dev/null)
+    case " $groups " in
+        *" wheel "*)
+            check "administrator" "$([ "$rights" -ge 1 ] && [ "$mode" = 700 ] && echo ok || echo fail)" \
+                "groups: $groups; sudo rules: $rights; home folder mode $mode" ;;
+        *) check "administrator" fail "groups: $groups" ;;
+    esac
+    machine_id=$(cat /etc/machine-id 2>/dev/null)
+    check "machine id" "$(echo "$machine_id" | grep -qE '^[0-9a-f]{32}$' && echo ok || echo fail)" "${machine_id:-empty}"
+fi
+
+# --- every script has a font ----------------------------------------------------
+missing=""
+for script in ja zh-cn zh-tw ko ar he hi th ru el; do
+    fc-list ":lang=$script" family 2>/dev/null | grep -q . || missing="$missing $script"
+done
+check "fonts" "$([ -z "$missing" ] && echo ok || echo fail)" "missing a font for:${missing:- nothing}"
 
 # --- flatpak ----------------------------------------------------------------
 if flatpak info --system org.chromium.Chromium >/dev/null 2>&1 &&

@@ -1,0 +1,779 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Dutch Flemish (`nl`).
+class AppLocalizationsNl extends AppLocalizations {
+  AppLocalizationsNl([String locale = 'nl']) : super(locale);
+
+  @override
+  String appTitle(String distro) {
+    return '$distro installeren';
+  }
+
+  @override
+  String get sidebarSafe =>
+      'Er verandert niets op uw schijven voordat u op de laatste pagina bevestigt.';
+
+  @override
+  String get stepLanguage => 'Taal';
+
+  @override
+  String get stepKeyboard => 'Toetsenbord';
+
+  @override
+  String get stepTimezone => 'Tijdzone';
+
+  @override
+  String get stepDisk => 'Schijf';
+
+  @override
+  String get stepSoftware => 'Software';
+
+  @override
+  String get stepAccount => 'Account';
+
+  @override
+  String get stepSummary => 'Overzicht';
+
+  @override
+  String get stepInstall => 'Installatie';
+
+  @override
+  String get back => 'Terug';
+
+  @override
+  String get next => 'Volgende';
+
+  @override
+  String get close => 'Sluiten';
+
+  @override
+  String get retry => 'Opnieuw proberen';
+
+  @override
+  String get searchClear => 'Zoekopdracht wissen';
+
+  @override
+  String get loadingTitle => 'Bezig met voorbereiden…';
+
+  @override
+  String get loadingBody => 'De schijven van deze computer worden bekeken.';
+
+  @override
+  String get alreadyRunningTitle => 'Het installatieprogramma draait al';
+
+  @override
+  String get alreadyRunningBody =>
+      'Er loopt al een installatie in een ander venster. Een tweede installatieprogramma zou die verstoren, daarom is er geen gestart. Kunt u dat venster niet vinden, wacht dan een paar minuten; verandert er niets, start de computer dan opnieuw op.';
+
+  @override
+  String get helperFailedTitle => 'Het installatieprogramma kon niet starten';
+
+  @override
+  String get helperFailedBody =>
+      'Het deel van het installatieprogramma dat met de schijven werkt, reageerde niet. Er is niets veranderd op deze computer.';
+
+  @override
+  String welcomeTitle(String distro) {
+    return 'Welkom bij $distro';
+  }
+
+  @override
+  String get welcomeSubtitle =>
+      'Kies uw taal. Die geldt voor dit installatieprogramma en voor het geïnstalleerde systeem.';
+
+  @override
+  String get languageSearchHint => 'Talen zoeken';
+
+  @override
+  String languageNotTranslated(String language) {
+    return 'Dit installatieprogramma is nog niet vertaald in het $language en wordt daarom in het Engels getoond. Het geïnstalleerde systeem gebruikt het $language.';
+  }
+
+  @override
+  String noMatch(String query) {
+    return 'Niets komt overeen met ‘$query’.';
+  }
+
+  @override
+  String get keyboardTitle => 'Toetsenbordindeling';
+
+  @override
+  String get keyboardSubtitle =>
+      'Kies de indeling van uw toetsenbord. Die werkt meteen, dus u kunt haar hieronder uitproberen.';
+
+  @override
+  String get keyboardSearchHint => 'Toetsenbordindelingen zoeken';
+
+  @override
+  String get keyboardVariants => 'Varianten';
+
+  @override
+  String get keyboardStandard => 'Standaard';
+
+  @override
+  String get keyboardTestLabel => 'Probeer uw toetsenbord';
+
+  @override
+  String get keyboardTestHint =>
+      'Typ een paar letters, cijfers en speciale tekens';
+
+  @override
+  String keyboardLatinCompanion(String layout) {
+    return 'Naast $layout wordt Engels (VS) toegevoegd, zodat u gebruikersnamen en opdrachten kunt typen. Wissel ertussen met Super+Spatie.';
+  }
+
+  @override
+  String get timezoneTitle => 'Tijdzone';
+
+  @override
+  String get timezoneSubtitle =>
+      'Kies waar u bent, zodat de klok de juiste tijd toont.';
+
+  @override
+  String get timezoneSearchHint => 'Steden en landen zoeken';
+
+  @override
+  String get timezoneUtc => 'Gecoördineerde wereldtijd';
+
+  @override
+  String get diskTitle => 'Installatieschijf';
+
+  @override
+  String diskSubtitle(String distro) {
+    return 'Kies waar $distro wordt geïnstalleerd.';
+  }
+
+  @override
+  String get diskInternal => 'Intern';
+
+  @override
+  String get diskExternal => 'Extern';
+
+  @override
+  String get diskEmpty => 'Leeg';
+
+  @override
+  String get diskWindows => 'Windows';
+
+  @override
+  String get diskBitlocker => 'Windows met BitLocker';
+
+  @override
+  String get diskData => 'Bevat gegevens';
+
+  @override
+  String get diskLiveMedium => 'Dit is het installatiemedium';
+
+  @override
+  String get diskInUse => 'In gebruik door het draaiende systeem';
+
+  @override
+  String diskTooSmall(String size) {
+    return 'Te klein: er is minstens $size nodig';
+  }
+
+  @override
+  String get diskReadOnly => 'Schrijfbeveiligd';
+
+  @override
+  String get diskMbr =>
+      'MBR-partitietabel: de vrije ruimte kan niet worden gebruikt';
+
+  @override
+  String get diskMounted =>
+      'Geopend op het bureaublad; wordt vóór de installatie gesloten';
+
+  @override
+  String get diskNoneTitle => 'Geen geschikte schijf gevonden';
+
+  @override
+  String diskNoneBody(String distro, String size) {
+    return 'Deze computer heeft geen schijf waarop $distro kan worden geïnstalleerd. Sluit een schijf van minstens $size aan en zoek opnieuw.';
+  }
+
+  @override
+  String get diskRescan => 'Opnieuw zoeken';
+
+  @override
+  String get methodTitle => 'Hoe moet deze schijf worden gebruikt?';
+
+  @override
+  String get choiceIsolatedTitle => 'Deze externe schijf gebruiken';
+
+  @override
+  String get choiceIsolatedDetail =>
+      'Het systeem en zijn opstartlader komen alleen op deze schijf. De schijven in deze computer en de firmware-instellingen veranderen niet, en de schijf start ook op andere computers.';
+
+  @override
+  String get choiceFreeSpaceTitle => 'Naast wat er al is installeren';
+
+  @override
+  String choiceFreeSpaceDetail(String size) {
+    return 'Gebruikt de $size niet-toegewezen ruimte op deze schijf. Elke bestaande partitie blijft zoals ze is.';
+  }
+
+  @override
+  String choiceReplaceTitle(String partition) {
+    return '$partition vervangen';
+  }
+
+  @override
+  String choiceReplaceDetail(String contents, String size) {
+    return '$contents, $size. Deze partitie wordt gewist; alle andere partities blijven behouden.';
+  }
+
+  @override
+  String get choiceUnknownContents => 'Onbekende inhoud';
+
+  @override
+  String get choiceEraseTitle => 'De hele schijf wissen';
+
+  @override
+  String choiceEraseDetail(String distro) {
+    return 'Alles op deze schijf wordt verwijderd en de schijf wordt gebruikt voor $distro.';
+  }
+
+  @override
+  String get choiceUseTitle => 'De hele schijf gebruiken';
+
+  @override
+  String get choiceUseDetail => 'De schijf is leeg en wordt volledig gebruikt.';
+
+  @override
+  String makeRoomHint(String size) {
+    return 'Om naast Windows te installeren, maakt u eerst minstens $size vrij: verklein de Windows-partitie met Schijfbeheer van Windows en zoek daarna opnieuw.';
+  }
+
+  @override
+  String get diskNow => 'Nu';
+
+  @override
+  String get diskAfter => 'Na de installatie';
+
+  @override
+  String get segFree => 'Vrije ruimte';
+
+  @override
+  String get segEsp => 'EFI-systeempartitie';
+
+  @override
+  String get segMsr => 'Gereserveerd voor Microsoft';
+
+  @override
+  String get segWindows => 'Windows';
+
+  @override
+  String get segBitlocker => 'Windows (BitLocker)';
+
+  @override
+  String get segRecovery => 'Windows-herstel';
+
+  @override
+  String get segLinux => 'Linux';
+
+  @override
+  String get segSwap => 'Wisselgeheugen';
+
+  @override
+  String get segData => 'Gegevens';
+
+  @override
+  String get segUnknown => 'Onbekend';
+
+  @override
+  String get segNewEsp => 'Nieuwe EFI-systeempartitie';
+
+  @override
+  String get softwareTitle => 'Extra software';
+
+  @override
+  String get softwareSubtitle =>
+      'Geïnstalleerd vanaf dit medium, zonder internetverbinding. Deze onderdelen zijn niet open source of vallen onder patenten.';
+
+  @override
+  String get extraMultimediaTitle => 'Extra mediaformaten';
+
+  @override
+  String get extraMultimediaBody =>
+      'Speelt H.264, H.265 en andere gepatenteerde videoformaten af in de ingebouwde videospeler en opent RAR-archieven. Of u deze formaten zonder licentie mag gebruiken, hangt af van waar u woont.';
+
+  @override
+  String get extraNvidiaCurrentTitle => 'NVIDIA-grafisch stuurprogramma';
+
+  @override
+  String get extraNvidiaCurrentBody =>
+      'Het eigen stuurprogramma van NVIDIA. Het is niet open source.';
+
+  @override
+  String get extraNvidia580Title =>
+      'NVIDIA-grafisch stuurprogramma (580-serie)';
+
+  @override
+  String get extraNvidia580Body =>
+      'Het eigen stuurprogramma van NVIDIA in de laatste serie die deze oudere grafische kaart ondersteunt. Het is niet open source.';
+
+  @override
+  String driverDetected(String device) {
+    return '$device: in deze computer gevonden.';
+  }
+
+  @override
+  String driverUnsupported(String device) {
+    return '$device: deze kaart staat niet op de lijst van door NVIDIA ondersteunde kaarten, dus wordt het opensource-stuurprogramma gebruikt.';
+  }
+
+  @override
+  String driverLegacy(String device, String series) {
+    return '$device: NVIDIA ondersteunt deze kaart alleen in de stuurprogrammaserie $series, die niet wordt meegeleverd, dus wordt het opensource-stuurprogramma gebruikt.';
+  }
+
+  @override
+  String driverNotOnMedium(String device) {
+    return '$device: het passende stuurprogramma staat niet op dit installatiemedium, dus wordt het opensource-stuurprogramma gebruikt.';
+  }
+
+  @override
+  String get recommended => 'Aanbevolen';
+
+  @override
+  String get accountTitle => 'Uw account';
+
+  @override
+  String get accountSubtitle =>
+      'Dit account is een beheerder: het kan software installeren en instellingen wijzigen, bevestigd met het eigen wachtwoord.';
+
+  @override
+  String get fullNameLabel => 'Volledige naam';
+
+  @override
+  String get usernameLabel => 'Gebruikersnaam';
+
+  @override
+  String get usernameHelp => 'Om in te loggen en voor uw persoonlijke map.';
+
+  @override
+  String get hostnameLabel => 'Computernaam';
+
+  @override
+  String get hostnameHelp =>
+      'Hoe deze computer voor anderen op het netwerk verschijnt.';
+
+  @override
+  String get passwordLabel => 'Wachtwoord';
+
+  @override
+  String get passwordRepeatLabel => 'Herhaal het wachtwoord';
+
+  @override
+  String get passwordShow => 'Wachtwoord tonen';
+
+  @override
+  String get passwordHide => 'Wachtwoord verbergen';
+
+  @override
+  String get passwordWeak => 'Zwak';
+
+  @override
+  String get passwordFair => 'Redelijk';
+
+  @override
+  String get passwordGood => 'Goed';
+
+  @override
+  String get passwordStrong => 'Sterk';
+
+  @override
+  String get passwordWeakHint =>
+      'Een langer wachtwoord, of een met cijfers en symbolen, is moeilijker te raden.';
+
+  @override
+  String get capsLockOn => 'Caps Lock staat aan.';
+
+  @override
+  String typingWith(String layout) {
+    return 'U typt met $layout.';
+  }
+
+  @override
+  String get autologinLabel => 'Automatisch aanmelden';
+
+  @override
+  String get autologinHelp =>
+      'Start het bureaublad zonder om het wachtwoord te vragen. Iedereen met toegang tot deze computer kan hem dan gebruiken.';
+
+  @override
+  String get errorUsernameEmpty => 'Voer een gebruikersnaam in.';
+
+  @override
+  String get errorUsernameInvalid =>
+      'Begin met een kleine letter en gebruik alleen kleine letters, cijfers, ‘-’ en ‘_’ – hoogstens 32.';
+
+  @override
+  String get errorUsernameTaken =>
+      'Deze naam wordt al door het systeem gebruikt. Kies een andere.';
+
+  @override
+  String get errorHostnameInvalid =>
+      'Gebruik kleine letters, cijfers en ‘-’ – hoogstens 63, en geen ‘-’ aan het begin of eind.';
+
+  @override
+  String get errorFullnameInvalid =>
+      'De volledige naam mag geen ‘:’ of ‘,’ bevatten.';
+
+  @override
+  String get errorPasswordEmpty => 'Voer een wachtwoord in.';
+
+  @override
+  String get errorPasswordMismatch => 'De wachtwoorden komen niet overeen.';
+
+  @override
+  String get summaryTitle => 'Klaar om te installeren';
+
+  @override
+  String get summarySubtitle =>
+      'Controleer alles nog één keer. Er is nog niets veranderd.';
+
+  @override
+  String get summaryRegion => 'Taal en regio';
+
+  @override
+  String get summaryLanguage => 'Taal';
+
+  @override
+  String get summaryKeyboard => 'Toetsenbord';
+
+  @override
+  String get summaryTimezone => 'Tijdzone';
+
+  @override
+  String get summaryAccount => 'Account';
+
+  @override
+  String get summaryUser => 'Gebruiker';
+
+  @override
+  String get summaryComputer => 'Computernaam';
+
+  @override
+  String get summaryAutologin => 'Automatisch aanmelden';
+
+  @override
+  String get on => 'Aan';
+
+  @override
+  String get off => 'Uit';
+
+  @override
+  String get summaryDisk => 'Schijf';
+
+  @override
+  String get summarySoftware => 'Extra software';
+
+  @override
+  String get summaryNoSoftware => 'Geen';
+
+  @override
+  String get change => 'Wijzigen';
+
+  @override
+  String get untouchedTitle => 'Wat onaangeroerd blijft';
+
+  @override
+  String untouchedDisk(String disk) {
+    return '$disk: schrijfbeveiligd tijdens de installatie';
+  }
+
+  @override
+  String get untouchedFirmware =>
+      'De opstartitems in de firmware van deze computer: niet gewijzigd';
+
+  @override
+  String untouchedPartitions(String partitions) {
+    return 'Behouden op deze schijf: $partitions';
+  }
+
+  @override
+  String get untouchedNothing => 'Deze computer heeft geen andere schijf.';
+
+  @override
+  String get confirmTitle => 'Bevestig alstublieft';
+
+  @override
+  String confirmErase(String disk) {
+    return 'Alles op $disk wissen';
+  }
+
+  @override
+  String get confirmWindowsThisDisk =>
+      'Hierdoor wordt de Windows-installatie op deze schijf verwijderd';
+
+  @override
+  String get confirmWindowsBootFiles =>
+      'Deze schijf bevat een EFI-systeempartitie waarvan een Windows op een andere schijf kan opstarten. Als die wordt gewist, start dat Windows mogelijk niet meer';
+
+  @override
+  String confirmPartition(String partition) {
+    return 'De partitie $partition wissen';
+  }
+
+  @override
+  String get confirmRecoveryKey =>
+      'Ik heb de BitLocker-herstelsleutel voor Windows bij de hand';
+
+  @override
+  String get notesTitle => 'Goed om te weten';
+
+  @override
+  String get noteBitlockerPresent =>
+      'Houd uw BitLocker-herstelsleutel bij de hand. Windows vraagt erom als firmware-instellingen zoals Secure Boot veranderen.';
+
+  @override
+  String noteBitlockerNoChainload(String distro) {
+    return 'Windows verschijnt niet in het opstartmenu van $distro, omdat BitLocker alleen ontgrendelt als de firmware Windows rechtstreeks start. Start Windows vanuit het opstartmenu van uw computer.';
+  }
+
+  @override
+  String get noteBitlockerKeyUnconfirmed =>
+      'Bevestig dat u de BitLocker-herstelsleutel hebt.';
+
+  @override
+  String get noteEraseNotConfirmed =>
+      'Bevestig dat deze schijf mag worden gewist.';
+
+  @override
+  String get noteWindowsWouldBeDestroyed =>
+      'Bevestig dat Windows op deze schijf mag worden verwijderd.';
+
+  @override
+  String get noteWindowsBootAtRisk =>
+      'Een Windows op een andere schijf start mogelijk vanaf de EFI-systeempartitie van deze schijf. Als deze schijf wordt gewist, start dat Windows misschien niet meer; bevestig dat dat in orde is.';
+
+  @override
+  String get noteTargetMounted =>
+      'Het bureaublad heeft deze schijf geopend. Ze wordt gesloten voordat er iets wordt geschreven.';
+
+  @override
+  String get noteBiosDualboot =>
+      'Naast Windows installeren is met het traditionele BIOS van deze computer niet mogelijk.';
+
+  @override
+  String get noteTargetChanged =>
+      'De schijf is niet meer de gekozen schijf: een ander station heeft nu haar naam. Bekijk de schijven opnieuw.';
+
+  @override
+  String noteTargetTooSmall(String distro) {
+    return 'Deze schijf is te klein voor $distro.';
+  }
+
+  @override
+  String get noteTableNotGpt =>
+      'Deze schijf gebruikt een MBR-partitietabel. Naast wat er al is installeren vereist GPT.';
+
+  @override
+  String get noteExternalIsolated =>
+      'Op een externe schijf kan alleen zelfstandig worden geïnstalleerd, zonder deze computer te veranderen.';
+
+  @override
+  String get noteTargetInUse =>
+      'Deze schijf wordt door het draaiende systeem gebruikt.';
+
+  @override
+  String noteOther(String detail) {
+    return 'De installatie kan niet doorgaan: $detail';
+  }
+
+  @override
+  String settingsNeedAttention(String page) {
+    return 'Sommige instellingen hebben nog aandacht nodig: ga terug naar ‘$page’.';
+  }
+
+  @override
+  String get installButton => 'Installeren';
+
+  @override
+  String get eraseAndInstallButton => 'Wissen en installeren';
+
+  @override
+  String installingTitle(String distro) {
+    return '$distro wordt geïnstalleerd';
+  }
+
+  @override
+  String get installingSubtitle =>
+      'Dit duurt even. U kunt de computer blijven gebruiken, maar zet hem niet uit.';
+
+  @override
+  String get phasePrepare => 'Schijf wordt voorbereid';
+
+  @override
+  String get phaseCopy => 'Systeem wordt gekopieerd';
+
+  @override
+  String get phaseMount => 'Gekopieerd systeem wordt voorbereid';
+
+  @override
+  String get phaseConfigure =>
+      'Taal, toetsenbord en uw account worden ingesteld';
+
+  @override
+  String get phaseExtras => 'Extra software wordt geïnstalleerd';
+
+  @override
+  String get phaseBootloader => 'Opstartlader wordt geïnstalleerd';
+
+  @override
+  String get phaseVerify => 'Geïnstalleerde instellingen worden gecontroleerd';
+
+  @override
+  String get phaseFinish =>
+      'Er wordt gecontroleerd dat andere systemen onaangeroerd zijn';
+
+  @override
+  String get phaseHelper => 'Verbinding met de schijven';
+
+  @override
+  String minutesLeft(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'Nog ongeveer $minutes minuten',
+      one: 'Nog ongeveer $minutes minuut',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get lessThanAMinute => 'Nog minder dan een minuut';
+
+  @override
+  String get estimating => 'De resterende tijd wordt geschat…';
+
+  @override
+  String get cannotClose =>
+      'Het installatieprogramma kan niet worden gesloten terwijl het installeert.';
+
+  @override
+  String get slideDockTitle => 'Een dock van uzelf';
+
+  @override
+  String get slideDockBody =>
+      'GDX Dock houdt uw favoriete apps bij de hand. Vastzetten, herschikken of uitzetten in Uitbreidingen.';
+
+  @override
+  String get slideFlathubTitle => 'Duizenden apps van Flathub';
+
+  @override
+  String get slideFlathubBody =>
+      'De app Software installeert vanaf Flathub, en elke app draait in een eigen afgeschermde omgeving.';
+
+  @override
+  String get slidePackagesTitle => 'Software van andere distributies';
+
+  @override
+  String get slidePackagesBody =>
+      'Opent .deb- en .rpm-bestanden. Wat niet bij het systeem past, draait in een eigen container.';
+
+  @override
+  String get slideUpdatesTitle => 'Updates die u ongedaan kunt maken';
+
+  @override
+  String get slideUpdatesBody =>
+      'Elke update begint met een herstelpunt, en een update die door een stroomstoring werd onderbroken, maakt zichzelf af.';
+
+  @override
+  String get slideSafetyTitle => 'Veilig voor wat er al is';
+
+  @override
+  String get slideSafetyBody =>
+      'Tijdens de installatie is elke andere schijf schrijfbeveiligd, en daarna controleert het installatieprogramma dat ze precies zo zijn als voorheen.';
+
+  @override
+  String doneTitle(String distro) {
+    return '$distro is geïnstalleerd';
+  }
+
+  @override
+  String get doneBody =>
+      'Start de computer opnieuw op en verwijder het installatiemedium om uw nieuwe systeem te starten.';
+
+  @override
+  String get doneIsolatedBody =>
+      'Start een computer vanaf deze schijf om haar te gebruiken: kies haar in het opstartmenu van de computer. De schijven in deze computer zijn niet veranderd.';
+
+  @override
+  String get doneVerified =>
+      'Elke instelling is gecontroleerd, en elke andere schijf is precies zoals voorheen.';
+
+  @override
+  String get restartNow => 'Nu herstarten';
+
+  @override
+  String get keepExploring => 'Verder verkennen';
+
+  @override
+  String get failedTitle => 'De installatie is niet voltooid';
+
+  @override
+  String failedBody(String step) {
+    return 'Ze is gestopt bij deze stap: $step. Er is niets meer aangekoppeld en de schrijfbeveiliging van de andere schijven is opgeheven.';
+  }
+
+  @override
+  String get failedHelperGone =>
+      'Het deel van het installatieprogramma dat met de schijven werkt, is onverwacht gestopt.';
+
+  @override
+  String get failedDetails => 'Wat er gebeurde';
+
+  @override
+  String get showLog => 'Logboek tonen';
+
+  @override
+  String get hideLog => 'Logboek verbergen';
+
+  @override
+  String logPath(String path) {
+    return 'Het volledige logboek staat in $path.';
+  }
+
+  @override
+  String sizeBytes(String size) {
+    return '$size B';
+  }
+
+  @override
+  String sizeKB(String size) {
+    return '$size kB';
+  }
+
+  @override
+  String sizeMB(String size) {
+    return '$size MB';
+  }
+
+  @override
+  String sizeGB(String size) {
+    return '$size GB';
+  }
+
+  @override
+  String sizeTB(String size) {
+    return '$size TB';
+  }
+
+  @override
+  String get listSeparator => ', ';
+
+  @override
+  String diskLabel(String model, String size) {
+    return '$model ($size)';
+  }
+
+  @override
+  String get diskUnnamed => 'Schijf';
+}

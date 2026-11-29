@@ -1,0 +1,261 @@
+{
+ "firmware": "uefi",
+ "disks": [
+  {
+   "path": "/dev/nvme0n1",
+   "model": "Samsung SSD 980 PRO 1TB",
+   "size": 1023275958272,
+   "identity": "|||1023275958272",
+   "external": false,
+   "transport": "nvme",
+   "table": "gpt",
+   "selectable": true,
+   "in_use": false,
+   "in_use_reason": "",
+   "live_medium": false,
+   "too_small": false,
+   "read_only": false,
+   "has_windows": true,
+   "has_bitlocker": true,
+   "has_data": true,
+   "user_mounted": false,
+   "free_bytes": 193273528320,
+   "segments": [
+    {
+     "kind": "partition",
+     "path": "/dev/nvme0n1p1",
+     "start": 1048576,
+     "size": 268435456,
+     "fstype": "vfat",
+     "label": "",
+     "role": "esp",
+     "mounted": false
+    },
+    {
+     "kind": "partition",
+     "path": "/dev/nvme0n1p2",
+     "start": 269484032,
+     "size": 16777216,
+     "fstype": "",
+     "label": "",
+     "role": "msr",
+     "mounted": false
+    },
+    {
+     "kind": "partition",
+     "path": "/dev/nvme0n1p3",
+     "start": 286261248,
+     "size": 697932185600,
+     "fstype": "BitLocker",
+     "label": "",
+     "role": "bitlocker",
+     "mounted": false
+    },
+    {
+     "kind": "free",
+     "start": 698218446848,
+     "size": 193273528320
+    },
+    {
+     "kind": "partition",
+     "path": "/dev/nvme0n1p4",
+     "start": 891491975168,
+     "size": 2147483648,
+     "fstype": "ntfs",
+     "label": "",
+     "role": "recovery",
+     "mounted": false
+    },
+    {
+     "kind": "free",
+     "start": 893639458816,
+     "size": 129636482560
+    }
+   ],
+   "choices": [
+    {
+     "key": "free-space",
+     "scenario": "alongside",
+     "root_partition": null,
+     "erases_disk": false,
+     "free_bytes": 193273528320,
+     "partition_size": null,
+     "partition_fstype": null,
+     "creates_esp": false,
+     "confirmations": [
+      {
+       "key": "recovery-key",
+       "reason": ""
+      }
+     ],
+     "untouched": [
+      {
+       "kind": "disk",
+       "disk": "/dev/sdb"
+      },
+      {
+       "kind": "partitions",
+       "partitions": [
+        "/dev/nvme0n1p1",
+        "/dev/nvme0n1p2",
+        "/dev/nvme0n1p3",
+        "/dev/nvme0n1p4"
+       ]
+      }
+     ]
+    },
+    {
+     "key": "whole-disk",
+     "scenario": "whole-disk",
+     "root_partition": null,
+     "erases_disk": true,
+     "free_bytes": null,
+     "partition_size": null,
+     "partition_fstype": null,
+     "creates_esp": true,
+     "confirmations": [
+      {
+       "key": "erase",
+       "reason": ""
+      },
+      {
+       "key": "windows",
+       "reason": "this-disk"
+      },
+      {
+       "key": "recovery-key",
+       "reason": ""
+      }
+     ],
+     "untouched": [
+      {
+       "kind": "disk",
+       "disk": "/dev/sdb"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/dev/sdb",
+   "model": "SanDisk Extreme Portable SSD",
+   "size": 499289948160,
+   "identity": "|||499289948160",
+   "external": true,
+   "transport": "usb",
+   "table": "",
+   "selectable": true,
+   "in_use": false,
+   "in_use_reason": "",
+   "live_medium": false,
+   "too_small": false,
+   "read_only": false,
+   "has_windows": false,
+   "has_bitlocker": false,
+   "has_data": false,
+   "user_mounted": false,
+   "free_bytes": 0,
+   "segments": [
+    {
+     "kind": "free",
+     "start": 0,
+     "size": 499289948160,
+     "fstype": ""
+    }
+   ],
+   "choices": [
+    {
+     "key": "isolated",
+     "scenario": "isolated",
+     "root_partition": null,
+     "erases_disk": true,
+     "free_bytes": null,
+     "partition_size": null,
+     "partition_fstype": null,
+     "creates_esp": true,
+     "confirmations": [],
+     "untouched": [
+      {
+       "kind": "disk",
+       "disk": "/dev/nvme0n1"
+      },
+      {
+       "kind": "firmware"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "path": "/dev/sdc",
+   "model": "Kingston DataTraveler",
+   "size": 15032385536,
+   "identity": "|||15032385536",
+   "external": true,
+   "transport": "usb",
+   "table": "gpt",
+   "selectable": false,
+   "in_use": true,
+   "in_use_reason": "the installation medium this computer was started from",
+   "live_medium": true,
+   "too_small": true,
+   "read_only": false,
+   "has_windows": false,
+   "has_bitlocker": false,
+   "has_data": true,
+   "user_mounted": false,
+   "free_bytes": 0,
+   "segments": [
+    {
+     "kind": "partition",
+     "path": "/dev/sdc1",
+     "start": 0,
+     "size": 2147483,
+     "fstype": "vfat",
+     "label": "",
+     "role": "esp",
+     "mounted": false
+    },
+    {
+     "kind": "partition",
+     "path": "/dev/sdc2",
+     "start": 0,
+     "size": 3221225,
+     "fstype": "hfsplus",
+     "label": "",
+     "role": "data",
+     "mounted": false
+    }
+   ],
+   "choices": []
+  }
+ ],
+ "has_windows": true,
+ "has_bitlocker": true,
+ "extras": {
+  "offered": [
+   {
+    "key": "nvidia-current",
+    "title": "NVIDIA graphics driver",
+    "description": "NVIDIA's own driver (595 series). It is not open source.",
+    "preselected": true
+   },
+   {
+    "key": "multimedia",
+    "title": "Additional media formats",
+    "description": "Plays H.264, H.265 and other patent-encumbered video formats in the built-in video player, and opens RAR archives. Whether these formats may be used without a licence depends on where you live.",
+    "preselected": false
+   }
+  ],
+  "driver": {
+   "component": "nvidia-current",
+   "device_name": "NVIDIA GeForce RTX 3060",
+   "code": "detected",
+   "series": "",
+   "reason": "detected in this computer"
+  }
+ },
+ "min_disk_bytes": 21474836480,
+ "min_root_bytes": 17179869184,
+ "esp_bytes": 1073741824
+}

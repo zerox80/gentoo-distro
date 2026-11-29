@@ -1,0 +1,772 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Arabic (`ar`).
+class AppLocalizationsAr extends AppLocalizations {
+  AppLocalizationsAr([String locale = 'ar']) : super(locale);
+
+  @override
+  String appTitle(String distro) {
+    return 'تثبيت $distro';
+  }
+
+  @override
+  String get sidebarSafe =>
+      'لن يتغيّر شيء على أقراصك قبل أن تؤكّد في الصفحة الأخيرة.';
+
+  @override
+  String get stepLanguage => 'اللغة';
+
+  @override
+  String get stepKeyboard => 'لوحة المفاتيح';
+
+  @override
+  String get stepTimezone => 'المنطقة الزمنية';
+
+  @override
+  String get stepDisk => 'القرص';
+
+  @override
+  String get stepSoftware => 'البرمجيات';
+
+  @override
+  String get stepAccount => 'الحساب';
+
+  @override
+  String get stepSummary => 'الملخّص';
+
+  @override
+  String get stepInstall => 'التثبيت';
+
+  @override
+  String get back => 'رجوع';
+
+  @override
+  String get next => 'التالي';
+
+  @override
+  String get close => 'إغلاق';
+
+  @override
+  String get retry => 'إعادة المحاولة';
+
+  @override
+  String get searchClear => 'مسح البحث';
+
+  @override
+  String get loadingTitle => 'جارٍ التحضير…';
+
+  @override
+  String get loadingBody => 'جارٍ فحص أقراص هذا الحاسوب.';
+
+  @override
+  String get alreadyRunningTitle => 'المثبِّت يعمل بالفعل';
+
+  @override
+  String get alreadyRunningBody =>
+      'هناك تثبيت جارٍ في نافذة أخرى. سيعيقه مثبِّت ثانٍ، لذلك لم يُشغَّل. إن لم تجد تلك النافذة فانتظر بضع دقائق؛ وإن لم يتغيّر شيء فأعد تشغيل الحاسوب.';
+
+  @override
+  String get helperFailedTitle => 'تعذّر تشغيل المثبِّت';
+
+  @override
+  String get helperFailedBody =>
+      'لم يستجب جزء المثبِّت الذي يعمل على الأقراص. لم يُغيَّر أي شيء على هذا الحاسوب.';
+
+  @override
+  String welcomeTitle(String distro) {
+    return 'مرحبًا بك في $distro';
+  }
+
+  @override
+  String get welcomeSubtitle =>
+      'اختر لغتك. ستُستخدم في هذا المثبِّت وفي النظام المثبَّت.';
+
+  @override
+  String get languageSearchHint => 'البحث عن لغة';
+
+  @override
+  String languageNotTranslated(String language) {
+    return 'لم يُترجم هذا المثبِّت بعد إلى $language، لذلك يُعرض بالإنجليزية. سيستخدم النظام المثبَّت $language.';
+  }
+
+  @override
+  String noMatch(String query) {
+    return 'لا شيء يطابق «$query».';
+  }
+
+  @override
+  String get keyboardTitle => 'تخطيط لوحة المفاتيح';
+
+  @override
+  String get keyboardSubtitle =>
+      'اختر تخطيط لوحة مفاتيحك. يسري فورًا، فيمكنك تجربته في الأسفل.';
+
+  @override
+  String get keyboardSearchHint => 'البحث عن تخطيط';
+
+  @override
+  String get keyboardVariants => 'الأشكال';
+
+  @override
+  String get keyboardStandard => 'قياسي';
+
+  @override
+  String get keyboardTestLabel => 'جرّب لوحة المفاتيح';
+
+  @override
+  String get keyboardTestHint => 'اكتب بعض الحروف والأرقام والرموز الخاصة';
+
+  @override
+  String keyboardLatinCompanion(String layout) {
+    return 'تُضاف الإنجليزية (الولايات المتحدة) إلى جانب $layout لتتمكّن من كتابة أسماء المستخدمين والأوامر. بدّل بينهما بالضغط على Super+مسافة.';
+  }
+
+  @override
+  String get timezoneTitle => 'المنطقة الزمنية';
+
+  @override
+  String get timezoneSubtitle => 'اختر مكان وجودك لتعرض الساعة الوقت الصحيح.';
+
+  @override
+  String get timezoneSearchHint => 'البحث عن مدن وبلدان';
+
+  @override
+  String get timezoneUtc => 'التوقيت العالمي المنسَّق';
+
+  @override
+  String get diskTitle => 'قرص التثبيت';
+
+  @override
+  String diskSubtitle(String distro) {
+    return 'اختر أين سيُثبَّت $distro.';
+  }
+
+  @override
+  String get diskInternal => 'داخلي';
+
+  @override
+  String get diskExternal => 'خارجي';
+
+  @override
+  String get diskEmpty => 'فارغ';
+
+  @override
+  String get diskWindows => 'Windows';
+
+  @override
+  String get diskBitlocker => 'Windows مع BitLocker';
+
+  @override
+  String get diskData => 'يحتوي على بيانات';
+
+  @override
+  String get diskLiveMedium => 'هذا هو وسيط التثبيت';
+
+  @override
+  String get diskInUse => 'يستخدمه النظام العامل';
+
+  @override
+  String diskTooSmall(String size) {
+    return 'صغير جدًا: يلزم $size على الأقل';
+  }
+
+  @override
+  String get diskReadOnly => 'محميّ من الكتابة';
+
+  @override
+  String get diskMbr => 'جدول أقسام MBR: لا يمكن استخدام مساحته الحرة';
+
+  @override
+  String get diskMounted => 'مفتوح على سطح المكتب؛ سيُغلق قبل التثبيت';
+
+  @override
+  String get diskNoneTitle => 'لم يُعثر على قرص مناسب';
+
+  @override
+  String diskNoneBody(String distro, String size) {
+    return 'لا يوجد في هذا الحاسوب قرص يمكن تثبيت $distro عليه. صِل قرصًا سعته $size على الأقل ثم ابحث مجددًا.';
+  }
+
+  @override
+  String get diskRescan => 'البحث مجددًا';
+
+  @override
+  String get methodTitle => 'كيف تريد استخدام هذا القرص؟';
+
+  @override
+  String get choiceIsolatedTitle => 'استخدام هذا القرص الخارجي';
+
+  @override
+  String get choiceIsolatedDetail =>
+      'يُكتب النظام ومحمِّل الإقلاع على هذا القرص وحده. لا تتغيّر أقراص هذا الحاسوب الداخلية ولا إعدادات برنامجه الثابت، ويُقلع القرص على حواسيب أخرى أيضًا.';
+
+  @override
+  String get choiceFreeSpaceTitle => 'التثبيت إلى جانب ما هو موجود';
+
+  @override
+  String choiceFreeSpaceDetail(String size) {
+    return 'يستخدم $size من المساحة غير المخصَّصة على هذا القرص. تبقى جميع الأقسام الموجودة كما هي.';
+  }
+
+  @override
+  String choiceReplaceTitle(String partition) {
+    return 'استبدال $partition';
+  }
+
+  @override
+  String choiceReplaceDetail(String contents, String size) {
+    return '$contents، $size. يُمسح هذا القسم؛ وتبقى جميع الأقسام الأخرى.';
+  }
+
+  @override
+  String get choiceUnknownContents => 'محتوى غير معروف';
+
+  @override
+  String get choiceEraseTitle => 'مسح القرص بالكامل';
+
+  @override
+  String choiceEraseDetail(String distro) {
+    return 'يُحذف كل ما على هذا القرص ويُستخدم القرص لـ $distro.';
+  }
+
+  @override
+  String get choiceUseTitle => 'استخدام القرص بالكامل';
+
+  @override
+  String get choiceUseDetail => 'القرص فارغ وسيُستخدم بالكامل.';
+
+  @override
+  String makeRoomHint(String size) {
+    return 'للتثبيت إلى جانب Windows، حرِّر أولًا $size على الأقل: قلّص قسم Windows بأداة «إدارة الأقراص» في Windows، ثم ابحث مجددًا.';
+  }
+
+  @override
+  String get diskNow => 'الآن';
+
+  @override
+  String get diskAfter => 'بعد التثبيت';
+
+  @override
+  String get segFree => 'مساحة حرة';
+
+  @override
+  String get segEsp => 'قسم نظام EFI';
+
+  @override
+  String get segMsr => 'محجوز لـ Microsoft';
+
+  @override
+  String get segWindows => 'Windows';
+
+  @override
+  String get segBitlocker => 'Windows (BitLocker)';
+
+  @override
+  String get segRecovery => 'استرداد Windows';
+
+  @override
+  String get segLinux => 'Linux';
+
+  @override
+  String get segSwap => 'التبديل';
+
+  @override
+  String get segData => 'بيانات';
+
+  @override
+  String get segUnknown => 'غير معروف';
+
+  @override
+  String get segNewEsp => 'قسم نظام EFI جديد';
+
+  @override
+  String get softwareTitle => 'برمجيات إضافية';
+
+  @override
+  String get softwareSubtitle =>
+      'تُثبَّت من هذا الوسيط دون اتصال بالإنترنت. هذه المكوّنات ليست مفتوحة المصدر أو تشملها براءات اختراع.';
+
+  @override
+  String get extraMultimediaTitle => 'صيغ وسائط إضافية';
+
+  @override
+  String get extraMultimediaBody =>
+      'يشغّل H.264 وH.265 وغيرها من صيغ الفيديو المحميّة ببراءات اختراع في مشغّل الفيديو المدمج، ويفتح أرشيفات RAR. يتوقّف استخدام هذه الصيغ دون ترخيص على مكان إقامتك.';
+
+  @override
+  String get extraNvidiaCurrentTitle => 'مشغّل رسوميات NVIDIA';
+
+  @override
+  String get extraNvidiaCurrentBody =>
+      'المشغّل الخاص بشركة NVIDIA. وهو ليس مفتوح المصدر.';
+
+  @override
+  String get extraNvidia580Title => 'مشغّل رسوميات NVIDIA (السلسلة 580)';
+
+  @override
+  String get extraNvidia580Body =>
+      'المشغّل الخاص بشركة NVIDIA من آخر سلسلة تدعم بطاقة الرسوميات الأقدم هذه. وهو ليس مفتوح المصدر.';
+
+  @override
+  String driverDetected(String device) {
+    return '$device: عُثر عليها في هذا الحاسوب.';
+  }
+
+  @override
+  String driverUnsupported(String device) {
+    return '$device: هذه البطاقة ليست في قائمة البطاقات التي تدعمها NVIDIA، لذلك يُستخدم المشغّل مفتوح المصدر.';
+  }
+
+  @override
+  String driverLegacy(String device, String series) {
+    return '$device: لا تدعم NVIDIA هذه البطاقة إلا في سلسلة المشغّلات $series غير المرفقة، لذلك يُستخدم المشغّل مفتوح المصدر.';
+  }
+
+  @override
+  String driverNotOnMedium(String device) {
+    return '$device: المشغّل المناسب غير موجود على وسيط التثبيت هذا، لذلك يُستخدم المشغّل مفتوح المصدر.';
+  }
+
+  @override
+  String get recommended => 'موصى به';
+
+  @override
+  String get accountTitle => 'حسابك';
+
+  @override
+  String get accountSubtitle =>
+      'هذا الحساب مدير: يمكنه تثبيت البرمجيات وتغيير الإعدادات بعد التأكيد بكلمة مروره.';
+
+  @override
+  String get fullNameLabel => 'الاسم الكامل';
+
+  @override
+  String get usernameLabel => 'اسم المستخدم';
+
+  @override
+  String get usernameHelp => 'لتسجيل الدخول ولمجلّد المنزل.';
+
+  @override
+  String get hostnameLabel => 'اسم الحاسوب';
+
+  @override
+  String get hostnameHelp =>
+      'الاسم الذي يظهر به هذا الحاسوب للآخرين على الشبكة.';
+
+  @override
+  String get passwordLabel => 'كلمة المرور';
+
+  @override
+  String get passwordRepeatLabel => 'أعد كتابة كلمة المرور';
+
+  @override
+  String get passwordShow => 'إظهار كلمة المرور';
+
+  @override
+  String get passwordHide => 'إخفاء كلمة المرور';
+
+  @override
+  String get passwordWeak => 'ضعيفة';
+
+  @override
+  String get passwordFair => 'مقبولة';
+
+  @override
+  String get passwordGood => 'جيدة';
+
+  @override
+  String get passwordStrong => 'قوية';
+
+  @override
+  String get passwordWeakHint =>
+      'كلمة المرور الأطول، أو التي تحتوي على أرقام ورموز، أصعب في التخمين.';
+
+  @override
+  String get capsLockOn => 'مفتاح Caps Lock مفعَّل.';
+
+  @override
+  String typingWith(String layout) {
+    return 'أنت تكتب باستخدام $layout.';
+  }
+
+  @override
+  String get autologinLabel => 'تسجيل الدخول تلقائيًا';
+
+  @override
+  String get autologinHelp =>
+      'يبدأ سطح المكتب دون طلب كلمة المرور. عندها يمكن لأي شخص يصل إلى هذا الحاسوب أن يستخدمه.';
+
+  @override
+  String get errorUsernameEmpty => 'اكتب اسم مستخدم.';
+
+  @override
+  String get errorUsernameInvalid =>
+      'ابدأ بحرف لاتيني صغير، واستخدم فقط الحروف اللاتينية الصغيرة والأرقام و«-» و«_» — 32 على الأكثر.';
+
+  @override
+  String get errorUsernameTaken =>
+      'هذا الاسم مستخدَم بالفعل في النظام. اختر اسمًا آخر.';
+
+  @override
+  String get errorHostnameInvalid =>
+      'استخدم الحروف اللاتينية الصغيرة والأرقام و«-» — 63 على الأكثر، ولا تضع «-» في البداية أو النهاية.';
+
+  @override
+  String get errorFullnameInvalid =>
+      'يجب ألّا يحتوي الاسم الكامل على «:» أو «,».';
+
+  @override
+  String get errorPasswordEmpty => 'اكتب كلمة مرور.';
+
+  @override
+  String get errorPasswordMismatch => 'كلمتا المرور غير متطابقتين.';
+
+  @override
+  String get summaryTitle => 'جاهز للتثبيت';
+
+  @override
+  String get summarySubtitle => 'راجع كل شيء مرة أخرى. لم يُغيَّر أي شيء بعد.';
+
+  @override
+  String get summaryRegion => 'اللغة والمنطقة';
+
+  @override
+  String get summaryLanguage => 'اللغة';
+
+  @override
+  String get summaryKeyboard => 'لوحة المفاتيح';
+
+  @override
+  String get summaryTimezone => 'المنطقة الزمنية';
+
+  @override
+  String get summaryAccount => 'الحساب';
+
+  @override
+  String get summaryUser => 'المستخدم';
+
+  @override
+  String get summaryComputer => 'اسم الحاسوب';
+
+  @override
+  String get summaryAutologin => 'تسجيل الدخول التلقائي';
+
+  @override
+  String get on => 'مفعَّل';
+
+  @override
+  String get off => 'معطَّل';
+
+  @override
+  String get summaryDisk => 'القرص';
+
+  @override
+  String get summarySoftware => 'برمجيات إضافية';
+
+  @override
+  String get summaryNoSoftware => 'لا شيء';
+
+  @override
+  String get change => 'تغيير';
+
+  @override
+  String get untouchedTitle => 'ما يبقى دون تغيير';
+
+  @override
+  String untouchedDisk(String disk) {
+    return '$disk: محميّ من الكتابة أثناء التثبيت';
+  }
+
+  @override
+  String get untouchedFirmware =>
+      'مُدخلات الإقلاع في البرنامج الثابت لهذا الحاسوب: دون تغيير';
+
+  @override
+  String untouchedPartitions(String partitions) {
+    return 'يبقى على هذا القرص: $partitions';
+  }
+
+  @override
+  String get untouchedNothing => 'لا يوجد قرص آخر في هذا الحاسوب.';
+
+  @override
+  String get confirmTitle => 'يُرجى التأكيد';
+
+  @override
+  String confirmErase(String disk) {
+    return 'مسح كل ما على $disk';
+  }
+
+  @override
+  String get confirmWindowsThisDisk =>
+      'يحذف هذا نظام Windows المثبَّت على هذا القرص';
+
+  @override
+  String get confirmWindowsBootFiles =>
+      'يحتوي هذا القرص على قسم نظام EFI قد يُقلع منه Windows موجود على قرص آخر. قد يمنع مسحه ذلك الـ Windows من الإقلاع';
+
+  @override
+  String confirmPartition(String partition) {
+    return 'مسح القسم $partition';
+  }
+
+  @override
+  String get confirmRecoveryKey =>
+      'مفتاح استرداد BitLocker الخاص بـ Windows في متناول يدي';
+
+  @override
+  String get notesTitle => 'من المفيد أن تعرف';
+
+  @override
+  String get noteBitlockerPresent =>
+      'احتفظ بمفتاح استرداد BitLocker في متناول يدك. يطلبه Windows عند تغيير إعدادات البرنامج الثابت مثل الإقلاع الآمن.';
+
+  @override
+  String noteBitlockerNoChainload(String distro) {
+    return 'لن يظهر Windows في قائمة إقلاع $distro، لأن BitLocker لا يفتح القفل إلا عندما يشغّل البرنامج الثابت Windows مباشرة. شغّل Windows من قائمة إقلاع حاسوبك.';
+  }
+
+  @override
+  String get noteBitlockerKeyUnconfirmed =>
+      'أكّد أن لديك مفتاح استرداد BitLocker.';
+
+  @override
+  String get noteEraseNotConfirmed => 'أكّد أنه يجوز مسح هذا القرص.';
+
+  @override
+  String get noteWindowsWouldBeDestroyed =>
+      'أكّد أنه يجوز حذف Windows الموجود على هذا القرص.';
+
+  @override
+  String get noteWindowsBootAtRisk =>
+      'قد يُقلع Windows موجود على قرص آخر من قسم نظام EFI في هذا القرص. قد يمنع مسح هذا القرص ذلك الـ Windows من الإقلاع؛ أكّد أن هذا مقبول.';
+
+  @override
+  String get noteTargetMounted =>
+      'فتح سطح المكتب هذا القرص. سيُغلق قبل كتابة أي شيء.';
+
+  @override
+  String get noteBiosDualboot =>
+      'لا يمكن التثبيت إلى جانب Windows مع نظام BIOS التقليدي في هذا الحاسوب.';
+
+  @override
+  String get noteTargetChanged =>
+      'لم يعد القرص هو الذي اخترته: صار اسمه الآن لمحرّك آخر. افحص الأقراص مجددًا.';
+
+  @override
+  String noteTargetTooSmall(String distro) {
+    return 'هذا القرص صغير جدًا على $distro.';
+  }
+
+  @override
+  String get noteTableNotGpt =>
+      'يستخدم هذا القرص جدول أقسام MBR. يتطلّب التثبيت إلى جانب ما هو موجود جدول GPT.';
+
+  @override
+  String get noteExternalIsolated =>
+      'لا يمكن التثبيت على قرص خارجي إلا بشكل مستقل، دون تغيير هذا الحاسوب.';
+
+  @override
+  String get noteTargetInUse => 'يستخدم النظام العامل هذا القرص.';
+
+  @override
+  String noteOther(String detail) {
+    return 'لا يمكن متابعة التثبيت: $detail';
+  }
+
+  @override
+  String settingsNeedAttention(String page) {
+    return 'بعض الإعدادات تحتاج إلى مراجعة: عُد إلى «$page».';
+  }
+
+  @override
+  String get installButton => 'تثبيت';
+
+  @override
+  String get eraseAndInstallButton => 'مسح وتثبيت';
+
+  @override
+  String installingTitle(String distro) {
+    return 'جارٍ تثبيت $distro';
+  }
+
+  @override
+  String get installingSubtitle =>
+      'يستغرق هذا بعض الوقت. يمكنك متابعة استخدام الحاسوب، لكن لا تطفئه.';
+
+  @override
+  String get phasePrepare => 'جارٍ تحضير القرص';
+
+  @override
+  String get phaseCopy => 'جارٍ نسخ النظام';
+
+  @override
+  String get phaseMount => 'جارٍ تحضير النظام المنسوخ';
+
+  @override
+  String get phaseConfigure => 'جارٍ ضبط اللغة ولوحة المفاتيح وحسابك';
+
+  @override
+  String get phaseExtras => 'جارٍ تثبيت البرمجيات الإضافية';
+
+  @override
+  String get phaseBootloader => 'جارٍ تثبيت محمِّل الإقلاع';
+
+  @override
+  String get phaseVerify => 'جارٍ التحقّق من الإعدادات المثبَّتة';
+
+  @override
+  String get phaseFinish => 'جارٍ التحقّق من أن الأنظمة الأخرى لم تُمسّ';
+
+  @override
+  String get phaseHelper => 'جارٍ الاتصال بالأقراص';
+
+  @override
+  String minutesLeft(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes دقيقة متبقية تقريبًا',
+      many: '$minutes دقيقة متبقية تقريبًا',
+      few: '$minutes دقائق متبقية تقريبًا',
+      two: 'دقيقتان متبقيتان تقريبًا',
+      one: 'دقيقة واحدة متبقية تقريبًا',
+      zero: 'أقل من دقيقة متبقية',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get lessThanAMinute => 'أقل من دقيقة متبقية';
+
+  @override
+  String get estimating => 'جارٍ تقدير الوقت المتبقي…';
+
+  @override
+  String get cannotClose => 'لا يمكن إغلاق المثبِّت أثناء التثبيت.';
+
+  @override
+  String get slideDockTitle => 'شريط خاص بك';
+
+  @override
+  String get slideDockBody =>
+      'يُبقي GDX Dock تطبيقاتك المفضّلة في متناول يدك. ثبّتها أو أعد ترتيبها أو عطّله من «الامتدادات».';
+
+  @override
+  String get slideFlathubTitle => 'آلاف التطبيقات من Flathub';
+
+  @override
+  String get slideFlathubBody =>
+      'يثبّت تطبيق «البرمجيات» من Flathub، ويعمل كل تطبيق في صندوق رمل خاص به.';
+
+  @override
+  String get slidePackagesTitle => 'برمجيات من توزيعات أخرى';
+
+  @override
+  String get slidePackagesBody =>
+      'يفتح ملفات ‎.deb و‎.rpm. ما لا يناسب النظام يعمل في حاوية خاصة به.';
+
+  @override
+  String get slideUpdatesTitle => 'تحديثات يمكن التراجع عنها';
+
+  @override
+  String get slideUpdatesBody =>
+      'يبدأ كل تحديث بنقطة استعادة، والتحديث الذي يقطعه انقطاع الكهرباء يكتمل من تلقاء نفسه.';
+
+  @override
+  String get slideSafetyTitle => 'آمن لما هو موجود';
+
+  @override
+  String get slideSafetyBody =>
+      'أثناء التثبيت تكون جميع الأقراص الأخرى محميّة من الكتابة، وبعده يتحقّق المثبِّت من أنها بقيت تمامًا كما كانت.';
+
+  @override
+  String doneTitle(String distro) {
+    return 'تمّ تثبيت $distro';
+  }
+
+  @override
+  String get doneBody =>
+      'أعد تشغيل الحاسوب وانزع وسيط التثبيت لبدء نظامك الجديد.';
+
+  @override
+  String get doneIsolatedBody =>
+      'لاستخدامه، أقلِع حاسوبًا من هذا القرص باختياره في قائمة إقلاع الحاسوب. لم تتغيّر أقراص هذا الحاسوب الداخلية.';
+
+  @override
+  String get doneVerified =>
+      'جرى التحقّق من كل إعداد، وبقيت جميع الأقراص الأخرى تمامًا كما كانت.';
+
+  @override
+  String get restartNow => 'إعادة التشغيل الآن';
+
+  @override
+  String get keepExploring => 'متابعة الاستكشاف';
+
+  @override
+  String get failedTitle => 'لم يكتمل التثبيت';
+
+  @override
+  String failedBody(String step) {
+    return 'توقّف عند هذه الخطوة: $step. لم يعد هناك شيء موصول، ورُفعت الحماية من الكتابة عن الأقراص الأخرى.';
+  }
+
+  @override
+  String get failedHelperGone =>
+      'توقّف جزء المثبِّت الذي يعمل على الأقراص على نحو غير متوقَّع.';
+
+  @override
+  String get failedDetails => 'ما الذي حدث';
+
+  @override
+  String get showLog => 'إظهار السجلّ';
+
+  @override
+  String get hideLog => 'إخفاء السجلّ';
+
+  @override
+  String logPath(String path) {
+    return 'السجلّ الكامل موجود في $path.';
+  }
+
+  @override
+  String sizeBytes(String size) {
+    return '$size بايت';
+  }
+
+  @override
+  String sizeKB(String size) {
+    return '$size ك.بايت';
+  }
+
+  @override
+  String sizeMB(String size) {
+    return '$size م.بايت';
+  }
+
+  @override
+  String sizeGB(String size) {
+    return '$size ج.بايت';
+  }
+
+  @override
+  String sizeTB(String size) {
+    return '$size ت.بايت';
+  }
+
+  @override
+  String get listSeparator => '، ';
+
+  @override
+  String diskLabel(String model, String size) {
+    return '$model ($size)';
+  }
+
+  @override
+  String get diskUnnamed => 'قرص';
+}

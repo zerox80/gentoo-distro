@@ -1,5 +1,2 @@
-# Calamares embeds Python for its job modules.
-dev-libs/boost python
-dev-libs/libpwquality python
 # The installer lists the ISO's zstd-compressed root file system.
 sys-fs/squashfs-tools zstd

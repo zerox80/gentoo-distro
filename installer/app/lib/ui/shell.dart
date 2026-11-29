@@ -1,0 +1,313 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../l10n/generated/app_localizations.dart';
+import '../state/installer_state.dart';
+import 'pages/account_page.dart';
+import 'pages/disk_page.dart';
+import 'pages/keyboard_page.dart';
+import 'pages/language_page.dart';
+import 'pages/progress_page.dart';
+import 'pages/software_page.dart';
+import 'pages/summary_page.dart';
+import 'pages/timezone_page.dart';
+import 'scope.dart';
+import 'texts.dart';
+import 'theme.dart';
+import 'widgets/moon.dart';
+
+class NextIntent extends Intent {
+  const NextIntent();
+}
+
+class BackIntent extends Intent {
+  const BackIntent();
+}
+
+/// The wizard: the list of steps beside the page, and Back and Next below it.
+class Shell extends StatelessWidget {
+  const Shell({super.key, this.animate = true});
+
+  final bool animate;
+
+  Widget _page(WizardStep step) => switch (step) {
+        WizardStep.language => const LanguagePage(),
+        WizardStep.keyboard => const KeyboardPage(),
+        WizardStep.timezone => const TimezonePage(),
+        WizardStep.disk => const DiskPage(),
+        WizardStep.software => const SoftwarePage(),
+        WizardStep.account => const AccountPage(),
+        WizardStep.summary => const SummaryPage(),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final state = InstallerScope.of(context);
+    final installing = state.phase == Phase.installing;
+    final page = installing
+        ? ProgressPage(key: const ValueKey('progress'), autoAdvance: animate)
+        : KeyedSubtree(key: ValueKey(state.step), child: _page(state.step));
+    return Shortcuts(
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.enter, control: true): NextIntent(),
+        SingleActivator(LogicalKeyboardKey.arrowRight, alt: true): NextIntent(),
+        SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): BackIntent(),
+      },
+      child: Actions(
+        actions: {
+          NextIntent: CallbackAction<NextIntent>(onInvoke: (_) => state.next()),
+          BackIntent: CallbackAction<BackIntent>(onInvoke: (_) => state.back()),
+        },
+        child: LayoutBuilder(builder: (context, constraints) {
+          final wide = constraints.maxWidth >= 900;
+          final content = Column(children: [
+            if (!wide) _TopSteps(state: state),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(wide ? 40 : 22, wide ? 34 : 18, wide ? 40 : 22, 0),
+                child: Align(
+                  alignment: AlignmentDirectional.topStart,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 860),
+                    child: animate
+                        ? AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 220),
+                            switchInCurve: Curves.easeOutCubic,
+                            transitionBuilder: (child, animation) => FadeTransition(
+                              opacity: animation,
+                              child: SlideTransition(
+                                position: Tween(begin: const Offset(0.02, 0), end: Offset.zero).animate(animation),
+                                child: child,
+                              ),
+                            ),
+                            layoutBuilder: (current, previous) => Stack(children: [...previous, ?current]),
+                            child: page,
+                          )
+                        : page,
+                  ),
+                ),
+              ),
+            ),
+            if (!installing) _ButtonBar(state: state, padding: wide ? 40 : 22),
+          ]);
+          if (!wide) return content;
+          return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _Sidebar(state: state),
+            Expanded(child: content),
+          ]);
+        }),
+      ),
+    );
+  }
+}
+
+class _Sidebar extends StatelessWidget {
+  const _Sidebar({required this.state});
+
+  final InstallerState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final palette = Palette.of(context);
+    final theme = Theme.of(context);
+    final installing = state.phase == Phase.installing;
+    return Container(
+      width: 252,
+      color: palette.sidebar,
+      padding: const EdgeInsets.fromLTRB(18, 26, 18, 20),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const HazyMoon(size: 38),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(state.distroName, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+              if ((state.hello?.distroVersion ?? '').isNotEmpty)
+                Text(state.hello!.distroVersion, style: theme.textTheme.bodySmall?.copyWith(color: palette.muted)),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 30),
+        for (final (i, step) in state.steps.indexed)
+          _StepTile(
+            number: i + 1,
+            title: l.stepTitle(step),
+            current: !installing && step == state.step,
+            done: installing || state.steps.indexOf(step) < state.stepIndex,
+            enabled: !installing && state.reached(step) && step != state.step,
+            onTap: () => state.goTo(step),
+          ),
+        _StepTile(
+          number: state.steps.length + 1,
+          title: l.stepInstall,
+          current: installing,
+          done: false,
+          enabled: false,
+          onTap: null,
+        ),
+        const Spacer(),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(Icons.shield_outlined, size: 16, color: palette.muted),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(l.sidebarSafe, style: theme.textTheme.bodySmall?.copyWith(color: palette.muted)),
+          ),
+        ]),
+      ]),
+    );
+  }
+}
+
+class _StepTile extends StatelessWidget {
+  const _StepTile({
+    required this.number,
+    required this.title,
+    required this.current,
+    required this.done,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final int number;
+  final String title;
+  final bool current;
+  final bool done;
+  final bool enabled;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = Palette.of(context);
+    final accent = theme.colorScheme.primary;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Semantics(
+        button: enabled,
+        selected: current,
+        label: title,
+        child: Material(
+          color: current ? accent.withValues(alpha: 0.12) : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: enabled ? onTap : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              child: Row(children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: done || current ? accent : Colors.transparent,
+                    border: Border.all(color: done || current ? accent : palette.outline, width: 1.5),
+                  ),
+                  alignment: Alignment.center,
+                  child: done
+                      ? Icon(Icons.check_rounded, size: 16, color: theme.colorScheme.onPrimary)
+                      : Text('$number',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: current ? theme.colorScheme.onPrimary : palette.muted,
+                            fontWeight: FontWeight.w700,
+                          )),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: current ? FontWeight.w700 : FontWeight.w500,
+                      color: current || done ? null : palette.muted,
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// On a narrow window the steps are a thin bar above the page.
+class _TopSteps extends StatelessWidget {
+  const _TopSteps({required this.state});
+
+  final InstallerState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final palette = Palette.of(context);
+    final installing = state.phase == Phase.installing;
+    final total = state.steps.length + 1;
+    final index = installing ? total - 1 : state.stepIndex;
+    return Container(
+      color: palette.sidebar,
+      padding: const EdgeInsets.fromLTRB(22, 14, 22, 12),
+      child: Row(children: [
+        const HazyMoon(size: 28),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(installing ? l.stepInstall : l.stepTitle(state.step),
+                style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: LinearProgressIndicator(value: (index + 1) / total, minHeight: 5, backgroundColor: palette.free),
+            ),
+          ]),
+        ),
+        const SizedBox(width: 12),
+        Text('${index + 1} / $total', style: Theme.of(context).textTheme.labelMedium?.copyWith(color: palette.muted)),
+      ]),
+    );
+  }
+}
+
+class _ButtonBar extends StatelessWidget {
+  const _ButtonBar({required this.state, required this.padding});
+
+  final InstallerState state;
+  final double padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final palette = Palette.of(context);
+    final summary = state.step == WizardStep.summary;
+    // On the account page Next stays pressable: pressing it shows what is
+    // missing. Elsewhere it waits for the page to be complete.
+    final enabled = state.step == WizardStep.account || state.canLeave(state.step);
+    final danger = summary && state.erases;
+    final label = summary ? (danger ? l.eraseAndInstallButton : l.installButton) : l.next;
+    return Container(
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: palette.outline))),
+      padding: EdgeInsets.fromLTRB(padding, 14, padding, 16),
+      child: Row(children: [
+        if (state.stepIndex > 0)
+          OutlinedButton.icon(
+            onPressed: state.back,
+            icon: const Icon(Icons.arrow_back_rounded),
+            label: Text(l.back),
+          ),
+        const Spacer(),
+        FilledButton.icon(
+          key: const ValueKey('next'),
+          style: danger
+              ? FilledButton.styleFrom(backgroundColor: palette.danger, foregroundColor: Colors.white)
+              : null,
+          onPressed: enabled ? state.next : null,
+          icon: Icon(summary ? Icons.download_done_rounded : Icons.arrow_forward_rounded),
+          iconAlignment: IconAlignment.end,
+          label: Text(label),
+        ),
+      ]),
+    );
+  }
+}

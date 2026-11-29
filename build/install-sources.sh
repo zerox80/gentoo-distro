@@ -28,8 +28,6 @@ put() { # <file or directory in the context> <destination in the image>
 put build/portage/package.use/40-extras etc/portage/package.use/40-extras
 put installer/diskguard usr/lib/oboro-installer/diskguard
 put installer/oboro_installer usr/lib/oboro-installer/oboro_installer
-put installer/calamares usr/lib/oboro-installer/calamares
-put installer/wizard usr/lib/oboro-installer/wizard
 put updater/oboro_updater usr/lib/oboro-updater/oboro_updater
 put updater/gui usr/lib/oboro-updater/gui
 put pkgtool/oboro_pkg usr/lib/oboro-pkg/oboro_pkg

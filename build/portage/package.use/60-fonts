@@ -1,0 +1,3 @@
+# Regular, italic and bold of every script; the condensed and extra weights
+# would add a few hundred megabytes that nothing on the desktop uses.
+media-fonts/noto -extra

@@ -1,0 +1,7 @@
+#!/bin/bash
+# The installer's privileged half: started as root by its window
+# (sudo --non-interactive), it answers on standard input and output. See
+# installer/oboro_installer/helper.py.
+[ "$(id -u)" = 0 ] || { echo "the installer's helper must run as root" >&2; exit 1; }
+export PYTHONPATH=/usr/lib/oboro-installer
+exec python3 -m oboro_installer.helper
