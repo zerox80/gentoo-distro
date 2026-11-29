@@ -22,6 +22,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import time
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
@@ -99,6 +100,41 @@ def _open_up(path: str) -> None:
             os.chmod(path, mode | 0o700)
     except OSError:
         pass
+
+
+def _remove_tree(path: Path) -> None:
+    """Remove an unpacked package, whatever modes it gave its folders. A folder
+    nobody may enter cannot be emptied, so ``rmtree`` alone would leave the
+    whole tree behind, and with it a hostile package's gigabytes."""
+    stack = [str(path)]
+    while stack:
+        directory = stack.pop()
+        _open_up(directory)
+        try:
+            with os.scandir(directory) as entries:
+                stack += [entry.path for entry in entries if entry.is_dir(follow_symlinks=False)]
+        except OSError:
+            pass
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def _sweep_leftovers(directory: str, older_than: int = 3600) -> None:
+    """Remove what an analysis that was killed (a window closed, a power cut)
+    left behind: its own earlier work folders, an hour old or more."""
+    now = time.time()
+    try:
+        candidates = [Path(directory) / name for name in os.listdir(directory)
+                      if name.startswith("oboro-pkg-")]
+    except OSError:
+        return
+    for candidate in candidates:
+        try:
+            status = os.lstat(candidate)
+            if (stat.S_ISDIR(status.st_mode) and status.st_uid == os.getuid()
+                    and now - status.st_mtime > older_than):
+                _remove_tree(candidate)
+        except OSError:
+            continue
 
 
 def final_dir(directory: str) -> str:
@@ -273,7 +309,9 @@ def analyze(path: Path, *, root: Path = Path("/"), ldconfig_output: str | None =
     owned = owned or set()
     strict: dict[str, list[str]] = {}          # folder -> 64-bit libraries Portage would refuse in it
     libraries = host_libraries(_ldconfig() if ldconfig_output is None else ldconfig_output)
-    work = Path(tempfile.mkdtemp(prefix="oboro-pkg-", dir="/var/tmp" if os.access("/var/tmp", os.W_OK) else None))
+    scratch = "/var/tmp" if os.access("/var/tmp", os.W_OK) else None
+    _sweep_leftovers(scratch or tempfile.gettempdir())
+    work = Path(tempfile.mkdtemp(prefix="oboro-pkg-", dir=scratch))
     try:
         tree = work / "files"
         archive.unpack(path, tree)
@@ -306,7 +344,9 @@ def analyze(path: Path, *, root: Path = Path("/"), ldconfig_output: str | None =
                 if target.startswith("/usr/share/applications/") and name.endswith(".desktop"):
                     result.desktop_files.append(target)
                 if folder == "/etc/ld.so.conf.d" and name.endswith(".conf"):
-                    conf_dirs += conf_dirs_of(full.read_bytes()[:64 * 1024].decode("utf-8", "replace"))
+                    # Read no more than is used: a package can state any size.
+                    with open(full, "rb") as handle:
+                        conf_dirs += conf_dirs_of(handle.read(64 * 1024).decode("utf-8", "replace"))
                 info = elf.read(full)
                 if info:
                     files[relative] = Loadable(name, folder, relative, info)
@@ -341,7 +381,7 @@ def analyze(path: Path, *, root: Path = Path("/"), ldconfig_output: str | None =
                 elif label not in result.missing:
                     result.missing.append(label)
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        _remove_tree(work)
 
     result.conflicts.sort()
     if result.files == 0:

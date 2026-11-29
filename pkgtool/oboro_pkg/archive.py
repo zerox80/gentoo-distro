@@ -32,6 +32,9 @@ CONTROL_MAX = 32 * 1024 * 1024       # control data of the biggest packages is a
 CONTROL_FILE_MAX = 1024 * 1024       # the "control" file itself
 RPM_ENTRIES_MAX = 0xFFFF             # rpm's own limits are higher; no real header comes near these
 RPM_STORE_MAX = 64 * 1024 * 1024
+UNPACK_MAX = 32 * 1024**3            # nothing a person installs unpacks to more than this
+UNPACK_RESERVE = 1024**3             # and this much of the disk always stays free
+UNPACK_POLL = 0.25                   # seconds between looks at the disk while unpacking
 _DECODE_ERRORS = (zlib.error, lzma.LZMAError, OSError, EOFError, ValueError) + \
     ((zstd.ZstdError,) if zstd else ())
 
@@ -257,6 +260,57 @@ def metadata(path: Path) -> Metadata:
 
 # --- unpacking ----------------------------------------------------------------
 
+def _free(directory: Path) -> int:
+    status = os.statvfs(directory)
+    return status.f_bavail * status.f_frsize
+
+
+def _die_with_parent() -> None:
+    """Runs in the child before it starts: it ends when its parent does. A
+    window that is closed in the middle of looking at a package kills the
+    program that was unpacking it, and bsdtar must not carry on alone."""
+    try:
+        import ctypes
+        import signal
+        parent = os.getppid()
+        ctypes.CDLL(None).prctl(1, signal.SIGKILL)          # PR_SET_PDEATHSIG
+        if os.getppid() != parent:                          # it went before the call
+            os._exit(1)
+    except (OSError, AttributeError):                       # pragma: no cover
+        pass
+
+
+def _run_bsdtar(argv: list[str], destination: Path) -> tuple[int, str]:
+    """Run bsdtar and stop it once it has used more disk than a package may.
+
+    A package file is not trusted, and what it unpacks to is not in its size:
+    a few MiB of compressed data can be tens of GiB of files. The disk's free
+    space is watched while it runs; past the limit bsdtar is killed, which
+    leaves the rest of the disk to the system."""
+    free_before = _free(destination)
+    budget = min(UNPACK_MAX, max(free_before - UNPACK_RESERVE, 0))
+    with tempfile.TemporaryFile() as errors:
+        process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                   stderr=errors, preexec_fn=_die_with_parent)
+        while True:
+            try:
+                code = process.wait(timeout=UNPACK_POLL)
+                break
+            except subprocess.TimeoutExpired:
+                if free_before - _free(destination) > budget:
+                    process.kill()
+                    process.wait()
+                    if budget >= UNPACK_MAX:
+                        raise PackageError(
+                            f"the package unpacks to more than {UNPACK_MAX // 1024**3} GiB; "
+                            "it is not unpacked") from None
+                    raise PackageError(
+                        "the package would use up the free space of this computer's disk; "
+                        "it is not unpacked") from None
+        errors.seek(0)
+        return code, errors.read(64 * 1024).decode("utf-8", "replace")
+
+
 def unpack(path: Path, destination: Path, keep_owner: bool = False) -> None:
     """Unpack a package's files (not its control data) into ``destination``.
     With ``keep_owner`` owners and special permissions are restored, which
@@ -265,11 +319,11 @@ def unpack(path: Path, destination: Path, keep_owner: bool = False) -> None:
     options = ["-p"] if keep_owner else ["--no-same-owner"]
 
     def extract(archive: Path) -> None:
-        result = subprocess.run(["bsdtar", "-x", *options, "-f", str(archive), "-C", str(destination)],
-                                capture_output=True, text=True)
-        if result.returncode != 0:
+        code, errors = _run_bsdtar(
+            ["bsdtar", "-x", *options, "-f", str(archive), "-C", str(destination)], destination)
+        if code != 0:
             raise PackageError("the package could not be unpacked: "
-                               + (result.stderr.strip().splitlines() or ["unknown error"])[-1])
+                               + (errors.strip().splitlines() or ["unknown error"])[-1])
 
     if kind_of(path) == "rpm":
         extract(path)                       # libarchive reads the rpm payload directly

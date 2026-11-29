@@ -210,6 +210,10 @@ def _rollback(undo: Path) -> None:
 
 def _recover() -> None:
     """Undo what an installation that was cut short (power, kill) left behind."""
+    # Only one installation runs at a time (the caller holds the lock), so a
+    # staged copy that is still here belongs to one that is not running.
+    for stale in DISTDIR.glob(".oboro-foreign-incoming-*"):
+        stale.unlink(missing_ok=True)
     root = REPO / ".undo"
     if root.is_dir():
         for undo in sorted(root.iterdir()):
@@ -231,9 +235,11 @@ def _install(path: Path, report, expected_sha256: str | None) -> dict:
     # gets installed.
     DISTDIR.mkdir(parents=True, exist_ok=True)
     staged = DISTDIR / f".oboro-foreign-incoming-{os.getpid()}"
-    shutil.copyfile(path, staged)
     undo = None
     try:
+        # Inside the try: a copy that runs out of space leaves half a file, and
+        # it must not stay on a disk that is already full.
+        shutil.copyfile(path, staged)
         if expected_sha256 and provenance.digest(staged) != expected_sha256.lower():
             raise InstallError("The file changed after it was checked. Open it again.")
         found = analyze(staged)

@@ -8,6 +8,7 @@ import signal
 import struct
 import subprocess
 import sys
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -1316,3 +1317,97 @@ def test_command_line_answers_in_one_line(tmp_path, monkeypatch, capsys):
     assert _gui_read_line()(output)["name"] == "demo"
     assert cli.main(["oboro_pkg", "list"]) == 0
     assert capsys.readouterr().out.strip() == "[]"
+
+
+# --- a package file is not trusted -----------------------------------------------
+
+GIB = 1024**3
+
+
+def _slow_bsdtar(tmp_path, monkeypatch):
+    """A bsdtar that never finishes, and a disk that is looked at often."""
+    folder = tmp_path / "slow-bin"
+    folder.mkdir()
+    shim = folder / "bsdtar"
+    shim.write_text("#!/bin/sh\nexec sleep 30\n")
+    shim.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ.get('PATH', '')}")
+    monkeypatch.setattr(archive, "UNPACK_POLL", 0.05)
+
+
+def _disk(monkeypatch, before, after):
+    """Free space: ``before`` at the start of the unpacking, ``after`` ever since."""
+    calls = []
+    monkeypatch.setattr(archive, "_free", lambda directory: (calls.append(1), before if len(calls) == 1 else after)[1])
+
+
+def test_unpacking_is_stopped_before_a_package_fills_the_disk(tmp_path, monkeypatch):
+    _slow_bsdtar(tmp_path, monkeypatch)
+    _disk(monkeypatch, before=10 * GIB, after=GIB // 2)
+    started = time.monotonic()
+    with pytest.raises(archive.PackageError, match="free space"):
+        archive._run_bsdtar(["bsdtar", "-x"], tmp_path)
+    assert time.monotonic() - started < 10                  # killed, not waited for
+
+
+def test_unpacking_is_stopped_at_a_size_no_package_needs(tmp_path, monkeypatch):
+    _slow_bsdtar(tmp_path, monkeypatch)
+    monkeypatch.setattr(archive, "UNPACK_MAX", GIB)
+    _disk(monkeypatch, before=100 * GIB, after=97 * GIB)
+    with pytest.raises(archive.PackageError, match="more than 1 GiB"):
+        archive._run_bsdtar(["bsdtar", "-x"], tmp_path)
+
+
+def test_a_package_that_fits_is_unpacked_and_what_bsdtar_says_is_kept(tmp_path, monkeypatch):
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    shim = folder / "bsdtar"
+    shim.write_text("#!/bin/sh\necho 'bsdtar: damaged archive' >&2\nexit 1\n")
+    shim.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ.get('PATH', '')}")
+    code, errors = archive._run_bsdtar(["bsdtar", "-x"], tmp_path)
+    assert code == 1 and "damaged archive" in errors
+
+
+def test_an_unpacked_tree_with_a_folder_nobody_may_enter_is_still_removed(tmp_path):
+    tree = tmp_path / "work"
+    (tree / "files/a/b").mkdir(parents=True)
+    (tree / "files/a/b/big").write_bytes(b"x")
+    os.chmod(tree / "files/a/b", 0)
+    os.chmod(tree / "files/a", 0)
+    analysis._remove_tree(tree)
+    assert not tree.exists()
+
+
+def test_the_work_folders_of_killed_analyses_go_once_they_are_old_enough(tmp_path):
+    old, new, other = (tmp_path / name for name in ("oboro-pkg-old", "oboro-pkg-new", "keep-me"))
+    for folder in (old, new, other):
+        (folder / "files").mkdir(parents=True)
+    os.chmod(old / "files", 0)
+    long_ago = time.time() - 7200
+    os.utime(old, (long_ago, long_ago))
+    os.utime(other, (long_ago, long_ago))
+    analysis._sweep_leftovers(str(tmp_path))
+    assert not old.exists() and new.exists() and other.exists()
+
+
+def test_a_copy_that_runs_out_of_space_leaves_no_part_of_the_file_behind(portage, tmp_path, monkeypatch):
+    deb = _demo(tmp_path, "1.0")
+
+    def half(source, target, **_options):
+        Path(target).write_bytes(b"half")
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(manage.shutil, "copyfile", half)
+    with pytest.raises(OSError):
+        manage.install(deb)
+    assert list(portage.distdir.iterdir()) == []
+
+
+def test_a_staged_copy_left_by_a_killed_installation_goes_at_the_next_one(portage):
+    portage.distdir.mkdir(parents=True, exist_ok=True)
+    stale = portage.distdir / ".oboro-foreign-incoming-4242"
+    stale.write_bytes(b"x" * 10)
+    with pytest.raises(manage.InstallError):
+        manage.remove("demo")                               # not installed; the start-up work runs first
+    assert not stale.exists()
