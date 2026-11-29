@@ -2,6 +2,7 @@
 stand-in: what is asked of them, and what ends up in the home folder."""
 import json
 import os
+import shutil
 import subprocess
 from collections import namedtuple
 from contextlib import contextmanager
@@ -166,8 +167,23 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_DIRS", str(tmp_path / "system/share"))
     monkeypatch.setattr(container, "unavailable_reason", lambda: "")
     monkeypatch.setattr(container, "OVERRIDE", tmp_path / "environments.json")
+    monkeypatch.setattr(container, "PROC", tmp_path / "proc")          # no program is running
+    (tmp_path / "proc").mkdir()
     monkeypatch.setattr(container.shutil, "disk_usage", lambda _path: Usage(free=50 * 1024 ** 3))
     return home
+
+
+def start_program(tmp_path, name, pid=4242, program="/usr/bin/demo-app"):
+    """What the host sees while a program runs in an environment: distrobox-enter
+    has become `podman exec`, which stays until the program ends."""
+    argv = ["podman", "exec", "--interactive", "--detach-keys=", "--user=user", "--tty",
+            "--workdir=/home/user", "--env=PWD=/home/user", f"--env=CONTAINER_ID={name}",
+            "--env=DISTROBOX_ENTER_PATH=/usr/bin/distrobox-enter", "--env=LANG=de_DE.UTF-8",
+            name, program, "--open"]
+    process = tmp_path / "proc" / str(pid)
+    process.mkdir(parents=True)
+    (process / "cmdline").write_bytes(b"".join(a.encode() + b"\0" for a in argv))
+    return process
 
 
 @pytest.fixture
@@ -529,6 +545,90 @@ def test_packages_move_to_a_newer_environment(home, host, tmp_path):
     assert Path(record["package_file"]).is_file() and record["sha256"]
     assert f" {UBUNTU} " in (home / ".local/bin/oboro-demo-tool").read_text()
     assert f" {UBUNTU} " in (home / ".local/share/applications/demo-app.desktop").read_text()
+
+
+def test_an_old_environment_with_a_running_program_is_kept_until_it_ends(home, host, tmp_path):
+    container.OVERRIDE.write_text(json.dumps({"deb": {"image": "docker.io/library/ubuntu:24.04"}}))
+    container.install(demo_deb(tmp_path))
+    old = "oboro-ubuntu-24.04"
+    program = start_program(tmp_path, old)            # opened from the menu, with unsaved work
+    container.OVERRIDE.unlink()                       # Oboro OS now names 26.04
+
+    result = container.upgrade()
+    assert result["moved"] == ["demo to Ubuntu 26.04"] and result["problems"] == []
+    assert result["environments_removed"] == [] and set(host.containers) == {old, UBUNTU}
+    # The leftover is nobody's installation: not in the list, not upgraded, not offered.
+    assert [(p["name"], p["environment"]) for p in container.installed()] == [("demo", "Ubuntu 26.04")]
+    assert (home / ".local/share/oboro-pkg/leftover").read_text() == old + "\n"
+    assert f" {UBUNTU} " in (home / ".local/bin/oboro-demo-tool").read_text()
+
+    container.upgrade()
+    assert old in host.containers                     # still running: still there
+
+    shutil.rmtree(program)                            # the program is closed
+    result = container.upgrade()
+    assert result["environments_removed"] == [old] and set(host.containers) == {UBUNTU}
+    assert not (home / ".local/share/oboro-pkg/leftover").exists()
+    assert host.images_removed == ["docker.io/library/ubuntu:24.04"]
+
+
+def test_a_newer_file_does_not_end_a_program_of_the_older_environment(home, host, tmp_path):
+    container.OVERRIDE.write_text(json.dumps({"deb": {"image": "docker.io/library/ubuntu:24.04"}}))
+    container.install(demo_deb(tmp_path, "1.0"))
+    program = start_program(tmp_path, "oboro-ubuntu-24.04")
+    container.OVERRIDE.unlink()
+
+    record = container.install(demo_deb(tmp_path, "2.0"))
+    assert record["container"] == UBUNTU and "oboro-ubuntu-24.04" in host.containers
+    shutil.rmtree(program)
+    container.upgrade()
+    assert set(host.containers) == {UBUNTU}
+
+
+def test_the_last_package_goes_but_not_the_program_running_from_it(home, host, tmp_path):
+    container.install(demo_deb(tmp_path))
+    program = start_program(tmp_path, UBUNTU)
+    result = container.remove("demo")
+    assert result["environments_removed"] == [] and UBUNTU in host.containers
+    assert container.records() == [] and not (home / ".local/bin/oboro-demo-tool").exists()
+    assert (home / ".local/share/oboro-pkg/leftover").exists()
+
+    # Nothing is installed any more, so only the leftover can bring the daily update.
+    shutil.rmtree(program)
+    assert container.upgrade()["environments_removed"] == [UBUNTU] and host.containers == {}
+    assert not (home / ".local/share/oboro-pkg/leftover").exists()
+
+
+def test_the_daily_update_also_runs_for_a_leftover_environment():
+    unit = (Path(__file__).parents[2] / "build/rootfs-overlay/usr/lib/systemd/user/oboro-pkg-update.service").read_text()
+    conditions = [l for l in unit.splitlines() if l.startswith("Condition")]
+    # Alternatives ("|"): the update runs if packages are installed or a leftover waits.
+    assert conditions == ["ConditionDirectoryNotEmpty=|%h/.local/share/oboro-pkg/installed",
+                          f"ConditionPathExists=|%h/.local/share/oboro-pkg/{container.LEFTOVER}"]
+
+
+def test_only_a_program_of_this_user_in_this_environment_counts(home, host, tmp_path, monkeypatch):
+    def running(*argv, pid=1):
+        process = tmp_path / "proc" / str(pid)
+        process.mkdir(exist_ok=True)
+        (process / "cmdline").write_bytes(b"".join(a.encode() + b"\0" for a in argv))
+
+    running("vim", UBUNTU, pid=11)                                       # a file of that name
+    running("podman", "inspect", "--type", "container", UBUNTU, pid=12)
+    running("podman", "exec", "--interactive", "oboro-ubuntu-24.04", "hello", pid=13)   # another one
+    (tmp_path / "proc" / "self").mkdir()
+    (tmp_path / "proc" / "self" / "cmdline").write_bytes(b"podman\0exec\0" + UBUNTU.encode() + b"\0")
+    assert not container._in_use(UBUNTU)
+
+    running("/bin/sh", "/usr/bin/distrobox-enter", "--name", UBUNTU, "--", "demo-app", pid=14)
+    assert container._in_use(UBUNTU) and not container._in_use(FEDORA)
+    mine = os.getuid()
+    with monkeypatch.context() as other:
+        other.setattr(container.os, "getuid", lambda: mine + 1)
+        assert not container._in_use(UBUNTU)                             # somebody else's
+    shutil.rmtree(tmp_path / "proc" / "14")
+    running("/bin/sh", "/usr/bin/distrobox", "enter", UBUNTU, pid=15)
+    assert container._in_use(UBUNTU)
 
 
 def test_a_package_that_cannot_move_stays_where_it_works(home, host, tmp_path):

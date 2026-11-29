@@ -55,6 +55,11 @@ NEEDED_SPACE = 3 * 1024 ** 3
 # this long, not every day: each attempt downloads the environment anew.
 RETRY_MOVE_AFTER = 7 * 24 * 3600
 PROGRAM_DIRECTORIES = ("/usr/bin", "/bin", "/usr/games", "/usr/local/bin")
+PROC = Path("/proc")
+# Names the environments that could not be removed because a program was
+# still running in them. While it exists the daily update runs even if no
+# package is installed any more (oboro-pkg-update.service), to remove them.
+LEFTOVER = "leftover"
 
 # --- what runs inside an environment ------------------------------------------
 # Each is a shell script for `sh -c`; arguments arrive as $1, $2, ...
@@ -445,18 +450,54 @@ def ensure(env: Environment, progress: Progress) -> None:
         raise ContainerError(f"{env.label} could not be set up: {tail(output)}")
 
 
-def _ours() -> list[str]:
+def _ours() -> list[str] | None:
+    """The environments made here, or None if podman did not say."""
     code, output, _ = capture(["podman", "ps", "--all", "--filter", f"label={LABEL}",
                                "--format", "{{.Names}}"])
-    return output.split() if code == 0 else []
+    return output.split() if code == 0 else None
+
+
+def _in_use(name: str) -> bool:
+    """Is a program of this user running in the environment? Starting one
+    (distrobox-enter) is a `podman exec` that stays until the program ends,
+    so the processes of the host show it; the container's own processes do
+    not tell a program from the keep-alive loop."""
+    me = os.getuid()
+    try:
+        entries = list(PROC.iterdir())
+    except OSError:
+        return True                       # no way to tell: keep it
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        try:
+            if entry.stat().st_uid != me:
+                continue
+            argv = [a.decode(errors="replace") for a in (entry / "cmdline").read_bytes().split(b"\0") if a]
+        except OSError:
+            continue                      # it ended meanwhile, or is not ours to look at
+        head = [os.path.basename(a) for a in argv[:3]]
+        if name in argv and (
+                (head[0] == "podman" and "exec" in argv) or "distrobox-enter" in head
+                or ("distrobox" in head and "enter" in argv)):
+            return True
+    return False
 
 
 def _drop_unused() -> list[str]:
-    """Remove the environments made here that hold no package any more."""
+    """Remove the environments made here that hold no package any more. One
+    that a program is still running in stays: removing it would end the
+    program, with whatever the user has not saved. It is looked at again by
+    the next installation, removal or update, and the daily update is
+    started for it (see LEFTOVER)."""
     used = {r.get("container") for r in records()}
-    dropped = []
-    for name in _ours():
+    dropped, kept = [], []
+    listed = _ours()
+    for name in listed or []:
         if name in used:
+            continue
+        if _in_use(name):
+            kept.append(name)
             continue
         code, image, _ = capture(["podman", "inspect", "--type", "container",
                                   "--format", "{{.ImageName}}", name])
@@ -464,6 +505,13 @@ def _drop_unused() -> list[str]:
         if code == 0 and image.strip():
             capture(["podman", "rmi", image.strip()])     # refused if something else uses it
         dropped.append(name)
+    if listed is not None:
+        marker = state_dir() / LEFTOVER
+        if kept:
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.write_text("".join(f"{name}\n" for name in kept))
+        else:
+            marker.unlink(missing_ok=True)
     return dropped
 
 

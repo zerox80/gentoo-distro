@@ -1,8 +1,11 @@
 [Unit]
 Description=Update the programs installed in compatibility environments
 Documentation=file:///usr/lib/oboro-pkg/oboro_pkg/container.py
-# Nothing to do for a user who has installed nothing this way.
-ConditionDirectoryNotEmpty=%h/.local/share/oboro-pkg/installed
+# Nothing to do for a user who has installed nothing this way, unless an
+# environment that a program was still running in is waiting to be removed
+# (container.py, LEFTOVER). The "|" makes the two conditions alternatives.
+ConditionDirectoryNotEmpty=|%h/.local/share/oboro-pkg/installed
+ConditionPathExists=|%h/.local/share/oboro-pkg/leftover
 
 [Service]
 Type=oneshot
