@@ -19,6 +19,7 @@ looked at. A file that has changed since is not installed.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -36,6 +37,31 @@ def take(options: list[str], flag: str) -> str | None:
     return None
 
 
+reader_gone = False
+
+
+def say(line: str) -> None:
+    """One line for whoever reads our output: the window. If it has gone (the
+    window was closed in the middle of an installation) the work goes on
+    without it. A write that fails must not abort the installation halfway,
+    and what is written from then on, and what is still buffered, goes
+    nowhere."""
+    global reader_gone
+    if reader_gone:
+        return
+    try:
+        print(line, flush=True)
+    except BrokenPipeError:
+        reader_gone = True
+        nowhere = os.open(os.devnull, os.O_WRONLY)
+        for descriptor in (1, 2):               # the window reads both
+            try:
+                os.dup2(nowhere, descriptor)
+            except OSError:
+                pass
+        os.close(nowhere)
+
+
 def main(argv: list[str]) -> int:
     if len(argv) < 2 or argv[1] in ("-h", "--help"):
         print(__doc__, file=sys.stderr)
@@ -45,11 +71,11 @@ def main(argv: list[str]) -> int:
     kind = take(options, "--kind")
 
     def report(message: str, detail: str = "") -> None:
-        print(json.dumps({"progress": message, "detail": detail}), flush=True)
+        say(json.dumps({"progress": message, "detail": detail}))
 
     def answer(data) -> int:
         # Every answer is one line of JSON, so a reader can take the last line.
-        print(json.dumps(data), flush=True)
+        say(json.dumps(data))
         return 0
 
     try:
@@ -84,10 +110,10 @@ def main(argv: list[str]) -> int:
         if command == "env-upgrade":
             return answer({"upgraded": container.upgrade(report)})
     except (manage.InstallError, archive.PackageError, container.ContainerError) as exc:
-        print(json.dumps({"error": str(exc)}), flush=True)
+        say(json.dumps({"error": str(exc)}))
         return 1
     except OSError as exc:
-        print(json.dumps({"error": f"{exc.strerror or exc}: {exc.filename or ''}".strip(": ")}), flush=True)
+        say(json.dumps({"error": f"{exc.strerror or exc}: {exc.filename or ''}".strip(": ")}))
         return 1
     print(__doc__, file=sys.stderr)
     return 2

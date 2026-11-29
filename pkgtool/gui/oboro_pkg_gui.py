@@ -134,11 +134,12 @@ def verdict_text(state: str, answer: dict | None) -> tuple[tuple[str, str | None
         "download it again from its publisher."
 
 
-def run_tool(argv: list[str], on_progress, done) -> None:
+def run_tool(argv: list[str], on_progress, done):
     """Start the tool and follow it without blocking the window. It prints one
     JSON object per line: progress while it works, and its answer last.
     ``on_progress(message, detail)`` is called for the former, ``done`` once
-    with the answer, or with {"error": ...}."""
+    with the answer, or with {"error": ...}. Returns the process, or None if
+    it could not be started."""
     launcher = Gio.SubprocessLauncher.new(
         Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE)
     launcher.setenv("PYTHONPATH", LIBRARY, True)
@@ -146,7 +147,7 @@ def run_tool(argv: list[str], on_progress, done) -> None:
         process = launcher.spawnv(argv)
     except GLib.Error as exc:
         done({"error": exc.message})
-        return
+        return None
     lines = Gio.DataInputStream.new(process.get_stdout_pipe())
     seen = {"answer": {}, "other": [], "unreadable": 0}
 
@@ -184,6 +185,7 @@ def run_tool(argv: list[str], on_progress, done) -> None:
         stream.read_line_async(GLib.PRIORITY_DEFAULT, None, on_line)
 
     lines.read_line_async(GLib.PRIORITY_DEFAULT, None, on_line)
+    return process
 
 
 class Window(Adw.ApplicationWindow):
@@ -195,6 +197,10 @@ class Window(Adw.ApplicationWindow):
         self.after_reload: tuple[str, bool] | None = None
         self.gate = ChecksumGate()
         self.working = False           # an installation, removal or look at the file is running
+        self.changing = 0              # runs that change the system: installing, removing
+        self.readers: set = set()      # processes that only look; they are not needed once the window is gone
+        self.closed = False
+        self.connect("close-request", self.on_close_request)
 
         self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24,
                             margin_top=24, margin_bottom=24, margin_start=12, margin_end=12)
@@ -237,8 +243,53 @@ class Window(Adw.ApplicationWindow):
 
     # --- running the tool ------------------------------------------------------
 
-    def run(self, argv: list[str], done) -> None:
-        run_tool(argv, lambda text, detail: self.message(text, busy=True, detail=detail), done)
+    def run(self, argv: list[str], done, changes: bool = False) -> None:
+        """Run the tool. ``changes`` says it installs or removes something."""
+        if self.closed:
+            return
+        process = None
+        self.changing += changes
+
+        def finished(data: dict) -> None:
+            self.changing -= changes
+            self.readers.discard(process)
+            done(data)
+
+        process = run_tool(argv, lambda text, detail: self.message(text, busy=True, detail=detail), finished)
+        if process is not None and not changes:
+            self.readers.add(process)
+
+    def on_close_request(self, _window) -> bool:
+        """Returning True keeps the window open. Closing it does not stop an
+        installation that has begun (the tool goes on without anyone reading
+        it), but the result would not be seen, so ask first."""
+        if self.changing and not self.closed:
+            dialog = Adw.AlertDialog(
+                heading="Still working",
+                body="The installation or removal is not finished. If you close this window it goes "
+                     "on in the background, but you will not be told how it ended. Setting up a "
+                     "compatibility environment for the first time takes some minutes.")
+            dialog.add_response("wait", "Keep Waiting")
+            dialog.add_response("close", "Close Anyway")
+            dialog.set_default_response("wait")
+            dialog.set_close_response("wait")
+            dialog.connect("response", self.on_close_answer)
+            dialog.present(self)
+            return True
+        self.stop_readers()
+        return False
+
+    def on_close_answer(self, _dialog, answer: str) -> None:
+        if answer == "close":
+            self.stop_readers()
+            self.close()
+
+    def stop_readers(self) -> None:
+        """The window is going: what only looks is not needed any more, what
+        changes the system is left to finish."""
+        self.closed = True
+        for process in list(self.readers):
+            process.force_exit()
 
     def message(self, text: str, busy: bool = False, error: bool = False, detail: str = "") -> None:
         self.status.set_label(text)
@@ -445,12 +496,12 @@ class Window(Adw.ApplicationWindow):
     def on_install(self, _button) -> None:
         self.busy("Installing…")
         self.run(["pkexec", HELPER, "install", self.path, "--sha256", self.analysis.get("sha256", "")],
-                 self.on_installed)
+                 self.on_installed, changes=True)
 
     def on_install_in_environment(self, _button) -> None:
         self.busy("Installing…")
         self.run(tool("env-install", self.path, "--sha256", self.analysis.get("sha256", "")),
-                 self.on_installed)
+                 self.on_installed, changes=True)
 
     def on_installed(self, data: dict) -> None:
         if "installed" not in data:
@@ -469,10 +520,10 @@ class Window(Adw.ApplicationWindow):
     def on_remove(self, _button) -> None:
         self.busy("Removing…")
         if self.analysis.get("installed_version"):
-            self.run(["pkexec", HELPER, "remove", self.analysis["name"]], self.on_removed)
+            self.run(["pkexec", HELPER, "remove", self.analysis["name"]], self.on_removed, changes=True)
         else:
             self.run(tool("env-remove", self.analysis["name"], "--kind", self.analysis["kind"]),
-                     self.on_removed)
+                     self.on_removed, changes=True)
 
     def on_removed(self, data: dict) -> None:
         if "removed" in data:
@@ -508,7 +559,7 @@ class Window(Adw.ApplicationWindow):
 
             def on_clicked(_button) -> None:
                 self.message(f"Removing {package['name']}…", busy=True)
-                self.run(argv, self.show_installed)
+                self.run(argv, self.show_installed, changes=True)
 
             button.connect("clicked", on_clicked)
             row.add_suffix(button)

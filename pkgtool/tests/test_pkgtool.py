@@ -1140,6 +1140,171 @@ def test_every_state_of_the_comparison_is_explained():
         assert "Installing stays off" in verdict_text(state, {})[2]
 
 
+# --- closing the window -------------------------------------------------------
+
+def _window_methods():
+    """The window's methods that decide about closing and running, on a stand-in
+    for the window, so that no screen is needed."""
+    import importlib.util
+    import types
+    pytest.importorskip("gi")
+    try:
+        spec = importlib.util.spec_from_file_location(
+            "oboro_pkg_gui", Path(__file__).parents[1] / "gui/oboro_pkg_gui.py")
+        gui = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gui)
+    except (ImportError, ValueError) as exc:
+        pytest.skip(f"GTK 4 and libadwaita are not available: {exc}")
+
+    class Process:
+        killed = False
+
+        def force_exit(self):
+            self.killed = True
+
+    class Dialog:
+        shown = []
+
+        def __init__(self, heading, body):
+            self.heading, self.body, self.responses, self.default, self.on_close = heading, body, [], None, None
+            self.answered = None
+
+        def add_response(self, name, label):
+            self.responses.append((name, label))
+
+        def set_default_response(self, name):
+            self.default = name
+
+        def set_close_response(self, name):
+            self.on_close = name
+
+        def connect(self, signal, handler):
+            assert signal == "response"
+            self.answered = handler
+
+        def present(self, parent):
+            Dialog.shown.append(self)
+
+    class Stub:
+        run = gui.Window.run
+        on_close_request = gui.Window.on_close_request
+        on_close_answer = gui.Window.on_close_answer
+        stop_readers = gui.Window.stop_readers
+
+        def __init__(self):
+            self.closed, self.changing, self.readers, self.closes = False, 0, set(), 0
+            self.messages = []
+
+        def message(self, *args, **options):
+            self.messages.append(args)
+
+        def close(self):
+            self.closes += 1
+            if self.on_close_request(self):                 # as GTK asks again when close() is called
+                return
+
+    gui.Adw = types.SimpleNamespace(AlertDialog=Dialog)
+    Dialog.shown = []
+    return gui, Stub, Process, Dialog
+
+
+def test_closing_the_window_in_the_middle_of_an_installation_asks_first():
+    gui, Stub, Process, Dialog = _window_methods()
+    window, finishes = Stub(), []
+    gui.run_tool = lambda argv, on_progress, done: (finishes.append(done), Process())[1]
+    window.run(["pkexec", "helper", "install", "x.deb"], lambda data: None, changes=True)
+    assert window.changing == 1
+    assert window.on_close_request(window) is True              # the window stays open
+    [dialog] = Dialog.shown
+    assert [name for name, _label in dialog.responses] == ["wait", "close"]
+    assert dialog.default == "wait" and dialog.on_close == "wait"
+    assert "goes on in the background" in dialog.body and "not be told" in dialog.body
+    dialog.answered(dialog, "wait")
+    assert not window.closed and window.closes == 0
+    # Close Anyway: the window goes, the installation is not touched.
+    dialog.answered(dialog, "close")
+    assert window.closed and window.closes == 1
+
+
+def test_closing_the_window_when_the_install_is_over_just_closes():
+    gui, Stub, Process, Dialog = _window_methods()
+    window, finishes = Stub(), []
+    gui.run_tool = lambda argv, on_progress, done: (finishes.append(done), Process())[1]
+    answers = []
+    window.run(["pkexec", "helper", "install", "x.deb"], answers.append, changes=True)
+    finishes[0]({"installed": {"name": "x"}})
+    assert window.changing == 0 and answers == [{"installed": {"name": "x"}}]
+    assert window.on_close_request(window) is False and Dialog.shown == []
+
+
+def test_closing_the_window_stops_the_runs_that_only_look():
+    gui, Stub, Process, Dialog = _window_methods()
+    window, finishes, processes = Stub(), [], []
+
+    def start(argv, on_progress, done):
+        processes.append(Process())
+        finishes.append(done)
+        return processes[-1]
+
+    gui.run_tool = start
+    window.run(["python", "-m", "oboro_pkg", "analyze", "x.deb"], lambda data: None)
+    window.run(["python", "-m", "oboro_pkg", "env-install", "x.deb"], lambda data: None, changes=True)
+    assert window.on_close_request(window) is True              # the second one changes things: ask
+    window.on_close_answer(None, "close")
+    looking, changing = processes
+    assert looking.killed and not changing.killed               # the installation is left to finish
+    # A run that ends afterwards does not leave anything behind in the window.
+    finishes[0]({})
+    assert window.readers == set()
+    # And nothing new is started in a window that has been closed.
+    started = len(processes)
+    window.run(["python", "-m", "oboro_pkg", "analyze", "x.deb"], lambda data: None)
+    assert len(processes) == started
+
+
+def test_a_tool_that_cannot_be_started_is_not_counted_as_running():
+    gui, Stub, Process, Dialog = _window_methods()
+    window, answers = Stub(), []
+
+    def fails(argv, on_progress, done):
+        done({"error": "No such file"})
+        return None
+
+    gui.run_tool = fails
+    window.run(["pkexec", "helper", "install", "x.deb"], answers.append, changes=True)
+    assert answers == [{"error": "No such file"}] and window.changing == 0 and window.readers == set()
+
+
+# --- the tool when the window is gone ----------------------------------------------
+
+def test_the_tool_finishes_an_installation_when_the_window_that_reads_it_is_closed(tmp_path):
+    marker = tmp_path / "finished"
+    code = """
+import sys, time
+from pathlib import Path
+from oboro_pkg import __main__ as cli, container
+
+def install(path, report, *, expected_sha256=None):
+    for step in range(80):
+        report(f"Getting ready {step}", "Copying blob")
+        time.sleep(0.01)
+    Path(sys.argv[1]).write_text("done")
+    return {"name": "x"}
+
+container.install = install
+sys.exit(cli.main(["oboro_pkg", "env-install", "x.deb"]))
+"""
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).parents[1])}
+    process = subprocess.Popen([sys.executable, "-c", code, str(marker)], env=env,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    assert b"Getting ready" in process.stdout.readline()
+    process.stdout.close()                                  # the window is closed
+    assert process.wait(timeout=30) == 0
+    assert marker.read_text() == "done"
+    assert process.stderr.read() == b""                     # no traceback of a broken pipe
+    process.stderr.close()
+
+
 @needs_bsdtar
 def test_command_line_answers_in_one_line(tmp_path, monkeypatch, capsys):
     from oboro_pkg import __main__ as cli
