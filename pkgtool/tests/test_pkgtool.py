@@ -1,3 +1,4 @@
+import fcntl
 import gzip
 import lzma
 import os
@@ -686,6 +687,276 @@ def test_owners_of_libraries_are_read_from_qfile():
     assert manage.parse_owners("sys-libs/glibc: /usr/lib64/libc.so.6\nx11-libs/gtk+: /usr/lib64/libgtk-3.so.0\nsys-libs/glibc\n\n") == \
         ["sys-libs/glibc", "x11-libs/gtk+"]
     assert manage.parse_owners("") == []
+
+
+# --- installing and removing: what is left in the repository ----------------
+
+class FakePortage:
+    """The folders Portage uses, in a temporary directory, with ebuild and
+    emerge replaced by a stand-in that writes what they would write and can be
+    made to fail."""
+
+    def __init__(self, root: Path):
+        self.root = root
+        self.repo = root / "var/db/repos/oboro-foreign"
+        self.distdir = root / "var/cache/distfiles"
+        self.vdb = root / "var/db/pkg/foreign-pkg"
+        self.fail: str | None = None            # "ebuild" or "emerge"
+        self.calls: list[list[str]] = []
+
+    def run(self, argv, env=None):
+        self.calls.append(list(argv))
+        if argv[0] == "qfile":
+            return 1, ""
+        if argv[0] == "ebuild":
+            if self.fail == "ebuild":
+                return 1, "!!! Digest verification failed: oboro-foreign-demo-2.0.deb"
+            recipe = Path(argv[1])
+            wanted = re.search(r'SRC_URI="([^"]+)"', recipe.read_text()).group(1)
+            data = (self.distdir / wanted).read_bytes()
+            (recipe.parent / "Manifest").write_text(
+                f"DIST {wanted} {len(data)} BLAKE2B {'0' * 8}{len(data):x} SHA512 {'1' * 8}{len(data):x}\n")
+            return 0, ""
+        name_version = argv[-1].split("/")[1]
+        if "--unmerge" in argv:
+            for entry in self.vdb.glob(f"{name_version}-[0-9]*"):
+                shutil.rmtree(entry)
+            return 0, ">>> Unmerging...\n"
+        name = re.sub(r"-[0-9][0-9.]*$", "", name_version)
+        if self.fail == "emerge":
+            return 1, (" * Package: foreign-pkg/" + name_version.lstrip("=") + "\n"
+                       "!!! ERROR: foreign-pkg/" + name_version.lstrip("=") + "::oboro-foreign failed (install phase):\n"
+                       "!!!   multilib-strict check failed!\n")
+        for entry in self.vdb.glob(f"{name}-[0-9]*"):
+            shutil.rmtree(entry)                                   # the same SLOT is replaced
+        installed = self.vdb / name_version.lstrip("=")
+        installed.mkdir(parents=True)
+        (installed / "DESCRIPTION").write_text("A demo package\n")
+        (installed / "SIZE").write_text("20\n")
+        (installed / "CONTENTS").write_text("obj /opt/demo/run 0123456789abcdef0123456789abcdef 1700000000\n")
+        return 0, ">>> Emerging (1 of 1) foreign-pkg/" + name_version.lstrip("=") + "\n"
+
+    def state(self) -> dict[str, bytes]:
+        """Every file of the repository's recipes, the kept package files and
+        the installed packages, by path."""
+        found = {}
+        for base in (self.repo / "foreign-pkg", self.distdir, self.vdb):
+            for path in sorted(base.rglob("*")) if base.is_dir() else []:
+                if path.is_file():
+                    found[str(path.relative_to(self.root))] = path.read_bytes()
+        return found
+
+    def recipes(self, name="demo") -> list[str]:
+        return sorted(p.name for p in (self.repo / "foreign-pkg" / name).iterdir()) \
+            if (self.repo / "foreign-pkg" / name).is_dir() else []
+
+
+@pytest.fixture
+def portage(tmp_path, monkeypatch):
+    fake = FakePortage(tmp_path / "system")
+    monkeypatch.setattr(manage, "REPO", fake.repo)
+    monkeypatch.setattr(manage, "REPO_CONF", fake.root / "etc/portage/repos.conf/oboro-foreign.conf")
+    monkeypatch.setattr(manage, "LICENSE_CONF", fake.root / "etc/portage/package.license/oboro-foreign")
+    monkeypatch.setattr(manage, "DISTDIR", fake.distdir)
+    monkeypatch.setattr(manage, "INSTALLED", fake.vdb)
+    monkeypatch.setattr(manage, "_run", fake.run)
+    monkeypatch.setattr(manage, "analyze", lambda path: analysis.analyze(
+        path, root=fake.root / "no-files-here", ldconfig_output=LDCONFIG))
+    return fake
+
+
+def _demo(tmp_path, version, name="demo", **options):
+    return make_deb(tmp_path / f"{name}_{version}_amd64.deb", name=name, version=f"{version}-1",
+                    files={"opt/demo/run": f"#!/bin/sh\necho {version}\n", **options.pop("files", {})}, **options)
+
+
+@needs_bsdtar
+def test_a_package_is_installed_and_nothing_of_the_work_stays(portage, tmp_path):
+    result = manage.install(_demo(tmp_path, "1.0"))
+    assert (result["name"], result["version"]) == ("demo", "1.0")
+    assert portage.recipes() == ["Manifest", "demo-1.0.ebuild"]
+    assert (portage.distdir / "oboro-foreign-demo-1.0.deb").is_file() and (portage.vdb / "demo-1.0").is_dir()
+    assert not (portage.repo / ".undo" / "demo").exists()
+    assert [p.name for p in portage.distdir.iterdir()] == ["oboro-foreign-demo-1.0.deb"]
+
+
+@needs_bsdtar
+@pytest.mark.parametrize("failing", ["ebuild", "emerge"])
+def test_a_first_installation_that_fails_leaves_nothing(portage, tmp_path, failing):
+    portage.fail = failing
+    with pytest.raises(manage.InstallError):
+        manage.install(_demo(tmp_path, "1.0"))
+    assert portage.state() == {} and not (portage.repo / "foreign-pkg" / "demo").exists()
+    assert not (portage.repo / ".undo" / "demo").exists()
+
+
+@needs_bsdtar
+@pytest.mark.parametrize("failing", ["ebuild", "emerge"])
+def test_a_failed_upgrade_puts_the_installed_version_back_exactly(portage, tmp_path, failing):
+    # The updater runs "emerge --update --deep @world": a recipe for 2.0 left
+    # in the repository would be installed by it later, or fail on every run.
+    manage.install(_demo(tmp_path, "1.0"))
+    before = portage.state()
+    portage.fail = failing
+    with pytest.raises(manage.InstallError, match="did not work|did not accept"):
+        manage.install(_demo(tmp_path, "2.0"))
+    assert portage.state() == before
+    assert portage.recipes() == ["Manifest", "demo-1.0.ebuild"]
+    assert not (portage.repo / ".undo" / "demo").exists()
+    # The same again, and then a good upgrade, still work.
+    portage.fail = None
+    assert manage.install(_demo(tmp_path, "2.0"))["version"] == "2.0"
+
+
+@needs_bsdtar
+def test_an_upgrade_that_works_keeps_only_the_new_version(portage, tmp_path):
+    manage.install(_demo(tmp_path, "1.0"))
+    manage.install(_demo(tmp_path, "2.0"))
+    assert portage.recipes() == ["Manifest", "demo-2.0.ebuild"]
+    assert [p.name for p in portage.distdir.iterdir()] == ["oboro-foreign-demo-2.0.deb"]
+    assert [p.name for p in portage.vdb.iterdir()] == ["demo-2.0"]
+
+
+@needs_bsdtar
+def test_installing_the_same_version_again_that_fails_keeps_the_package_file_that_was_installed(portage, tmp_path):
+    first = _demo(tmp_path, "1.0")
+    manage.install(first)
+    before = portage.state()
+    other = _demo(tmp_path, "1.0", files={"opt/demo/other": "a different build of the same version"})
+    other.rename(tmp_path / "again.deb")
+    portage.fail = "emerge"
+    with pytest.raises(manage.InstallError):
+        manage.install(tmp_path / "again.deb")
+    assert portage.state() == before          # the old file under the same name, byte for byte
+
+
+@needs_bsdtar
+def test_a_stale_recipe_of_a_package_that_is_not_installed_is_dropped(portage, tmp_path):
+    (portage.repo / "foreign-pkg" / "demo").mkdir(parents=True)
+    (portage.repo / "foreign-pkg" / "demo" / "demo-0.9.ebuild").write_text("# left by an older version of the tool\n")
+    portage.fail = "emerge"
+    with pytest.raises(manage.InstallError):
+        manage.install(_demo(tmp_path, "1.0"))
+    assert portage.recipes() == []
+
+
+@needs_bsdtar
+def test_a_dependency_that_is_not_an_atom_stops_the_installation(portage, tmp_path, monkeypatch):
+    monkeypatch.setattr(manage, "_run", lambda argv, env=None: (
+        (0, "evil/pkg;touch${IFS}x: /usr/lib64/libc.so.6\n") if argv[0] == "qfile" else portage.run(argv, env)))
+    program = _demo(tmp_path, "1.0", files={"opt/demo/prog": make_elf(needed=["libc.so.6"])})
+    with pytest.raises(manage.InstallError, match="not a Portage dependency"):
+        manage.install(program)
+    assert portage.state() == {} and [c[0] for c in portage.calls] == []
+
+
+@needs_bsdtar
+def test_an_installation_cut_short_is_undone_by_the_next_run(portage, tmp_path, monkeypatch):
+    manage.install(_demo(tmp_path, "1.0"))
+    before = portage.state()
+    portage.fail = "emerge"
+    with monkeypatch.context() as power_cut:
+        power_cut.setattr(manage, "_rollback", lambda undo: None)       # nothing runs after the cut
+        with pytest.raises(manage.InstallError):
+            manage.install(_demo(tmp_path, "2.0"))
+    assert portage.state() != before and (portage.repo / ".undo" / "demo").is_dir()
+    assert "demo-2.0.ebuild" in portage.recipes()                      # what the updater must not see
+    # Any later run of the tool puts it right before it does anything else.
+    with pytest.raises(manage.InstallError, match="not installed"):
+        manage.remove("nothing")
+    assert portage.state() == before and not (portage.repo / ".undo" / "demo").exists()
+
+
+@needs_bsdtar
+def test_the_undoing_can_itself_be_cut_short(portage, tmp_path, monkeypatch):
+    manage.install(_demo(tmp_path, "1.0"))
+    before = portage.state()
+    portage.fail = "emerge"
+    with monkeypatch.context() as power_cut:
+        power_cut.setattr(manage, "_rollback", lambda undo: None)
+        with pytest.raises(manage.InstallError):
+            manage.install(_demo(tmp_path, "2.0"))
+    # The first attempt to undo stops after the recipe is back, before the new package file is removed.
+    real_unlink = Path.unlink
+
+    def stops(self, *args, **options):
+        if self.name == "oboro-foreign-demo-2.0.deb":
+            raise OSError("power cut")
+        return real_unlink(self, *args, **options)
+
+    with monkeypatch.context() as cut_again:
+        cut_again.setattr(Path, "unlink", stops)
+        with pytest.raises(OSError, match="power cut"):
+            manage._recover()
+    assert portage.recipes() == ["Manifest", "demo-1.0.ebuild"]        # already the old ones
+    manage._recover()                                                   # must not touch them again
+    assert portage.state() == before and not (portage.repo / ".undo" / "demo").exists()
+
+
+@needs_bsdtar
+def test_the_undoing_of_a_reinstall_can_be_cut_short_too(portage, tmp_path, monkeypatch):
+    manage.install(_demo(tmp_path, "1.0"))
+    before = portage.state()
+    again = _demo(tmp_path, "1.0", files={"opt/demo/other": "another build"})
+    again.rename(tmp_path / "again.deb")
+    portage.fail = "emerge"
+    with monkeypatch.context() as power_cut:
+        power_cut.setattr(manage, "_rollback", lambda undo: None)
+        with pytest.raises(manage.InstallError):
+            manage.install(tmp_path / "again.deb")
+    assert portage.state() != before
+    real_replace = os.replace
+
+    def stops(source, target, *args, **options):
+        if Path(target).name == "oboro-foreign-demo-1.0.deb":
+            raise OSError("power cut")
+        return real_replace(source, target, *args, **options)
+
+    with monkeypatch.context() as cut_again:
+        cut_again.setattr(os, "replace", stops)
+        with pytest.raises(OSError, match="power cut"):
+            manage._recover()
+    manage._recover()
+    assert portage.state() == before
+
+
+@needs_bsdtar
+def test_an_installation_that_got_through_is_not_undone_by_a_crash_afterwards(portage, tmp_path, monkeypatch):
+    manage.install(_demo(tmp_path, "1.0"))
+    def cut(undo, record):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as power_cut:           # cut after emerge, before the clean-up
+        power_cut.setattr(manage, "_finish", cut)
+        power_cut.setattr(manage, "_rollback", lambda undo: None)
+        with pytest.raises(KeyboardInterrupt):
+            manage.install(_demo(tmp_path, "2.0"))
+    assert (portage.vdb / "demo-2.0").is_dir()
+    manage._recover()
+    assert portage.recipes() == ["Manifest", "demo-2.0.ebuild"]
+    assert [p.name for p in portage.distdir.iterdir()] == ["oboro-foreign-demo-2.0.deb"]
+
+
+@needs_bsdtar
+def test_two_installations_do_not_run_at_once(portage, tmp_path):
+    (portage.repo / ".undo").mkdir(parents=True)
+    with open(portage.repo / ".undo" / "lock", "w") as other:
+        fcntl.flock(other, fcntl.LOCK_EX)
+        with pytest.raises(manage.InstallError, match="Another installation"):
+            manage.install(_demo(tmp_path, "1.0"))
+        with pytest.raises(manage.InstallError, match="Another installation"):
+            manage.remove("demo")
+    assert manage.install(_demo(tmp_path, "1.0"))["version"] == "1.0"
+
+
+@needs_bsdtar
+def test_removing_a_package_keeps_the_files_of_one_with_a_longer_name(portage, tmp_path):
+    manage.install(_demo(tmp_path, "1.0"))
+    manage.install(_demo(tmp_path, "1.0", name="demo-tools"))
+    manage.remove("demo")
+    assert sorted(p.name for p in portage.distdir.iterdir()) == ["oboro-foreign-demo-tools-1.0.deb"]
+    assert portage.recipes("demo") == [] and portage.recipes("demo-tools") == ["Manifest", "demo-tools-1.0.ebuild"]
+    assert [p.name for p in portage.vdb.iterdir()] == ["demo-tools-1.0"]
 
 
 # --- what the window reads ----------------------------------------------------

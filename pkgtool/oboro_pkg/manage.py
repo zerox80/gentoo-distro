@@ -7,10 +7,13 @@ can remove the package completely.
 """
 from __future__ import annotations
 
+import fcntl
+import json
 import os
 import re
 import shutil
 import subprocess
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import analyze as analysis_module
@@ -101,17 +104,135 @@ def analyze(path: Path) -> analysis_module.Analysis:
     return analysis_module.analyze(path, owned=owned_paths(name))
 
 
+def _undo_dir(name: str) -> Path:
+    return REPO / ".undo" / name
+
+
+@contextmanager
+def _locked():
+    """One installation or removal at a time. A second one would otherwise
+    take the first one's half-made files for the leftovers of a crash."""
+    (REPO / ".undo").mkdir(parents=True, exist_ok=True)
+    with open(REPO / ".undo" / "lock", "w") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise InstallError("Another installation or removal is running. Wait for it to finish.") from None
+        yield
+
+
+def _distfiles_of(name: str) -> list[Path]:
+    """The package files kept for this package, whatever their version. (Not
+    those of "demo-tools" when the package is "demo".)"""
+    ours = re.compile(rf"oboro-foreign-{re.escape(name)}-[0-9]+(\.[0-9]+)*\.(deb|rpm)")
+    return [p for p in DISTDIR.iterdir() if ours.fullmatch(p.name)] if DISTDIR.is_dir() else []
+
+
+def _write_durably(path: Path, text: str) -> None:
+    temporary = path.with_name(path.name + ".new")
+    with open(temporary, "w") as handle:
+        handle.write(text)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, path)
+    folder = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(folder)
+    finally:
+        os.close(folder)
+
+
+def _begin(name: str, version: str, distfile: Path, was_installed: bool) -> dict:
+    """Put the files of the version that is installed (if any) aside, so that
+    a failed installation can put them back. Portage needs the new recipe in
+    the repository to install it, and the updater reads that repository: a
+    recipe for a version that never got installed would be taken for an
+    update. What is done is written down first, so that an interrupted run
+    can be undone by the next one."""
+    undo = _undo_dir(name)
+    shutil.rmtree(undo, ignore_errors=True)
+    undo.mkdir(parents=True)
+    directory = REPO / ebuild.CATEGORY / name
+    backup = DISTDIR / f".oboro-foreign-old-{distfile.name}"
+    record = {"name": name, "version": version, "distfile": distfile.name, "backup": backup.name,
+              "had_recipe": was_installed and directory.is_dir(),
+              "had_distfile": was_installed and distfile.is_file(),
+              "same_version": (INSTALLED / f"{name}-{version}").is_dir()}
+    _write_durably(undo / "intent.json", json.dumps(record))
+    if record["had_recipe"]:
+        os.rename(directory, undo / "old-recipe")
+    else:
+        shutil.rmtree(directory, ignore_errors=True)        # leftovers of a package that is not installed
+    if record["had_distfile"]:
+        os.replace(distfile, backup)
+    return record
+
+
+def _finish(undo: Path, record: dict) -> None:
+    """The new version is installed: the old version's backup and package
+    files are not needed any more."""
+    (undo / "committed").touch()
+    DISTDIR.joinpath(record["backup"]).unlink(missing_ok=True)
+    for other in _distfiles_of(record["name"]):
+        if other.name != record["distfile"]:
+            other.unlink(missing_ok=True)
+    shutil.rmtree(undo, ignore_errors=True)
+
+
+def _rollback(undo: Path) -> None:
+    """Leave the package's files as they were before ``_begin``: the old
+    recipe, Manifest and package file back, or nothing at all if no version
+    was installed. Every step can be repeated, so a run that is interrupted
+    in here is finished by the next one."""
+    try:
+        record = json.loads((undo / "intent.json").read_text())
+        name, version = record["name"], record["version"]
+    except (OSError, ValueError, KeyError):
+        shutil.rmtree(undo, ignore_errors=True)             # nothing had been changed yet
+        return
+    installed_now = (INSTALLED / f"{name}-{version}").is_dir()
+    if (undo / "committed").exists() or (installed_now and not record["same_version"]):
+        _finish(undo, record)
+        return
+    directory = REPO / ebuild.CATEGORY / name
+    old_recipe = undo / "old-recipe"
+    if old_recipe.exists() or not record["had_recipe"]:
+        shutil.rmtree(directory, ignore_errors=True)        # what the installation made
+        if old_recipe.exists():
+            os.rename(old_recipe, directory)
+    distfile, backup = DISTDIR / record["distfile"], DISTDIR / record["backup"]
+    if not record["had_distfile"]:
+        distfile.unlink(missing_ok=True)
+    elif backup.exists():
+        os.replace(backup, distfile)                        # over the new one, in one step
+    shutil.rmtree(undo, ignore_errors=True)
+
+
+def _recover() -> None:
+    """Undo what an installation that was cut short (power, kill) left behind."""
+    root = REPO / ".undo"
+    if root.is_dir():
+        for undo in sorted(root.iterdir()):
+            if undo.is_dir():
+                _rollback(undo)
+
+
 def install(path: Path, report=lambda message: None, *, expected_sha256: str | None = None) -> dict:
     """``expected_sha256`` is the checksum of the file the user was shown; a
     file that has changed since is not installed."""
     report("Looking at the package")
+    with _locked():
+        _recover()
+        return _install(path, report, expected_sha256)
+
+
+def _install(path: Path, report, expected_sha256: str | None) -> dict:
     # Work on a copy only root can change, so that what is checked is what
     # gets installed.
     DISTDIR.mkdir(parents=True, exist_ok=True)
     staged = DISTDIR / f".oboro-foreign-incoming-{os.getpid()}"
     shutil.copyfile(path, staged)
-    distfile = None
-    directory = None
+    undo = None
     try:
         if expected_sha256 and provenance.digest(staged) != expected_sha256.lower():
             raise InstallError("The file changed after it was checked. Open it again.")
@@ -130,20 +251,20 @@ def install(path: Path, report=lambda message: None, *, expected_sha256: str | N
             code, output = _run(["qfile", "-q", *found.uses])
             if code == 0:
                 depends += parse_owners(output)
-
-        distfile = DISTDIR / ebuild.distfile(found.name, found.version, found.kind)
-        staged.replace(distfile)
-
-        directory = REPO / ebuild.CATEGORY / name
-        shutil.rmtree(directory, ignore_errors=True)
-        directory.mkdir(parents=True)
-        recipe = directory / f"{name}-{version}.ebuild"
         try:
             text = ebuild.render(
                 name=found.name, version=found.version, kind=found.kind, summary=found.summary,
                 homepage=found.homepage, source_name=Path(path).name, depends=depends)
         except ValueError as exc:
             raise InstallError(f"The package cannot be installed: {exc}") from exc
+
+        distfile = DISTDIR / ebuild.distfile(found.name, found.version, found.kind)
+        directory = REPO / ebuild.CATEGORY / name
+        undo = _undo_dir(name)
+        record = _begin(name, version, distfile, any(p["name"] == name for p in installed()))
+        staged.replace(distfile)
+        directory.mkdir(parents=True)
+        recipe = directory / f"{name}-{version}.ebuild"
         recipe.write_text(text, encoding="utf-8")
         code, output = _run(["ebuild", str(recipe), "manifest"])
         if code != 0:
@@ -160,15 +281,14 @@ def install(path: Path, report=lambda message: None, *, expected_sha256: str | N
         if code != 0:
             lines = [l for l in output.splitlines() if l.strip()]
             raise InstallError("The installation did not work: " + " ".join(lines[-4:])[-500:])
+        _finish(undo, record)
         return {"name": name, "version": version, "files": found.files,
                 "desktop_files": found.desktop_files}
-    except Exception:
-        # Leave nothing behind from an installation that did not happen,
-        # unless an earlier version of the package is still installed.
-        if directory is not None and not any(p["name"] == directory.name for p in installed()):
-            shutil.rmtree(directory, ignore_errors=True)
-            if distfile is not None:
-                distfile.unlink(missing_ok=True)
+    except BaseException:
+        # Whatever was there before comes back; nothing of a version that was
+        # not installed stays in the repository.
+        if undo is not None:
+            _rollback(undo)
         raise
     finally:
         staged.unlink(missing_ok=True)
@@ -176,12 +296,14 @@ def install(path: Path, report=lambda message: None, *, expected_sha256: str | N
 
 def remove(name: str, report=lambda message: None) -> None:
     name = ebuild.portage_name(name)
-    if not any(p["name"] == name for p in installed()):
-        raise InstallError(f"{name} is not installed")
-    report("Removing")
-    code, output = _run(["emerge", "--ask=n", "--color=n", "--unmerge", f"{ebuild.CATEGORY}/{name}"])
-    if code != 0:
-        raise InstallError("The package could not be removed: " + output.strip()[-400:])
-    shutil.rmtree(REPO / ebuild.CATEGORY / name, ignore_errors=True)
-    for leftover in DISTDIR.glob(f"oboro-foreign-{name}-*"):
-        leftover.unlink(missing_ok=True)
+    with _locked():
+        _recover()
+        if not any(p["name"] == name for p in installed()):
+            raise InstallError(f"{name} is not installed")
+        report("Removing")
+        code, output = _run(["emerge", "--ask=n", "--color=n", "--unmerge", f"{ebuild.CATEGORY}/{name}"])
+        if code != 0:
+            raise InstallError("The package could not be removed: " + output.strip()[-400:])
+        shutil.rmtree(REPO / ebuild.CATEGORY / name, ignore_errors=True)
+        for leftover in _distfiles_of(name):
+            leftover.unlink(missing_ok=True)
