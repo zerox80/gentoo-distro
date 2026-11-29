@@ -734,14 +734,16 @@ def _remove_from(record: dict, on_line=None) -> tuple[int, str]:
 
 
 def remove(name: str, report=lambda message, detail="": None, *, kind: str | None = None) -> dict:
-    matches = [r for r in records(kind) if r["name"] == name]
-    if not matches:
-        raise ContainerError(f"{name} is not installed in an environment.")
-    if len(matches) > 1:
-        raise ContainerError(f"{name} is installed both from a .deb and from an .rpm file; say which.")
-    record = matches[0]
     progress = Progress(report)
     with locked(progress):
+        # Read the record only now: whoever held the lock may have moved the
+        # package to another environment or changed what it exported.
+        matches = [r for r in records(kind) if r["name"] == name]
+        if not matches:
+            raise ContainerError(f"{name} is not installed in an environment.")
+        if len(matches) > 1:
+            raise ContainerError(f"{name} is installed both from a .deb and from an .rpm file; say which.")
+        record = matches[0]
         progress.phase(f"Removing {name}")
         code, output = _remove_from(record, progress.line)
         if code != 0:

@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 from collections import namedtuple
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -465,6 +466,33 @@ def test_removing_the_last_package_removes_the_environment(home, host, tmp_path)
     assert container.records() == [] and not (home / ".local/share/oboro-pkg/packages").exists()
     with pytest.raises(container.ContainerError, match="not installed"):
         container.remove("other")
+
+
+def test_a_removal_that_waited_for_the_lock_acts_on_what_the_lock_holder_left(home, host, tmp_path, monkeypatch):
+    host.contents["other"] = {"programs": ["/usr/bin/oboro-other-tool"]}
+    container.OVERRIDE.write_text(json.dumps({"deb": {"image": "docker.io/library/ubuntu:24.04"}}))
+    container.install(demo_deb(tmp_path))
+    container.install(demo_deb(tmp_path, name="other"))
+    container.OVERRIDE.unlink()                          # Oboro OS now names 26.04
+
+    # The daily update holds the lock, and moves both packages, while the user's
+    # click on Remove waits for it.
+    real, state = container.locked, {"update_ran": False}
+
+    @contextmanager
+    def after_the_update(progress):
+        if not state["update_ran"]:
+            state["update_ran"] = True
+            assert container.upgrade()["moved"] == ["demo to Ubuntu 26.04", "other to Ubuntu 26.04"]
+        with real(progress):
+            yield
+
+    monkeypatch.setattr(container, "locked", after_the_update)
+    container.remove("demo")
+    assert host.containers[UBUNTU]["packages"] == {"other": "1.0"}      # purged where it lives now
+    assert [r["name"] for r in container.records()] == ["other"]
+    assert not (home / ".local/bin/oboro-demo-tool").exists()
+    assert (home / ".local/bin/oboro-other-tool").exists()
 
 
 def test_a_package_is_forgotten_even_if_its_environment_is_gone(home, host, tmp_path):
