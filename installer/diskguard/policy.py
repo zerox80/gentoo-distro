@@ -17,6 +17,12 @@ from enum import Enum
 
 from .inventory import Disk, Inventory
 
+# Smallest disk that is erased and used completely (whole disk, external disk).
+# The same figure as `requiredStorage` in Calamares' welcome.conf, which only
+# checks that *some* disk is that big, not the one chosen. It must cover the
+# installer's ESP and minimum root partition (see oboro_installer.layout).
+MIN_TARGET_DISK_BYTES = 20 * 1024**3
+
 
 class SafetyViolation(Exception):
     """Raised when code asks for something the rules forbid outright."""
@@ -102,6 +108,10 @@ def _erases_target(scenario: Scenario) -> bool:
     return scenario in (Scenario.WHOLE_DISK, Scenario.ISOLATED)
 
 
+def _gib(size: int) -> str:
+    return f"{size / 1024**3:.1f} GiB"
+
+
 def evaluate(inv: Inventory, req: InstallRequest) -> Verdict:
     """Decide whether the installation may start. Blockers stop it; warnings
     must be shown to the user before the summary page."""
@@ -146,6 +156,13 @@ def evaluate(inv: Inventory, req: InstallRequest) -> Verdict:
                 f"windows-boot-at-risk: {target.path} holds an EFI system partition "
                 "and Windows on another disk may start from it; erasing it can stop "
                 "that Windows from starting, so it needs the same separate confirmation"
+            )
+        if target.size < MIN_TARGET_DISK_BYTES:
+            # Found out now: otherwise the disk is erased, and the copy of the
+            # system then fails with "no space left".
+            blockers.append(
+                f"target-too-small: {target.path} is {_gib(target.size)}; at least "
+                f"{_gib(MIN_TARGET_DISK_BYTES)} are needed for the system"
             )
         if req.replace_partitions or req.shrink_partitions:
             blockers.append(

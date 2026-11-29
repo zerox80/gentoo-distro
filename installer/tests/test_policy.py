@@ -352,3 +352,42 @@ def test_erasing_a_whole_mbr_disk_is_fine():
     from disks import mbr_linux_disk
     req = InstallRequest(Scenario.WHOLE_DISK, "/dev/sda", confirmed_erase_of="/dev/sda")
     assert evaluate(inventory(mbr_linux_disk()), req).allowed
+
+
+# --- a disk that is erased must be big enough for the system ------------------
+
+def stick(size_gib, name="sdb"):
+    return inventory(windows_bitlocker_disk(), disk(name, size_gib, "usb", [
+        part(f"{name}1", size_gib, "vfat", "0xc")], hotplug=True))
+
+
+def test_an_8_gb_stick_is_refused_before_it_is_erased():
+    req = InstallRequest(Scenario.ISOLATED, USB, confirmed_erase_of=USB)
+    verdict = evaluate(stick(7.4), req)
+    assert codes(verdict.blockers) == {"target-too-small"}
+    assert "7.4 GiB" in verdict.blockers[0] and "20.0 GiB" in verdict.blockers[0]
+
+
+def test_the_smallest_disk_that_is_accepted_is_exactly_the_minimum():
+    req = InstallRequest(Scenario.ISOLATED, USB, confirmed_erase_of=USB)
+    assert evaluate(stick(20), req).allowed
+    assert "target-too-small" in codes(evaluate(stick(20 - 1 / 1024), req).blockers)
+
+
+def test_an_internal_whole_disk_install_needs_the_minimum_too():
+    inv = inventory(disk("sda", 16, "sata", [part("sda1", 16, "ext4", LINUX)]))
+    req = InstallRequest(Scenario.WHOLE_DISK, "/dev/sda", confirmed_erase_of="/dev/sda")
+    assert codes(evaluate(inv, req).blockers) == {"target-too-small"}
+    empty = inventory(disk("sda", 16, "sata"))
+    assert codes(evaluate(empty, InstallRequest(Scenario.WHOLE_DISK, "/dev/sda")).blockers) == {"target-too-small"}
+
+
+def test_an_empty_card_reader_is_not_a_disk_to_install_to():
+    reader = inventory(disk("sdb", 0, "usb", hotplug=True, rm=True))
+    assert "target-too-small" in codes(evaluate(reader, InstallRequest(Scenario.ISOLATED, USB)).blockers)
+
+
+def test_the_size_rule_is_about_erasing_not_about_free_space():
+    # Alongside has its own check on the free region (see layout).
+    inv = inventory(disk("sda", 18, "sata", [part("sda1", 1, "ext4", LINUX)]))
+    assert "target-too-small" not in codes(evaluate(inv, InstallRequest(Scenario.ALONGSIDE, "/dev/sda")).blockers)

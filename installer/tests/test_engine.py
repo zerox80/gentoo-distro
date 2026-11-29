@@ -259,3 +259,15 @@ def test_prepare_refuses_free_space_on_an_mbr_disk_before_touching_anything(tmp_
         engine.prepare(request)
     assert not any(c[0] in ("blockdev", "umount", "sgdisk") or c[:2] == ["sfdisk", "--wipe"]
                    for c in machine.commands)
+
+
+def test_prepare_refuses_a_stick_that_is_too_small_before_anything_is_written(tmp_path, monkeypatch):
+    def small_stick(mounts):
+        return inventory(windows_bitlocker_disk(), disk("sdb", 7.4, "usb", [
+            part("sdb1", 7.4, "vfat", "0xc")], hotplug=True))
+    machine = FakeMachine(tmp_path, monkeypatch, machine=small_stick)
+    with pytest.raises(InstallError, match="target-too-small"):
+        engine.prepare(write_request(tmp_path))
+    assert not any(c[0] in ("blockdev", "umount", "mkfs.vfat", "mkfs.btrfs", "wipefs")
+                   or c[:2] == ["sfdisk", "--wipe"] for c in machine.commands)
+    assert not (tmp_path / "state" / "backup").exists()

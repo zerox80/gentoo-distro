@@ -1,5 +1,5 @@
 from disks import (
-    ESP, LINUX, automounted_usb_ssd, disk, inventory, live_usb_stick, part, usb_ssd,
+    ESP, LINUX, automounted_usb_ssd, disk, inventory, part, usb_ssd,
     windows_bitlocker_disk, windows_plain_disk,
 )
 from diskguard import Firmware, Scenario, evaluate
@@ -211,3 +211,30 @@ def test_replacing_a_partition_stays_possible_on_an_mbr_disk_with_an_esp():
 def test_an_external_disk_does_not_mention_its_table_type():
     stick = inventory(disk("sdb", 64, "usb", [part("sdb1", 64, "vfat", "0xc")], hotplug=True, table="dos"))
     assert "MBR" not in disk_summary(stick.disk("/dev/sdb"))
+
+
+def test_a_disk_too_small_for_the_system_is_greyed_out_with_the_reason():
+    inv = inventory(windows_bitlocker_disk(), disk("sdb", 7.4, "usb", [
+        part("sdb1", 7.4, "vfat", "0xc")], hotplug=True))
+    stick = inv.disk(USB)
+    assert not selectable(stick)
+    assert "too small" in disk_summary(stick) and "20.0 GiB" in disk_summary(stick)
+    assert choices_for(inv, USB, UEFI, 0) == []
+
+
+def test_a_disk_of_the_minimum_size_is_offered():
+    inv = inventory(disk("sdb", 20, "usb", hotplug=True))
+    assert selectable(inv.disk(USB))
+    assert keys(choices_for(inv, USB, UEFI, 0)) == ["isolated"]
+
+
+def test_the_size_limits_agree_with_each_other_and_with_calamares():
+    import re
+    from pathlib import Path
+    from diskguard import MIN_TARGET_DISK_BYTES
+    from oboro_installer.layout import ESP_SIZE_MIB, MIN_ROOT_BYTES
+    # A disk that passes must hold the ESP and a root partition the layout accepts.
+    assert MIN_ROOT_BYTES + ESP_SIZE_MIB * 1024**2 <= MIN_TARGET_DISK_BYTES
+    welcome = Path(__file__).resolve().parents[1] / "calamares/config/modules/welcome.conf"
+    required_gib = float(re.search(r"^\s*requiredStorage:\s*([\d.]+)", welcome.read_text(), re.M).group(1))
+    assert required_gib * 1024**3 == MIN_TARGET_DISK_BYTES

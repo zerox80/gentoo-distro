@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from diskguard import Disk, Firmware, Inventory, Scenario
+from diskguard import MIN_TARGET_DISK_BYTES, Disk, Firmware, Inventory, Scenario
 
 from .layout import ESP_SIZE_MIB, MIN_ROOT_BYTES
 
@@ -77,6 +77,9 @@ def disk_summary(disk: Disk) -> str:
     if disk.is_in_use:
         facts.append(disk.in_use_reason)
         return " · ".join(facts)
+    if too_small(disk):
+        facts.append(f"too small, at least {human_size(MIN_TARGET_DISK_BYTES)} are needed")
+        return " · ".join(facts)
     if disk.has_bitlocker:
         facts.append("contains Windows with BitLocker")
     elif disk.has_windows:
@@ -92,8 +95,14 @@ def disk_summary(disk: Disk) -> str:
     return " · ".join(facts)
 
 
+def too_small(disk: Disk) -> bool:
+    """Too small to hold the system, whichever way it is installed. Calamares
+    only checks that *some* disk is big enough, so this one has to."""
+    return disk.size < MIN_TARGET_DISK_BYTES
+
+
 def selectable(disk: Disk) -> bool:
-    return not disk.is_in_use and not disk.read_only
+    return not disk.is_in_use and not disk.read_only and not too_small(disk)
 
 
 def choices_for(inv: Inventory, disk_path: str, firmware: Firmware, free_bytes: int) -> list[Choice]:
