@@ -41,6 +41,7 @@ class FakeHost:
         self.images_removed: list[str] = []
         self.scoped: list[str] = []            # environments started in a scope of their own
         self.refuses: set[str] = set()         # packages whose installation fails
+        self.breaks: set[str] = set()          # packages whose setup script fails after unpacking
         self.unreachable: set[str] = set()     # images that cannot be pulled
         self.newer: dict[str, str] = {}        # what an update brings
 
@@ -77,7 +78,9 @@ class FakeHost:
             name, image = argv[argv.index("--name") + 1], argv[argv.index("--image") + 1]
             if image in self.unreachable:
                 return 125, "Error: unable to pull the image"
-            self.containers[name] = {"image": image, "packages": {}, "running": False}
+            self.containers[name] = {"image": image, "packages": {}, "running": False,
+                                     "broken": set(),      # half-configured: the setup script failed
+                                     "interrupted": False}  # dpkg's journal says it was killed half-way
             if on_line:
                 on_line(f"Trying to pull {image}")
             return 0, "done"
@@ -97,16 +100,33 @@ class FakeHost:
         if script == "true":
             return 0, "", ""
         for kind in ("deb", "rpm"):
+            if script == container.PRESENT[kind]:
+                whole = args[0] in box["packages"] and args[0] not in box["broken"]
+                return 0, ("present" if whole else "absent") + "\n", ""
+            if script in (container.INSTALL[kind], container.REMOVE[kind], container.UPGRADE[kind]):
+                if box["interrupted"]:
+                    # apt refuses everything until dpkg has finished what it began.
+                    if "--configure -a" not in script:
+                        return 100, "", "E: dpkg was interrupted, you must manually run 'dpkg --configure -a'"
+                    box["interrupted"] = False
             if script == container.INSTALL[kind]:
                 meta = archive.metadata(Path(args[0]))
                 if meta.name in self.refuses:
                     return 100, "", "E: Unable to correct problems, you have held broken packages."
                 box["packages"][meta.name] = meta.version
+                if meta.name in self.breaks:
+                    box["broken"].add(meta.name)
+                if box["broken"]:
+                    # While a package is half-configured, apt retries it and fails for everything.
+                    return 100, "", "E: Sub-process /usr/bin/dpkg returned an error code (1)"
                 return 0, "Setting up\n", ""
             if script == container.REMOVE[kind]:
                 box["packages"].pop(args[0], None)
+                box["broken"].discard(args[0])
                 return 0, "", ""
             if script == container.UPGRADE[kind]:
+                if box["broken"]:
+                    return 100, "", "E: Sub-process /usr/bin/dpkg returned an error code (1)"
                 for name, version in self.newer.items():
                     if name in box["packages"]:
                         box["packages"][name] = version
@@ -337,6 +357,74 @@ def test_a_failed_installation_leaves_nothing_behind(home, host, tmp_path):
     host.refuses, host.unreachable = set(), {"docker.io/library/ubuntu:26.04"}
     with pytest.raises(container.ContainerError, match="could not be downloaded or created"):
         container.install(demo_deb(tmp_path))
+
+
+def test_a_package_whose_setup_fails_does_not_break_the_next_installations(home, host, tmp_path):
+    host.contents["bar"] = {"programs": ["/usr/bin/oboro-bar-tool"]}
+    host.contents["baz"] = {"programs": ["/usr/bin/oboro-baz-tool"]}
+    container.install(demo_deb(tmp_path))
+    # dpkg leaves bar unpacked but half-configured, and no record knows it.
+    host.breaks = {"bar"}
+    with pytest.raises(container.ContainerError, match="could not install the package"):
+        container.install(demo_deb(tmp_path, name="bar"))
+    box = host.containers[UBUNTU]
+    assert box["packages"] == {"demo": "1.0"} and not box["broken"]
+    assert [r["name"] for r in container.records()] == ["demo"]
+    assert not (home / ".local/bin/oboro-bar-tool").exists()
+
+    host.breaks = set()
+    container.install(demo_deb(tmp_path, name="baz"))
+    assert box["packages"] == {"demo": "1.0", "baz": "1.0"}
+    assert container.upgrade()["problems"] == []
+
+
+def test_a_failed_new_version_does_not_remove_the_installed_one(home, host, tmp_path):
+    container.install(demo_deb(tmp_path, "1.0"))
+    host.breaks = {"demo"}
+    with pytest.raises(container.ContainerError, match="could not install the package"):
+        container.install(demo_deb(tmp_path, "2.0"))
+    # It was installed before, so it is the user's to remove; nothing is undone behind their back.
+    assert "demo" in host.containers[UBUNTU]["packages"] and container.records()[0]["version"] == "1.0"
+    assert (home / ".local/bin/oboro-demo-tool").exists()
+    host.breaks = set()
+    container.remove("demo")
+    assert container.records() == [] and host.containers == {}
+
+
+def test_what_a_killed_installation_left_is_finished_first(home, host, tmp_path):
+    host.contents["other"] = {"programs": ["/usr/bin/oboro-other-tool"]}
+    container.install(demo_deb(tmp_path))
+    for what in (lambda: container.install(demo_deb(tmp_path, name="other")),
+                 container.upgrade,
+                 lambda: container.remove("other")):
+        host.containers[UBUNTU]["interrupted"] = True       # a power cut, or a closed window
+        what()
+        assert not host.containers[UBUNTU]["interrupted"]
+    assert host.containers[UBUNTU]["packages"] == {"demo": "1.0"}
+
+
+def test_the_scripts_for_debs_finish_dpkg_before_they_change_anything():
+    for table in (container.INSTALL, container.REMOVE, container.UPGRADE):
+        lines = table["deb"].splitlines()
+        finish = next(i for i, l in enumerate(lines) if "dpkg" in l and "--configure -a" in l)
+        changes = [i for i, l in enumerate(lines) if "apt-get" in l and "update" not in l]
+        assert changes and finish < min(changes), table["deb"]
+        assert "--force-confold" in lines[finish]            # nor may it stop at a question
+
+
+def test_a_newer_base_that_refuses_a_package_is_left_clean(home, host, tmp_path):
+    host.contents["other"] = {"programs": ["/usr/bin/oboro-other-tool"]}
+    container.OVERRIDE.write_text(json.dumps({"deb": {"image": "docker.io/library/ubuntu:24.04"}}))
+    container.install(demo_deb(tmp_path))
+    container.install(demo_deb(tmp_path, name="other"))
+    container.OVERRIDE.unlink()
+    host.breaks = {"other"}                                 # the records are moved in name order
+
+    result = container.upgrade()
+    assert result["moved"] == ["demo to Ubuntu 26.04"] and "other" in result["problems"][0]
+    assert host.containers[UBUNTU]["packages"] == {"demo": "1.0"} and not host.containers[UBUNTU]["broken"]
+    assert {r["name"]: r["container"] for r in container.records()} == {
+        "demo": UBUNTU, "other": "oboro-ubuntu-24.04"}
 
 
 def test_a_package_for_another_machine_or_too_little_space_is_refused(home, host, tmp_path, monkeypatch):

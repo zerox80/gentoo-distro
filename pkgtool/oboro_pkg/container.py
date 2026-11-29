@@ -64,17 +64,22 @@ PROGRAM_DIRECTORIES = ("/usr/bin", "/bin", "/usr/games", "/usr/local/bin")
 # is /dev/null, so dpkg would stop with "end of file on stdin" and apt would
 # fail. The answer is always: keep the version that is there.
 DPKG_OPTIONS = "-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
+# A killed apt, or a setup script that failed, leaves dpkg half-way through a
+# package, and apt then refuses everything else ("dpkg was interrupted"). So
+# each script for .deb files finishes what it can before it starts. rpm and
+# dnf have no such command.
+DPKG_FINISH = "sudo env DEBIAN_FRONTEND=noninteractive dpkg --force-confdef --force-confold --configure -a\n"
 
 INSTALL = {
-    "deb": f"""sudo apt-get update
+    "deb": f"""{DPKG_FINISH}sudo apt-get update
 exec sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades {DPKG_OPTIONS} "$1"
 """,
     "rpm": """exec sudo dnf install -y "$1"
 """,
 }
 REMOVE = {
-    "deb": """dpkg-query -W "$1" >/dev/null 2>&1 || exit 0
-sudo env DEBIAN_FRONTEND=noninteractive apt-get purge -y "$1" || exit 1
+    "deb": f"""dpkg-query -W "$1" >/dev/null 2>&1 || exit 0
+{DPKG_FINISH}sudo env DEBIAN_FRONTEND=noninteractive apt-get purge -y -o Dpkg::Options::=--force-remove-reinstreq "$1" || exit 1
 exec sudo env DEBIAN_FRONTEND=noninteractive apt-get autoremove -y --purge
 """,
     "rpm": """rpm -q "$1" >/dev/null 2>&1 || exit 0
@@ -82,10 +87,18 @@ exec sudo dnf remove -y "$1"
 """,
 }
 UPGRADE = {
-    "deb": f"""sudo apt-get update
+    "deb": f"""{DPKG_FINISH}sudo apt-get update
 exec sudo env DEBIAN_FRONTEND=noninteractive apt-get -y {DPKG_OPTIONS} dist-upgrade
 """,
     "rpm": """exec sudo dnf upgrade -y --refresh
+""",
+}
+# Says "present" if the package is completely installed, else "absent".
+PRESENT = {
+    "deb": r"""state=$(dpkg-query -W -f '${db:Status-Abbrev}' "$1" 2>/dev/null)
+case "$state" in "ii "*) echo present ;; *) echo absent ;; esac
+""",
+    "rpm": """if rpm -q "$1" >/dev/null 2>&1; then echo present; else echo absent; fi
 """,
 }
 # Prints what an installed package offers and copies its menu entries and
@@ -648,9 +661,20 @@ def _install_into(env: Environment, file: Path, meta: archive.Metadata, progress
     """Install a package file into an environment that is running. Returns
     the record of the installation; saving it is the caller's part."""
     progress.phase(f"Installing {meta.name} and what it needs in {env.label}")
+    # Whether this package was there before decides what a failure may undo.
+    # If that cannot be told, nothing is undone.
+    code, answer, _ = enter_capture(env.container, PRESENT[meta.kind], meta.name)
+    new_here = code == 0 and answer.split()[-1:] == ["absent"]
     code, output = enter(env.container, INSTALL[meta.kind], str(file), on_line=progress.line)
     if code != 0:
-        raise ContainerError(f"{env.label} could not install the package: {tail(output)}")
+        message = f"{env.label} could not install the package: {tail(output)}"
+        if new_here:
+            # What a failed installation leaves (a package whose setup script
+            # failed, what it pulled in) is in no record, and would make every
+            # later installation in this environment fail as well.
+            progress.phase(f"Cleaning up after {meta.name}")
+            enter(env.container, REMOVE[meta.kind], meta.name, on_line=progress.line)
+        raise ContainerError(message)
     progress.phase("Adding it to the applications")
     ours = set((previous or {}).get("created", []))
     synced = sync(env, meta.kind, meta.name, ours)
