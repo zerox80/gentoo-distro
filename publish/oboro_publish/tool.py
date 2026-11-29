@@ -82,9 +82,14 @@ class Tool:
                 raise Problem("give --target and --url")
             self.say(f"Server {name!r}:")
             if target is None:
-                target = self.ask("  Where rsync puts the site (a directory, or host:/directory/): ").strip()
+                self.say("  The server as you reach it with ssh, a colon, and the directory on it that")
+                self.say("  is to hold the site. For example: myserver:/srv/oboro-download/")
+                self.say("  or: user@203.0.113.5:/srv/oboro-download/")
+                target = self.ask("  Server and directory: ").strip()
             if url is None:
-                url = self.ask("  The address of that directory on the web (https://...): ").strip()
+                self.say("  The address people open in the browser to get to that directory.")
+                self.say("  For example: https://dl.example.org")
+                url = self.ask("  Web address: ").strip()
         server = Server(name, target, url, ssh, limit)
         config.add(self.conf, server)
         self.say(f"    {name} is in {self.conf}")
