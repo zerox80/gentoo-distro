@@ -552,6 +552,7 @@ scripts/publish-iso.sh remove 0.4       # take a version off, write the page aga
 scripts/publish-iso.sh notice           # the legal notice the pages carry, and where it is kept
 scripts/publish-iso.sh add NAME         # add a server; forget NAME, servers
 scripts/publish-iso.sh setup NAME       # give a server nginx, the site and a certificate
+scripts/publish-iso.sh domain NAME URL  # give a server another address on the web
 ```
 
 `--server NAME` limits a command to one server, `--iso FILE` publishes another
@@ -592,6 +593,14 @@ the line from everything else the server does. Run again, it only brings the
 speed up to date. The page is one static file that loads nothing from
 elsewhere.
 
+`domain` changes the address of a server and nothing else. The new name has
+to point at the server already. The site is written for the new name and gets
+a certificate for it, the old name's certificate is removed unless another
+site uses it, the page is written with the new links, and only then does the
+address change in the servers file. The images stay where they are and the
+download speed stays as it was. If the certificate cannot be got, the site
+goes on answering under the old name.
+
 ### How this is tested
 
 The unit tests (`publish/tests`) cover the servers file, the versions and
@@ -610,11 +619,17 @@ Ubuntu 24.04, Fedora and Alpine 3.20, without a certificate (`--no-tls`): it
 installed nginx, the site answered from outside the container under its host
 name only, the publishing user wrote into the directory without root, a
 download kept to the speed that was set, and a second run changed that speed.
+The change of a site's name ran in containers of Debian 12 and Alpine 3.20
+with a stand-in for certbot that records what it is asked: the site answered
+under the new name and no longer under the old one, kept its speed, the old
+certificate was asked to be removed, and when the stand-in refused the new
+certificate the site answered under the old name as before.
+
 A container has no service manager, no SELinux and no public name, so three
 things in the script have not been run as they are now: starting nginx
-through systemd or OpenRC, marking the directory for SELinux, and getting the
-certificate. An earlier version of the script did set up the server that
-carries 0.5, with systemd and a certificate from certbot.
+through systemd or OpenRC, marking the directory for SELinux, and getting a
+certificate from the real certbot. An earlier version of the script did set
+up the server that carried 0.5, with systemd and a certificate from certbot.
 
 ## Planned
 

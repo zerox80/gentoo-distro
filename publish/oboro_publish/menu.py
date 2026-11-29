@@ -19,6 +19,7 @@ ENTRIES = [
     ("7", "Add a server"),
     ("8", "Set a server up (nginx, the site, a certificate)"),
     ("9", "Forget a server"),
+    ("d", "Change the web address (domain) of a server"),
     ("i", "Legal notice (Impressum) on the pages"),
     ("q", "Quit"),
 ]
@@ -169,9 +170,21 @@ class Menu:
 
     def set_up(self, name: str | None = None) -> None:
         name = name or self.one_server("Set up which server?")
-        rate = self.ask("How fast may one download be, as nginx writes it "
-                        "(8m, 500k, 0 for no limit)? [8m] ") or "8m"
+        rate = self.ask("How fast may one download be, as nginx writes it (8m, 500k, 0 for no limit)? "
+                        "Enter leaves it as it is, 8m on a new server: ") or None
         self.tool.setup([name], rate, False)
+
+    def domain(self) -> None:
+        name = self.one_server("Change the address of which server?")
+        old = self.servers()[name]
+        self.say(f"{name} is {old.url} now. The new name has to point at the server already.")
+        url = self.ask("New web address (https://...): ")
+        if not url:
+            raise _Back
+        if not self.yes(f"Change {name} from {old.url} to {url}? The site, its certificate and the page "
+                        "change; the images stay. sudo will ask for its password on the server.", False):
+            raise _Back
+        self.tool.change_domain(name, url, False)
 
     def forget(self) -> None:
         name = self.one_server("Forget which server?")
@@ -224,6 +237,7 @@ class Menu:
             "8": self.set_up,
             "9": self.forget,
             "i": self.notice,
+            "d": self.domain,
         }
         try:
             first = True

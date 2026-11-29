@@ -99,3 +99,23 @@ def test_the_file_is_found_through_the_environment():
     assert config.default_path({"OBORO_PUBLISH_CONF": "/x/y.conf"}).as_posix() == "/x/y.conf"
     assert config.default_path({"XDG_CONFIG_HOME": "/cfg", "HOME": "/home/u"}).as_posix() == "/cfg/oboro/publish.conf"
     assert config.default_path({"HOME": "/home/u"}).as_posix() == "/home/u/.config/oboro/publish.conf"
+
+
+def test_a_new_address_changes_only_that_line(tmp_path):
+    path = tmp_path / "publish.conf"
+    path.write_text("# mine\n[first]\ntarget = /srv/first\nurl = https://one.example\n\n"
+                    "[second]\n# stays\nurl = https://two.example\ntarget = /srv/second\nlimit = 5\n")
+    changed = config.set_url(path, "second", " https://new.example ")
+    assert changed == Server("second", "/srv/second", "https://new.example", "", 5)
+    assert path.read_text() == ("# mine\n[first]\ntarget = /srv/first\nurl = https://one.example\n\n"
+                                "[second]\n# stays\nurl = https://new.example\ntarget = /srv/second\nlimit = 5\n")
+
+
+def test_a_new_address_has_to_be_one(tmp_path):
+    path = tmp_path / "publish.conf"
+    config.add(path, Server("main", "/srv/a", "https://example.org"))
+    with pytest.raises(ConfigError, match="not a web address"):
+        config.set_url(path, "main", "example.org")
+    with pytest.raises(ConfigError, match="no server"):
+        config.set_url(path, "other", "https://example.org")
+    assert config.load(path)["main"].url == "https://example.org"

@@ -278,7 +278,13 @@ def test_setup_says_what_it_would_run_on_the_server():
     assert "user@host.example:oboro-download-setup/" in text
     assert "ssh -t user@host.example" in text
     assert "sudo sh oboro-download-setup/setup-server.sh --host dl.example.org --dir /srv/my-site --rate 20m" in text
-    assert "--no-tls" not in text
+    assert "--no-tls" not in text and "--rename" not in text
+
+
+def test_setup_leaves_the_speed_alone_unless_one_is_given():
+    remote = Remote(Server("main", "host.example:/srv/site", "https://dl.example.org"), dry_run=True)
+    assert remote.setup_command() == "sudo sh oboro-download-setup/setup-server.sh --host dl.example.org --dir /srv/site"
+    assert remote.setup_command(rename=True).endswith("--dir /srv/site --rename")
 
 
 def test_root_sets_a_server_up_without_sudo():
@@ -358,3 +364,61 @@ def test_the_notice_command_says_what_the_pages_carry(tool):
     tool.notice_file().write_text("Who runs this site\n")
     assert run(["notice"], tool) == 0
     assert "    Who runs this site" in said(tool)
+
+
+@pytest.fixture
+def away(tool, monkeypatch):
+    """The tool with a server on another machine, and a record of what the
+    setup there was asked to do instead of the setup itself."""
+    config.add(tool.conf, Server("far", "host.example:/srv/site/", "https://old.example.org"))
+    asked = []
+
+    def setup(self, website, rate, terminal, rename=False):
+        asked.append((self.server.url, rate, rename))
+
+    monkeypatch.setattr(Remote, "setup", setup)
+    monkeypatch.setattr(Tool, "images", lambda self, remote: [])
+    monkeypatch.setattr(Remote, "send_page", lambda self, text: asked.append(("page", self.server.url)))
+    tool.asked = asked
+    return tool
+
+
+def test_a_new_domain_changes_the_server_then_the_configuration_then_the_page(away):
+    assert run(["domain", "far", "https://new.example.org"], away) == 0
+    assert away.asked == [("https://new.example.org", None, True), ("page", "https://new.example.org")]
+    assert config.load(away.conf)["far"].url == "https://new.example.org"
+    assert config.load(away.conf)["far"].target == "host.example:/srv/site/"
+    assert "https://old.example.org/ becomes https://new.example.org/" in said(away)
+
+
+def test_a_domain_that_cannot_be_set_up_leaves_the_configuration_alone(away, monkeypatch):
+    def refuse(self, website, rate, terminal, rename=False):
+        raise Failed("the setup on host.example ended with code 1")
+
+    monkeypatch.setattr(Remote, "setup", refuse)
+    assert run(["domain", "far", "https://new.example.org"], away) == 1
+    assert config.load(away.conf)["far"].url == "https://old.example.org"
+    assert "FAILED: the setup on host.example ended with code 1" in said(away)
+
+
+def test_a_dry_run_of_a_new_domain_changes_nothing(away):
+    assert run(["domain", "far", "https://new.example.org", "--dry-run"], away) == 0
+    assert config.load(away.conf)["far"].url == "https://old.example.org"
+    assert "would have changed the address" in said(away)
+    assert ("page", "https://new.example.org") not in away.asked
+
+
+def test_a_path_under_the_same_name_needs_nothing_from_the_web_server(away):
+    assert run(["domain", "far", "https://old.example.org/iso"], away) == 0
+    assert away.asked == [("page", "https://old.example.org/iso")]
+    assert config.load(away.conf)["far"].url == "https://old.example.org/iso"
+
+
+def test_what_is_no_new_domain_is_refused(away):
+    with pytest.raises(Problem, match="that address already"):
+        run(["domain", "far", "https://old.example.org"], away)
+    with pytest.raises(Problem, match="no server 'nowhere'"):
+        run(["domain", "nowhere", "https://new.example.org"], away)
+    with pytest.raises(config.ConfigError, match="not a web address"):
+        run(["domain", "far", "new.example.org"], away)
+    assert config.load(away.conf)["far"].url == "https://old.example.org"

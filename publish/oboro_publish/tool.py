@@ -332,6 +332,35 @@ class Tool:
                  "\"scripts/publish-iso.sh page\" puts a change on the pages.")
         return 0
 
-    def setup(self, names, rate: str, dry_run: bool) -> int:
+    def setup(self, names, rate: str | None, dry_run: bool) -> int:
         website = self.root / "website"
         return self.each(names, dry_run, lambda remote: remote.setup(website, rate, self.terminal))
+
+    def change_domain(self, name: str, url: str, dry_run: bool) -> int:
+        """Gives a server another address on the web and nothing else: the web
+        server answers under the new name with a certificate for it, the page
+        links there, the images stay where they are. The address in the
+        configuration changes only once the server has."""
+        known = config.load(self.conf)
+        if name not in known:
+            raise Problem(f"there is no server {name!r}" + (f"; there are: {', '.join(known)}" if known else ""))
+        old = known[name]
+        new = config.check(replace(old, url=url.strip()))
+        if new.url == old.url:
+            raise Problem(f"{name} has that address already")
+        self.say(f">>> {name}: {old.site_url} becomes {new.site_url}")
+        remote = Remote(new, dry_run, self.say)
+        try:
+            if new.web_host != old.web_host or new.url.split(":")[0] != old.url.split(":")[0]:
+                remote.setup(self.root / "website", None, self.terminal, rename=True)
+            if dry_run:
+                self.say(f"    would have changed the address of {name} in {self.conf}")
+                self.say("    would have written the page again")
+                return 0
+            config.set_url(self.conf, name, new.url)
+            self.say(f"    {name} is {new.url} in {self.conf}")
+            self.write_page(remote, self.images(remote))
+        except (Failed, PageError) as error:
+            self.say(f"    FAILED: {error}")
+            return 1
+        return 0

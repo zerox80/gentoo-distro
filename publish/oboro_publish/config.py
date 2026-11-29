@@ -182,3 +182,23 @@ def forget(path: Path, name: str) -> None:
         if not inside:
             kept.append(line)
     _write(path, "".join(kept))
+
+
+def set_url(path: Path, name: str, url: str) -> Server:
+    """Gives a server another address on the web. Only that line of the file changes."""
+    known = load(path)
+    if name not in known:
+        raise ConfigError(f"there is no server {name!r}")
+    old = known[name]
+    changed = check(Server(old.name, old.target, url.strip(), old.ssh, old.limit))
+    lines, inside, done = [], False, False
+    for line in path.read_text().splitlines(keepends=True):
+        header = re.match(r"\s*\[(.*)\]\s*$", line)
+        if header:
+            inside = header.group(1) == name
+        if inside and not done and re.match(r"\s*url\s*[=:]", line, re.IGNORECASE):
+            line = f"url = {changed.url}\n"
+            done = True
+        lines.append(line)
+    _write(path, "".join(lines))
+    return changed

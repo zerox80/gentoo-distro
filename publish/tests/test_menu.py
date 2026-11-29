@@ -129,7 +129,16 @@ def test_setting_a_server_up_from_the_menu_runs_the_setup(menu, monkeypatch):
     calls = []
     monkeypatch.setattr(Tool, "setup", lambda self, names, rate, dry_run: calls.append((names, rate, dry_run)) or 0)
     menu("8", "20m", "8", "", "q")
-    assert calls == [(["local"], "20m", False), (["local"], "8m", False)]
+    assert calls == [(["local"], "20m", False), (["local"], None, False)]
+
+
+def test_the_domain_of_a_server_is_changed_from_the_menu(menu, monkeypatch):
+    calls = []
+    monkeypatch.setattr(Tool, "change_domain", lambda self, name, url, dry_run: calls.append((name, url, dry_run)) or 0)
+    text = menu("d", "https://new.example.org", "y", "d", "https://other.example.org", "", "d", "", "q")
+    assert calls == [("local", "https://new.example.org", False)]
+    assert "The new name has to point at the server already." in text
+    assert text.count("nothing was done") == 2
 
 
 def test_the_first_start_leads_to_adding_a_server(repo, web, tmp_path):

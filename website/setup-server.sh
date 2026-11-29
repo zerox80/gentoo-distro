@@ -5,24 +5,28 @@
 # and nginx-site.conf:
 #
 #   sudo sh setup-server.sh --host dl.example.org [--dir /srv/oboro-download]
-#       [--owner USER] [--rate 8m] [--no-tls]
+#       [--owner USER] [--rate 8m] [--no-tls] [--rename]
 #
 #   --host    the name the site has on the web; it has to point at this server
 #   --dir     where the site is kept (default /srv/oboro-download)
 #   --owner   who publishes there (default: the user who called sudo)
 #   --rate    how fast one download may be, as nginx writes it: 8m, 500k,
-#             0 for no limit
+#             0 for no limit (default: 8m for a new site, as it is for one
+#             that is there)
 #   --no-tls  no certificate; the site answers on plain HTTP only
+#   --rename  the site is there under another name: give it this one
 #
 # nginx and certbot are installed if they are missing, on systems with apt
 # (Debian, Ubuntu), dnf (Fedora, RHEL and its relatives) or apk (Alpine); on
 # any other system install them first. The script can be run again: a site
 # that is there already keeps its certificate, and only its speed is brought
-# up to date. Other sites on the server are not touched: if nginx refuses the
-# new site, it is taken out again.
+# up to date if one is given. With --rename the site gets a new name and a
+# certificate for it; if that fails, it goes on answering under the old one.
+# Other sites on the server are not touched: if nginx refuses the new site,
+# it is taken out again.
 set -eu
 
-host="" root=/srv/oboro-download owner=${SUDO_USER:-} rate=8m tls=1
+host="" root=/srv/oboro-download owner=${SUDO_USER:-} rate="" tls=1 rename=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --host|--dir|--owner|--rate)
@@ -35,6 +39,7 @@ while [ $# -gt 0 ]; do
             esac
             shift 2 ;;
         --no-tls) tls=0; shift ;;
+        --rename) rename=1; shift ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
 done
@@ -54,7 +59,8 @@ case "$root" in
     *[!A-Za-z0-9/_.-]*) echo "--dir may only have letters, digits and / _ . - in it: '$root'" >&2; exit 2 ;;
 esac
 case "$rate" in
-    ""|*[!0-9km]*|[km]*|*[km]?*) echo "not a speed nginx understands (8m, 500k, 0): '$rate'" >&2; exit 2 ;;
+    "") ;;
+    *[!0-9km]*|[km]*|*[km]?*) echo "not a speed nginx understands (8m, 500k, 0): '$rate'" >&2; exit 2 ;;
 esac
 [ -n "$owner" ] || { echo "say who publishes on this server: --owner USER" >&2; exit 2; }
 id "$owner" >/dev/null 2>&1 || fail "there is no user '$owner' on this server"
@@ -120,48 +126,95 @@ if command -v selinuxenabled >/dev/null 2>&1 && selinuxenabled; then
     fi
 fi
 
+# --- (re)start nginx with whatever looks after services here
+restart_nginx() {
+    if [ -d /run/systemd/system ]; then
+        systemctl enable nginx >/dev/null 2>&1 || true
+        if systemctl is-active --quiet nginx; then systemctl reload nginx; else systemctl start nginx; fi
+    elif command -v rc-service >/dev/null 2>&1 && [ -d /run/openrc ]; then
+        rc-update add nginx default >/dev/null 2>&1 || true
+        rc-service nginx restart
+    else
+        # No service manager, as in a container: reload nginx if it runs, else start it.
+        nginx -s reload 2>/dev/null || nginx
+    fi
+}
+
+# --- a site that is there under another name. With --rename it is written
+# afresh for the new one; the old file is kept until the new name works.
+backup="" old=""
+if [ -e "$site" ] && ! grep -q "server_name $host;" "$site"; then
+    old=$(sed -n 's/^[[:space:]]*server_name[[:space:]]*\([^;[:space:]]*\).*/\1/p' "$site" | head -n 1)
+    [ "$rename" = 1 ] ||
+        fail "$site is there already, for ${old:-another host name}. Run this with --rename to give the site the new name."
+    [ -n "$rate" ] || rate=$(sed -n 's/^[[:space:]]*limit_rate[[:space:]]*\([^;[:space:]]*\).*/\1/p' "$site" | head -n 1)
+    backup=$(mktemp)
+    cp -p "$site" "$backup"
+    rm -f "$site"
+    echo ">>> the site changes its name from ${old:-its old one} to $host"
+fi
+# Puts the site of the old name back, when the new one could not be made to work.
+back_to_old_name() {
+    cp -p "$backup" "$site"
+    rm -f "$backup"
+    nginx -t >/dev/null 2>&1 && restart_nginx
+}
+
 # --- the site. certbot writes its HTTPS lines into the installed file, so a
 # file that is there is kept; only the speed in it is brought up to date.
 if [ -e "$site" ]; then
     created=0
-    grep -q "server_name $host;" "$site" ||
-        fail "$site is there already, for another host name. Remove it first if this server is to change its name."
-    sed -i -E "s/^([[:space:]]*limit_rate )[^;]*;/\\1$rate;/" "$site"
-    echo ">>> $site is there already: its speed is now $rate, the rest is left as it is"
+    if [ -n "$rate" ]; then
+        sed -i -E "s/^([[:space:]]*limit_rate )[^;]*;/\\1$rate;/" "$site"
+        echo ">>> $site is there already: its speed is now $rate, the rest is left as it is"
+    else
+        echo ">>> $site is there already and is left as it is"
+    fi
 else
     created=1
-    sed -e "s|@HOST@|$host|g" -e "s|@ROOT@|$root|g" -e "s|@RATE@|$rate|g" "$here/nginx-site.conf" > "$site"
+    sed -e "s|@HOST@|$host|g" -e "s|@ROOT@|$root|g" -e "s|@RATE@|${rate:-8m}|g" "$here/nginx-site.conf" > "$site"
     echo ">>> wrote $site"
 fi
 [ -z "$enabled" ] || ln -sfn "$site" "$enabled"
 if ! nginx -t; then
+    if [ -n "$backup" ]; then
+        back_to_old_name
+        fail "nginx refused the configuration; the site answers for $old as before"
+    fi
     [ -z "$enabled" ] || rm -f "$enabled"
     [ "$created" = 0 ] || rm -f "$site"
     fail "nginx refused the configuration; the site was taken out again"
 fi
-
-# --- (re)start nginx with whatever looks after services here
-if [ -d /run/systemd/system ]; then
-    systemctl enable nginx >/dev/null 2>&1 || true
-    if systemctl is-active --quiet nginx; then systemctl reload nginx; else systemctl start nginx; fi
-elif command -v rc-service >/dev/null 2>&1 && [ -d /run/openrc ]; then
-    rc-update add nginx default >/dev/null 2>&1 || true
-    rc-service nginx restart
-else
-    # No service manager, as in a container: reload nginx if it runs, else start it.
-    nginx -s reload 2>/dev/null || nginx
-fi
+restart_nginx
 
 # --- a certificate, and HTTP sent on to HTTPS
 if [ "$tls" = 1 ]; then
     if grep -q "managed by Certbot" "$site"; then
         echo ">>> the site has its certificate already"
-    elif [ -t 0 ]; then
+    else
         # In a terminal certbot asks for what it needs the first time:
         # an address for expiry notices and its terms.
-        certbot --nginx -d "$host" --redirect --keep-until-expiring
-    else
-        certbot --nginx -d "$host" --redirect --keep-until-expiring --non-interactive
+        if [ -t 0 ]; then quiet=""; else quiet="--non-interactive"; fi
+        # shellcheck disable=SC2086
+        if ! certbot --nginx -d "$host" --redirect --keep-until-expiring $quiet; then
+            if [ -n "$backup" ]; then
+                back_to_old_name
+                fail "no certificate for $host (does the name point at this server yet?). The site answers for $old as before."
+            fi
+            fail "no certificate for $host (does the name point at this server yet?). The site answers on plain HTTP until this is run again."
+        fi
+    fi
+fi
+
+# --- the name was changed: the old one's certificate has no use any more
+if [ -n "$backup" ]; then
+    rm -f "$backup"
+    if [ -n "$old" ] && command -v certbot >/dev/null 2>&1 && [ -e "/etc/letsencrypt/renewal/$old.conf" ]; then
+        if grep -rqs "letsencrypt/live/$old/" /etc/nginx; then
+            echo "note: the certificate of $old is still used by another site and stays"
+        elif certbot delete --cert-name "$old" --non-interactive; then
+            echo ">>> removed the certificate of $old"
+        fi
     fi
 fi
 

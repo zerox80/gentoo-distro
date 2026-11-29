@@ -31,6 +31,8 @@ Without a command, in a terminal: a menu of everything below.
   add NAME           add a server (--target, --url, --ssh, --limit; asks for what is missing)
   forget NAME        take a server out of the configuration; the server is not touched
   setup NAME         set the server up: nginx, the site, a certificate (--rate 8m)
+  domain NAME URL    give a server another address on the web: the site, its
+                     certificate and the page change, the images stay
 
   --server NAME      only this server; may be given more than once (default: all)
   --dry-run          say what would be done on the servers, change nothing
@@ -70,7 +72,10 @@ def parser() -> argparse.ArgumentParser:
     command("forget", servers=False, dry_run=False).add_argument("name")
     setup = command("setup", servers=False)
     setup.add_argument("name")
-    setup.add_argument("--rate", default="8m")
+    setup.add_argument("--rate")
+    domain = command("domain", servers=False)
+    domain.add_argument("name")
+    domain.add_argument("url")
     return top
 
 
@@ -106,6 +111,8 @@ def run(arguments: list[str], tool: Tool) -> int:
         config.forget(tool.conf, args.name)
         tool.say(f"    {args.name} is no longer in {tool.conf}; the server itself was not touched")
         return 0
+    if args.command == "domain":
+        return tool.change_domain(args.name, args.url, args.dry_run)
     return tool.setup([args.name], args.rate, args.dry_run)
 
 

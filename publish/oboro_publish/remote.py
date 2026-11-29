@@ -126,30 +126,40 @@ class Remote:
                 raise Failed(f"cannot fetch {name} from {self.server.files_target}: {_last_line(result.stderr)}")
             return Path(directory, name).read_text()
 
-    def setup_command(self, rate: str) -> str:
-        """What has to run as root on the server to set it up. Whoever logs
-        in is the one who publishes there; root needs no sudo."""
-        arguments = ["--host", self.server.web_host, "--dir", self.server.directory, "--rate", rate]
+    def setup_arguments(self, rate: str | None, rename: bool) -> list[str]:
+        """What website/setup-server.sh is told about this server."""
+        if rate is not None and not re.fullmatch(r"[0-9]+[km]?", rate):
+            raise Failed(f"not a speed nginx understands (for example 8m, 500k, 0 for no limit): {rate!r}")
+        arguments = ["--host", self.server.web_host, "--dir", self.server.directory]
+        if rate is not None:
+            arguments += ["--rate", rate]
         if self.server.url.startswith("http://"):
             arguments.append("--no-tls")
+        if rename:
+            arguments.append("--rename")
+        return arguments
+
+    def setup_command(self, rate: str | None = None, rename: bool = False) -> str:
+        """What has to run as root on the server to set it up. Whoever logs
+        in is the one who publishes there; root needs no sudo."""
         script = "sh oboro-download-setup/setup-server.sh "
+        arguments = self.setup_arguments(rate, rename)
         if self.server.host.startswith("root@"):
             return script + shlex.join([*arguments, "--owner", "root"])
         return "sudo " + script + shlex.join(arguments)
 
-    def setup(self, website: Path, rate: str, terminal: bool) -> None:
+    def setup(self, website: Path, rate: str | None, terminal: bool, rename: bool = False) -> None:
         """Copies the setup files to the server and runs them there as root.
-        sudo asks for its password in the terminal this runs in."""
-        if not re.fullmatch(r"[0-9]+[km]?", rate):
-            raise Failed(f"not a speed nginx understands (for example 8m, 500k, 0 for no limit): {rate!r}")
+        sudo asks for its password in the terminal this runs in. With
+        `rename` a site that is there under another name gets this one."""
+        arguments = self.setup_arguments(rate, rename)
         if not self.server.host:
             raise Failed("the target is a directory on this machine; run website/setup-server.sh here yourself:\n"
-                         f"    sudo sh website/setup-server.sh --host {self.server.web_host} "
-                         f"--dir {shlex.quote(self.server.directory)} --rate {rate}")
+                         "    sudo sh website/setup-server.sh " + shlex.join(arguments))
         self._change(self._rsync("--chmod=F644", str(website / "setup-server.sh"),
                                  str(website / "nginx-site.conf"), f"{self.server.host}:oboro-download-setup/"),
                      f"copying the setup files to {self.server.host}")
-        command = self._ssh(*(["-t"] if terminal else []), self.server.host, self.setup_command(rate))
+        command = self._ssh(*(["-t"] if terminal else []), self.server.host, self.setup_command(rate, rename))
         if self.dry_run:
             self.say("    would run: " + shlex.join(command))
             return
