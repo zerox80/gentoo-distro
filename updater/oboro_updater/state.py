@@ -70,7 +70,8 @@ def empty_status() -> dict:
         "checked_at": None,
         "finished_at": None,
         "restart_required": False,
-        "failed_packages": [],
+        "failed_packages": [],     # names of what could not be updated, shown at the end
+        "notes": [],               # what the user should know about this result
         "error": None,
         "snapshot": None,
         "running_snapshot": None,  # the restore point this start came from
@@ -89,7 +90,10 @@ def load_status() -> dict:
 
 
 def pending_count(status: dict) -> int:
-    return sum(len(v) for v in status.get("updates", {}).values())
+    """What "Install updates" would install. Firmware is only listed: this
+    updater does not install it."""
+    updates = status.get("updates", {})
+    return sum(len(updates.get(kind, [])) for kind in ("system", "flatpak"))
 
 
 def next_phase(recorded: str | None) -> str:

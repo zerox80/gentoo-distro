@@ -206,9 +206,13 @@ class Window(Adw.ApplicationWindow):
             group.add(row)
         return group
 
-    def draw_updates(self, updates: dict) -> None:
+    def draw_updates(self, updates: dict, notes: str = "") -> None:
         while (child := self.list_box.get_first_child()) is not None:
             self.list_box.remove(child)
+        if notes:
+            label = Gtk.Label(label=notes, wrap=True, xalign=0)
+            label.add_css_class("dim-label")
+            self.list_box.append(label)
         system = updates.get("system", [])
         if system:
             rows = []
@@ -242,7 +246,7 @@ class Window(Adw.ApplicationWindow):
         key = json.dumps([phase, status.get("message"), status.get("progress"), status.get("updates"),
                           status.get("error"), status.get("restart_required"),
                           status.get("running_snapshot"), status.get("kept_snapshot"),
-                          status.get("failed_packages")], sort_keys=True)
+                          status.get("failed_packages"), status.get("notes")], sort_keys=True)
         if key == self.shown:
             if self.pulsing:
                 self.progress_bar.pulse()     # keeps moving between reports
@@ -272,7 +276,9 @@ class Window(Adw.ApplicationWindow):
             self.banner.set_revealed(False)
 
         updates = status.get("updates") or {}
-        pending = sum(len(v) for v in updates.values() if isinstance(v, list))
+        # What "Install updates" installs. Firmware is listed for information only.
+        pending = sum(len(updates.get(kind) or []) for kind in ("system", "flatpak"))
+        notes = " ".join(status.get("notes") or [])
 
         if is_live_session():
             self.message("drive-harddisk-symbolic", "Not installed yet",
@@ -305,25 +311,32 @@ class Window(Adw.ApplicationWindow):
                          status.get("error") or "", "Try again", "oboro-updater-check.service",
                          details=True)
         elif phase == "ready" and pending:
-            self.draw_updates(updates)
+            self.draw_updates(updates, notes)
             self.stack.set_visible_child_name("updates")
         elif phase == "done":
             failed = status.get("failed_packages") or []
             if failed:
                 self.message("dialog-warning-symbolic", "Updates installed, with exceptions",
-                             "These could not be updated and stay as they were: " + ", ".join(failed),
+                             "These could not be updated: " + ", ".join(failed)
+                             + ". The details say why.",
                              "Check again", "oboro-updater-check.service", details=True)
             elif status.get("restart_required"):
                 self.message("object-select-symbolic", "Updates installed",
                              "A new kernel was installed. It is used after a restart.",
                              "Restart", "restart")
             else:
-                self.message("object-select-symbolic", "Updates installed", "The system is up to date.",
+                self.message("object-select-symbolic", "Updates installed",
+                             ("The system is up to date. " + notes).strip(),
                              "Check again", "oboro-updater-check.service")
         else:
             checked = (status.get("checked_at") or "")[:16].replace("T", " ")
-            self.message("object-select-symbolic", "Up to date",
-                         (status.get("message") or "") + (f" Last checked {checked}." if checked else ""),
+            firmware = updates.get("firmware") or []
+            extra = (f" Firmware updates are available for {len(firmware)} device(s). "
+                     "Install them in Software.") if firmware else ""
+            self.message("dialog-warning-symbolic" if notes else "object-select-symbolic",
+                         "Nothing new found" if notes else "Up to date",
+                         ((status.get("message") or "") + (f" Last checked {checked}." if checked else "")
+                          + extra + (" " + notes if notes else "")).strip(),
                          "Check for updates", "oboro-updater-check.service")
         return True
 

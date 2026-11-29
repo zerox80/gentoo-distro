@@ -47,6 +47,9 @@ class Machine:
 
 @pytest.fixture
 def machine(paths):
+    # What a check before the click has found: the update the tests install.
+    state.write_json(state.STATUS_FILE, {"updates": {"system": [{"name": "dev-libs/glib"}],
+                                                     "flatpak": [], "firmware": []}})
     return Machine()
 
 
@@ -253,16 +256,6 @@ def test_a_restore_point_never_carries_on_with_the_update_it_undoes(machine):
     assert not state.STATE_FILE.exists() and status["phase"] != "done"
 
 
-def test_the_failed_packages_survive_a_power_cut_before_the_finishing_phase(machine):
-    machine.results["emerge --keep-going"] = (1, ONE_FAILED)
-    machine.power_cut_at = "flatpak update"
-    with pytest.raises(KeyboardInterrupt):
-        updater(machine).apply()
-    after = Machine()
-    after.pretend = NOTHING
-    assert updater(after).apply(resume=True)["failed_packages"] == ["app-misc/bad"]
-
-
 # --- restore points: keeping, and not losing the system ---------------------
 
 POST_UPDATE = "after"
@@ -372,7 +365,7 @@ def test_the_kept_restore_point_is_known_until_the_restart(machine, btrfs, paths
     btrfs.running = "@"                                   # the next start, on the kept system
     later = updater(machine)
     later.boot()
-    assert later.status["kept_snapshot"] is None
+    assert later.status["kept_snapshot"] is None and not later.status["restart_required"]
 
 
 def test_older_systems_set_aside_are_removed_only_after_a_keep_worked(machine, btrfs):
@@ -508,3 +501,92 @@ def test_a_newer_kernel_than_the_running_one_needs_a_restart(machine, new_kernel
     after = updater(machine)
     after.boot()
     assert after.status["restart_required"]
+
+
+# --- Flatpak -------------------------------------------------------------------------
+
+def test_a_failed_flatpak_check_is_not_reported_as_nothing_to_update(machine):
+    up = updater(machine)
+    up.publish(updates={"system": [], "flatpak": [{"name": "org.chromium.Chromium"}], "firmware": []})
+    machine.pretend = NOTHING
+    machine.results["flatpak remote-ls"] = (1, "error: Unable to load summary from remote flathub\n")
+    status = up.check(sync=False)
+    assert [a["name"] for a in status["updates"]["flatpak"]] == ["org.chromium.Chromium"]
+    assert status["notes"] == ["Flatpak applications could not be checked."]
+    assert status["phase"] == "ready"
+
+
+def test_nothing_found_and_a_failed_flatpak_check_is_not_up_to_date(machine):
+    up = updater(machine)
+    up.publish(updates={"system": [], "flatpak": [], "firmware": []})
+    machine.pretend = NOTHING
+    machine.results["flatpak remote-ls"] = (1, "error: Unable to load summary from remote flathub\n")
+    status = up.check(sync=False)
+    assert status["phase"] == "idle" and status["notes"]
+
+
+def test_a_failed_flatpak_update_is_reported_and_the_list_kept(machine):
+    machine.pretend = NOTHING
+    up = updater(machine)
+    up.publish(updates={"system": [{"name": "dev-libs/glib"}],
+                        "flatpak": [{"name": "org.chromium.Chromium"}], "firmware": []})
+    machine.results["flatpak update"] = (1, "error: Failed to install org.chromium.Chromium: Connection refused\n")
+    status = up.apply()
+    assert status["phase"] == "done"
+    assert status["failed_packages"] == ["Flatpak applications"]
+    assert [a["name"] for a in status["updates"]["flatpak"]] == ["org.chromium.Chromium"]
+    assert status["updates"]["system"] == []
+
+
+def test_a_flatpak_failure_is_added_to_the_packages_that_failed(machine):
+    machine.pretend = NOTHING
+    machine.results["emerge --keep-going"] = (1, ONE_FAILED)
+    machine.results["flatpak update"] = (1, "error: no network\n")
+    assert updater(machine).apply()["failed_packages"] == ["app-misc/bad", "Flatpak applications"]
+
+
+def test_the_failed_packages_survive_a_power_cut_before_the_finishing_phase(machine):
+    machine.results["emerge --keep-going"] = (1, ONE_FAILED)
+    machine.power_cut_at = "flatpak update"
+    with pytest.raises(KeyboardInterrupt):
+        updater(machine).apply()
+    after = Machine()
+    after.pretend = NOTHING
+    assert updater(after).apply(resume=True)["failed_packages"] == ["app-misc/bad"]
+
+
+# --- firmware ------------------------------------------------------------------------
+
+FIRMWARE = json.dumps({"Devices": [{"Name": "UEFI dbx", "DeviceId": "362301da643102b9f38477387e2193e57abaa590",
+                                    "Releases": [{"Version": "371"}]}]})
+
+
+def test_firmware_alone_is_nothing_to_install(machine):
+    up = updater(machine)
+    up.publish(updates={"system": [], "flatpak": [], "firmware": []})
+    machine.pretend = NOTHING
+    machine.results["fwupdmgr"] = (0, FIRMWARE)
+    status = up.check(sync=False)
+    assert status["phase"] == "idle"
+    assert [f["name"] for f in status["updates"]["firmware"]] == ["UEFI dbx"]
+    assert state.pending_count(status) == 0
+
+
+def test_installing_with_only_firmware_pending_changes_nothing(machine, btrfs):
+    machine.fs = btrfs
+    for name in ("update-20261101-120000", "update-20261102-120000", "update-20261103-120000"):
+        btrfs.restore_point(name)
+    state.write_json(state.STATUS_FILE, {"updates": {"system": [], "flatpak": [],
+                                                      "firmware": [{"name": "UEFI dbx", "new": "371"}]}})
+    status = updater(machine).apply()
+    assert status["phase"] == "idle" and "nothing to install" in status["message"].lower()
+    assert len(restore_points(btrfs)) == 3
+    assert not machine.ran("emerge") and not machine.ran("flatpak update")
+    assert not state.STATE_FILE.exists()
+
+
+def test_the_window_source_is_valid_python():
+    """The window needs GTK and is not run here; at least it must parse."""
+    from pathlib import Path
+    source = Path(__file__).resolve().parent.parent / "gui" / "oboro_update.py"
+    compile(source.read_text(), str(source), "exec")

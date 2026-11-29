@@ -90,6 +90,7 @@ class Updater:
         self.snapshots = snapshots.Snapshots(lambda argv: run(argv))
         self.status = state.load_status()
         self.server_unreachable = False
+        self.flatpak_updated = False        # set by the last phase of an installation
 
     def _running_snapshot(self) -> str | None:
         return snapshots.running_snapshot(self.snapshots.root())
@@ -156,7 +157,7 @@ class Updater:
                              running_snapshot=running)
                 return self.status
             self.publish(phase="checking", message="Looking for updates", progress=None, error=None,
-                         restart_required=self._restart_needed())
+                         notes=[], restart_required=self._restart_needed())
             synced = True
             if sync:
                 code, _ = self.run(["emerge", "--sync", "--quiet"])
@@ -172,8 +173,14 @@ class Updater:
                                    "Is this computer online?")
                 return self.status
 
+            notes = []
             code, output = self.run(flatpak.list_argv())
-            apps = flatpak.parse_updates(output) if code == 0 else []
+            if code == 0:
+                apps = flatpak.parse_updates(output)
+            else:
+                # Not being able to look is not the same as there being nothing.
+                apps = self.status["updates"].get("flatpak", [])
+                notes.append("Flatpak applications could not be checked.")
 
             firmware = []
             code, output = self.run(["fwupdmgr", "get-updates", "--json", "--no-unreported-check"])
@@ -187,12 +194,13 @@ class Updater:
                     pass
 
             updates = {"system": system, "flatpak": apps, "firmware": firmware}
-            total = sum(len(v) for v in updates.values())
+            # Firmware is shown but not installed here, so it is not "ready".
+            installable = len(system) + len(apps)
             self.publish(
-                phase="failed" if error else ("ready" if total else "idle"),
+                phase="failed" if error else ("ready" if installable else "idle"),
                 message="", error=error, updates=updates, checked_at=state.now(),
                 running_snapshot=None, kept_snapshot=self._kept_this_boot(),
-                failed_packages=[],
+                failed_packages=[], notes=notes,
             )
             state.write_json(state.LAST_CHECK_FILE, self.status)
             return self.status
@@ -215,9 +223,15 @@ class Updater:
                     state.STATE_FILE.unlink(missing_ok=True)
                     return self.status
                 raise UpdateError(RESTORE_POINT_NOTE)
+            if not resume and not state.pending_count(self.status):
+                # Nothing was offered (firmware is only listed). Making a
+                # restore point for that would push an older one out.
+                self.publish(phase="idle", message="There is nothing to install.", progress=None,
+                             error=None)
+                return self.status
             work = saved or {"started_at": state.now(), "snapshot": None, "phase": None}
             start = state.PHASES.index(state.next_phase(work.get("phase")))
-            self.publish(error=None, failed_packages=work.get("failed_packages", []),
+            self.publish(error=None, failed_packages=work.get("failed_packages", []), notes=[],
                          finished_at=None, snapshot=work.get("snapshot"))
             try:
                 for phase in state.PHASES[start:]:
@@ -231,11 +245,15 @@ class Updater:
                 return self.status
             state.STATE_FILE.unlink(missing_ok=True)
 
-            system, _ = self._pending()
+            notes = []
+            system, error = self._pending()
+            if error and not system:
+                notes.append("What is still pending could not be worked out.")
             self.status["updates"]["system"] = system
-            self.status["updates"]["flatpak"] = []
+            if self.flatpak_updated:
+                self.status["updates"]["flatpak"] = []
             self.publish(phase="done", progress=None, finished_at=state.now(),
-                         restart_required=self._restart_needed(), message="")
+                         restart_required=self._restart_needed(), message="", notes=notes)
             state.write_json(state.LAST_CHECK_FILE, self.status)
             return self.status
         finally:
@@ -294,7 +312,10 @@ class Updater:
         self.publish(phase="finishing", message="Finishing", progress=None)
         self.run(["emerge", "--ask=n", "--getbinpkg", "--quiet-build=y", "--color=n",
                   "@preserved-rebuild"])
-        self.run(flatpak.update_argv())
+        code, _ = self.run(flatpak.update_argv())
+        self.flatpak_updated = code == 0
+        if not self.flatpak_updated:
+            self.publish(failed_packages=[*work.get("failed_packages", []), "Flatpak applications"])
         # A new kernel only starts once the boot menu knows about it.
         if Path("/boot/grub/grub.cfg").exists():
             self.run(["grub-mkconfig", "-o", "/boot/grub/grub.cfg"])
