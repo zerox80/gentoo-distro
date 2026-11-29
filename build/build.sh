@@ -69,7 +69,7 @@ podman run --rm --network=none --security-opt label=disable \
     --volume "$OUT:/out" \
     --volume "$PWD/distro.conf:/distro.conf:ro" \
     --volume "$PWD/build/make-iso.sh:/make-iso.sh:ro" \
-    --env SQUASHFS_LEVEL="${SQUASHFS_LEVEL:-15}" \
+    --env SQUASHFS_LEVEL="${SQUASHFS_LEVEL:-6}" \
     "$tools_image" bash /make-iso.sh
 
 echo ">>> done: $(ls "$OUT"/*.iso)"
