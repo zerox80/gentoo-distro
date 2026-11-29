@@ -218,11 +218,14 @@ closing the window, logging out or restarting does not lose an update.
 
 - **What is looked for.** System packages (Portage, with Gentoo's signed daily
   snapshot and its binary package host), Flatpak applications, and firmware
-  that `fwupd` reports. Firmware is listed but not installed here. A timer
-  looks once a day; the app looks when it is opened.
+  that `fwupd` reports. Firmware is listed for information only and does not
+  count as an update to install. A timer looks once a day; the app looks when
+  it is opened.
 - **How it is installed.** In four recorded phases: restore point, download,
   install, finish. Everything is downloaded before anything is installed. A
-  package that fails is skipped and named at the end; the others go on.
+  package that fails is skipped and named at the end, also when emerge's
+  summary cannot be read; Flatpak failures are named the same way. The others
+  go on.
 - **Carrying on after a power cut.** The phase is written to disk before it
   starts. If the machine is switched off in the middle, the service finds that
   note at the next start and redoes the phase. Packages that are already up to
@@ -230,9 +233,12 @@ closing the window, logging out or restarting does not lose an update.
 - **Restore points.** Before installing, the system subvolume is snapshotted.
   Each of the last three restore points has an entry in the boot menu under
   "Oboro OS restore points" and starts with the kernel it was taken with.
-  Started that way, the app offers "Keep this state", which makes the restore
-  point the system again and sets the current one aside. `/home` is a separate
-  subvolume and is never rolled back.
+  Started that way, the app offers "Keep this state" (once per start), which
+  makes the restore point the system again and sets the current one aside; it
+  offers no updates then, those are installed from the normal system. A
+  restore point is only kept once the download worked: an attempt that fails
+  early leaves none behind. `/home` is a separate subvolume and is never
+  rolled back.
 - **Who may do it.** Administrators at the machine start it without a
   password; anyone else is asked for an administrator's.
 - **Offline is not "up to date".** If the servers cannot be reached the app
@@ -249,6 +255,9 @@ installs them.
 
 Known limits:
 
+- Keeping a restore point swaps two subvolumes with two renames. A power cut
+  between them leaves a machine that cannot start until the next keep builds
+  `@` again from the restore point.
 - Updates come straight from Gentoo. Nobody has tested a given day's set on
   Oboro OS before it is offered, and a dependency conflict upstream stops the
   update with a message instead of being resolved.
