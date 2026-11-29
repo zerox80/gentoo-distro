@@ -1,15 +1,21 @@
+import gzip
+import lzma
+import os
 import re
 import shutil
+import signal
+import struct
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 
 from oboro_pkg import analyze as analysis, archive, ebuild, elf, manage
-from packages import make_deb, make_rpm_header_only
+from packages import _tar, ar_member, make_deb, make_elf, make_rpm_header_only, write_ar
 
-needs_bsdtar = pytest.mark.skipif(shutil.which("bsdtar") is None, reason="bsdtar is not installed")
+needs_bsdtar = pytest.mark.usefixtures("bsdtar")
 needs_bash = pytest.mark.skipif(shutil.which("bash") is None, reason="bash is not installed")
 LS = Path("/bin/ls")
 LDCONFIG = """\tlibc.so.6 (libc6,x86-64) => /usr/lib64/libc.so.6
@@ -67,6 +73,172 @@ def test_other_files_are_rejected(tmp_path):
     broken.write_bytes(b"!<arch>\n" + b"garbage" * 20)
     with pytest.raises(archive.PackageError):
         archive.metadata(broken)
+
+
+# --- files that are made to cause harm ---------------------------------------
+
+@contextmanager
+def within(seconds):
+    """Fail instead of hanging when the code under test never returns."""
+    def too_slow(*_):
+        raise TimeoutError(f"still running after {seconds} s")
+    before = signal.signal(signal.SIGALRM, too_slow)
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, before)
+
+
+@pytest.mark.parametrize("size_field", ["-60", "+5", "1_0", "0x10", "", "        ", "99999999", "12ab"])
+def test_an_ar_member_with_a_wrong_size_is_refused(tmp_path, size_field):
+    # "-60" moved the next read back to this same header: an endless loop that
+    # collected members until memory ran out. The file is 68 bytes.
+    deb = tmp_path / "x.deb"
+    deb.write_bytes(b"!<arch>\n" + ar_member("debian-binary", b"", size_field))
+    with within(5), pytest.raises(archive.PackageError):
+        archive.metadata(deb)
+    if size_field == "-60":
+        assert deb.stat().st_size == 68
+
+
+def test_an_ar_header_must_end_as_one_does(tmp_path):
+    member = ar_member("debian-binary", b"2.0\n")
+    deb = tmp_path / "x.deb"
+    deb.write_bytes(b"!<arch>\n" + member[:58] + b"XX" + member[60:])
+    with pytest.raises(archive.PackageError, match="damaged"):
+        archive.ar_index(deb)
+
+
+def test_an_ar_archive_has_only_a_few_members(tmp_path):
+    deb = tmp_path / "x.deb"
+    write_ar(deb, [(f"m{n}", b"") for n in range(archive.AR_MEMBERS_MAX + 1)])
+    with pytest.raises(archive.PackageError, match="too many"):
+        archive.ar_index(deb)
+    write_ar(deb, [(f"m{n}", b"") for n in range(archive.AR_MEMBERS_MAX)])
+    assert len(archive.ar_index(deb)) == archive.AR_MEMBERS_MAX
+
+
+def test_an_odd_sized_member_at_the_end_needs_no_padding_byte(tmp_path):
+    deb = tmp_path / "x.deb"
+    write_ar(deb, [("a", b"123")])
+    deb.write_bytes(deb.read_bytes()[:-1])                     # some writers leave the "\n" out
+    assert archive.ar_index(deb) == [("a", 68, 3)]
+
+
+def test_control_data_is_not_read_beyond_a_limit(tmp_path):
+    deb = tmp_path / "x.deb"
+    write_ar(deb, [("control.tar.gz", b"x")])
+    with pytest.raises(archive.PackageError, match="too big"):
+        archive.ar_read(deb, 68, archive.CONTROL_MAX + 1)
+
+
+@pytest.mark.parametrize("name, compress", [
+    ("control.tar.gz", lambda data: gzip.compress(data, 1)),
+    ("control.tar.xz", lambda data: lzma.compress(data, preset=0)),
+])
+def test_compressed_control_data_cannot_be_blown_up(tmp_path, name, compress):
+    # A few kilobytes that unpack to more than the limit.
+    bomb = compress(b"\0" * (archive.CONTROL_MAX + 1024 * 1024))
+    assert len(bomb) < 1024 * 1024
+    deb = tmp_path / "x.deb"
+    write_ar(deb, [("debian-binary", b"2.0\n"), (name, bomb)])
+    with within(20), pytest.raises(archive.PackageError, match="too big"):
+        archive.metadata(deb)
+
+
+def test_control_data_that_is_not_compressed_data_is_refused(tmp_path):
+    deb = tmp_path / "x.deb"
+    write_ar(deb, [("debian-binary", b"2.0\n"), ("control.tar.xz", b"\xfd7zXZ\x00 this is not xz")])
+    with pytest.raises(archive.PackageError, match="control data"):
+        archive.metadata(deb)
+
+
+def test_a_control_file_that_is_a_link_is_not_read(tmp_path):
+    deb = tmp_path / "x.deb"
+    write_ar(deb, [("debian-binary", b"2.0\n"), ("control.tar.gz", _tar({"control": ("link", "/etc/passwd")}))])
+    with pytest.raises(archive.PackageError, match="no control file"):
+        archive.metadata(deb)
+
+
+def test_a_package_file_that_is_a_pipe_is_not_opened(tmp_path):
+    fifo = tmp_path / "x.deb"
+    try:
+        os.mkfifo(fifo)
+    except (AttributeError, OSError):
+        pytest.skip("named pipes are not available here")
+    with within(5), pytest.raises(archive.PackageError, match="not a regular file"):
+        archive.metadata(fifo)
+
+
+def _rpm_claiming(path, kind, claim):
+    """An rpm whose signature header or main header claims this many (entries,
+    bytes of data), whatever the file holds."""
+    def header(count, size):
+        return b"\x8e\xad\xe8\x01" + b"\0" * 4 + struct.pack(">II", count, size)
+    empty = header(0, 0)
+    lead = b"\xed\xab\xee\xdb" + b"\0" * 92
+    path.write_bytes(lead + (header(*claim) if kind == "signature" else empty + header(*claim)))
+    return path
+
+
+@pytest.mark.parametrize("claim", [(0xFFFFFFFF, 0xFFFFFFFF), (0xFFFFFFFF, 0), (3, 0xFFFFFFFF),
+                                   (archive.RPM_ENTRIES_MAX + 1, 0), (1, archive.RPM_STORE_MAX + 1), (50, 1000)])
+def test_an_rpm_header_cannot_ask_for_more_than_the_file_holds(tmp_path, claim):
+    for kind in ("signature", "header"):
+        rpm = _rpm_claiming(tmp_path / f"{kind}.rpm", kind, claim)
+        with within(5), pytest.raises(archive.PackageError, match="damaged rpm header|cannot read the rpm"):
+            archive.metadata(rpm)
+
+
+@needs_bsdtar
+def test_a_named_pipe_in_a_package_is_not_opened(tmp_path):
+    deb = make_deb(tmp_path / "x.deb", files={"opt/demo/run": "#!/bin/sh\n", "opt/demo/events": ("fifo",)})
+    with within(10):
+        found = analysis.analyze(deb, root=tmp_path / "empty-system", ldconfig_output=LDCONFIG)
+    assert found.installable and found.files == 2
+
+
+@needs_bsdtar
+def test_a_folder_nobody_can_enter_is_looked_into_all_the_same(tmp_path):
+    # Left alone, the walk skips it without a word and the program inside is never checked.
+    deb = make_deb(tmp_path / "x.deb", files={
+        "opt/demo/hidden/prog": make_elf(needed=["libnot-here.so.9"]), "opt/demo/run": "#!/bin/sh\n"},
+        directories=[("opt/demo/hidden", 0o000)])
+    found = analysis.analyze(deb, root=tmp_path / "empty-system", ldconfig_output=LDCONFIG)
+    assert not found.installable and found.missing == ["libnot-here.so.9"]
+
+
+def test_a_program_cannot_make_the_reader_allocate_what_it_claims(tmp_path):
+    header = bytearray(make_elf())
+    # The dynamic section claims to be 2**62 bytes, the program header table 65535 entries of 65535 bytes.
+    struct.pack_into("<Q", header, 64 + 56 + 32, 2 ** 62)
+    huge = tmp_path / "dynamic"
+    huge.write_bytes(bytes(header))
+    with within(5):
+        assert elf.read(huge).needed == ()
+    table = bytearray(make_elf())
+    struct.pack_into("<HH", table, 54, 65535, 65535)
+    big = tmp_path / "table"
+    big.write_bytes(bytes(table))
+    with within(5):
+        assert elf.read(big) is None
+    offset = bytearray(make_elf())
+    struct.pack_into("<Q", offset, 32, 2 ** 64 - 1)           # program headers "at the end of the world"
+    far = tmp_path / "far"
+    far.write_bytes(bytes(offset))
+    assert elf.read(far) is None
+
+
+def test_a_named_pipe_is_not_an_elf_file(tmp_path):
+    fifo = tmp_path / "pipe"
+    try:
+        os.mkfifo(fifo)
+    except (AttributeError, OSError):
+        pytest.skip("named pipes are not available here")
+    with within(5):
+        assert elf.read(fifo) is None
 
 
 # --- where files end up -------------------------------------------------------

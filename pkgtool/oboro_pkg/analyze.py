@@ -16,6 +16,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 from dataclasses import asdict, dataclass, field
@@ -73,6 +74,17 @@ def installed_path(relative: str) -> str:
     return "/" + relative
 
 
+def _open_up(path: str) -> None:
+    """Let the caller enter a folder of the unpacked package, whatever mode
+    the package gave it: a folder nobody can read would hide what is in it."""
+    try:
+        mode = os.lstat(path).st_mode
+        if stat.S_ISDIR(mode):
+            os.chmod(path, mode | 0o700)
+    except OSError:
+        pass
+
+
 def host_libraries(ldconfig_output: str) -> dict[str, dict[str, str]]:
     """``ldconfig -p`` as {soname: {"x86-64": path, "i386": path}}."""
     found: dict[str, dict[str, str]] = {}
@@ -115,7 +127,10 @@ def analyze(path: Path, *, root: Path = Path("/"), ldconfig_output: str | None =
 
         provided: set[str] = set()
         needed: dict[str, set[str]] = {}       # (soname) -> machines that ask for it
+        _open_up(str(tree))
         for directory, _dirs, names in os.walk(tree):
+            for name in _dirs:
+                _open_up(os.path.join(directory, name))     # before os.walk goes in
             for name in names:
                 full = Path(directory) / name
                 relative = str(full.relative_to(tree))
@@ -124,11 +139,14 @@ def analyze(path: Path, *, root: Path = Path("/"), ldconfig_output: str | None =
                 on_system = root / target.lstrip("/")
                 if os.path.lexists(on_system) and not on_system.is_dir() and target not in owned:
                     result.conflicts.append(target)
-                if full.is_symlink():
+                status = os.lstat(full)
+                if stat.S_ISLNK(status.st_mode):
                     if LIBRARY_NAME.search(name):
                         provided.add(name)
                     continue
-                result.size += full.stat().st_size
+                if not stat.S_ISREG(status.st_mode):
+                    continue            # a pipe or a device: nothing to read, and opening a pipe waits for ever
+                result.size += status.st_size
                 if target.startswith("/usr/share/applications/") and name.endswith(".desktop"):
                     result.desktop_files.append(target)
                 if LIBRARY_NAME.search(name):

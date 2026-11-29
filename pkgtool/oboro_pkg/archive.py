@@ -1,18 +1,39 @@
 """Reading .deb and .rpm files: what they say about themselves, and unpacking."""
 from __future__ import annotations
 
+import bz2
 import io
+import lzma
+import os
+import re
 import shutil
+import stat
 import struct
 import subprocess
 import tarfile
 import tempfile
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
+
+try:
+    from compression import zstd            # Python 3.14 and later
+except ImportError:                         # pragma: no cover
+    zstd = None
 
 DEB_MAGIC = b"!<arch>\n"
 RPM_MAGIC = b"\xed\xab\xee\xdb"
 RPM_HEADER_MAGIC = b"\x8e\xad\xe8\x01"
+
+# A package file is not trusted: every size it states is checked against
+# these and against the length of the file before anything is read or kept.
+AR_MEMBERS_MAX = 100                 # a .deb has three, plus maybe a signature
+CONTROL_MAX = 32 * 1024 * 1024       # control data of the biggest packages is a few MiB
+CONTROL_FILE_MAX = 1024 * 1024       # the "control" file itself
+RPM_ENTRIES_MAX = 0xFFFF             # rpm's own limits are higher; no real header comes near these
+RPM_STORE_MAX = 64 * 1024 * 1024
+_DECODE_ERRORS = (zlib.error, lzma.LZMAError, OSError, EOFError, ValueError) + \
+    ((zstd.ZstdError,) if zstd else ())
 
 
 class PackageError(Exception):
@@ -34,6 +55,8 @@ class Metadata:
 
 
 def kind_of(path: Path) -> str:
+    if not stat.S_ISREG(os.stat(path).st_mode):         # opening a pipe would wait for ever
+        raise PackageError("this is not a regular file")
     with open(path, "rb") as handle:
         magic = handle.read(8)
     if magic == DEB_MAGIC:
@@ -47,24 +70,35 @@ def kind_of(path: Path) -> str:
 
 def ar_index(path: Path) -> list[tuple[str, int, int]]:
     """(name, offset, size) of the members of an ar archive, as .deb files are."""
-    members = []
+    members: list[tuple[str, int, int]] = []
     with open(path, "rb") as handle:
+        length = os.fstat(handle.fileno()).st_size
         if handle.read(8) != DEB_MAGIC:
             raise PackageError("not an ar archive")
         while True:
             header = handle.read(60)
             if len(header) < 60:
                 return members
+            field = header[48:58]
+            # int() would take "-60", which moves the next read back to this
+            # very header, and "1_0" or non-ASCII digits.
+            if header[58:60] != b"`\n" or not re.fullmatch(rb" *[0-9]+ *", field):
+                raise PackageError("damaged ar archive")
+            size = int(field)
+            offset = handle.tell()
+            if offset + size > length:
+                raise PackageError("the archive ends early")
+            if len(members) >= AR_MEMBERS_MAX:
+                raise PackageError("damaged ar archive: too many members")
             name = header[:16].decode("ascii", "replace").strip().rstrip("/")
-            try:
-                size = int(header[48:58].decode("ascii").strip())
-            except ValueError as exc:
-                raise PackageError("damaged ar archive") from exc
-            members.append((name, handle.tell(), size))
+            members.append((name, offset, size))
             handle.seek(size + size % 2, 1)
 
 
-def ar_read(path: Path, offset: int, size: int) -> bytes:
+def ar_read(path: Path, offset: int, size: int, limit: int = CONTROL_MAX) -> bytes:
+    """One member, if it is not bigger than ``limit``."""
+    if size > limit:
+        raise PackageError("the package's control data is too big")
     with open(path, "rb") as handle:
         handle.seek(offset)
         return handle.read(size)
@@ -96,16 +130,41 @@ def parse_control(text: str) -> dict[str, str]:
     return fields
 
 
+def _inflate(data: bytes, limit: int = CONTROL_MAX) -> bytes:
+    """The tar inside a control.tar.* member, at most ``limit`` bytes of it:
+    a few kilobytes of compressed zeros must not become gigabytes."""
+    if data[:2] == b"\x1f\x8b":
+        unpacker = zlib.decompressobj(wbits=31)
+    elif data[:6] == b"\xfd7zXZ\x00":
+        unpacker = lzma.LZMADecompressor()
+    elif data[:3] == b"BZh":
+        unpacker = bz2.BZ2Decompressor()
+    elif data[:4] == b"\x28\xb5\x2f\xfd":
+        if zstd is None:
+            raise PackageError("this package's control data is compressed with zstd, which is not supported here")
+        unpacker = zstd.ZstdDecompressor()
+    else:
+        unpacker = None                                 # a plain tar
+    try:
+        raw = data if unpacker is None else unpacker.decompress(data, limit + 1)
+    except _DECODE_ERRORS as exc:
+        raise PackageError(f"cannot read the package's control data: {exc}") from exc
+    if len(raw) > limit:
+        raise PackageError("the package's control data is too big")
+    return raw
+
+
 def _deb_metadata(path: Path) -> Metadata:
     control, scripts = None, False
     for name, offset, size in ar_index(path):
         if name.startswith("control.tar"):
+            raw = _inflate(ar_read(path, offset, size))
             try:
-                with tarfile.open(fileobj=io.BytesIO(ar_read(path, offset, size)), mode="r:*") as tar:
+                with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as tar:
                     for member in tar:
                         base = member.name.lstrip("./")
-                        if base == "control":
-                            control = tar.extractfile(member).read().decode("utf-8", "replace")
+                        if base == "control" and member.isreg():
+                            control = tar.extractfile(member).read(CONTROL_FILE_MAX).decode("utf-8", "replace")
                         elif base in ("preinst", "postinst", "prerm", "postrm"):
                             scripts = True
             except tarfile.TarError as exc:
@@ -132,11 +191,14 @@ RPMTAG = {"name": 1000, "version": 1001, "release": 1002, "summary": 1004, "desc
           "requires": 1049, "packager": 1015}
 
 
-def _rpm_header(handle) -> dict[int, object]:
+def _rpm_header(handle, length: int) -> dict[int, object]:
     intro = handle.read(16)
     if len(intro) < 16 or intro[:4] != RPM_HEADER_MAGIC:
         raise PackageError("damaged rpm header")
     count, size = struct.unpack(">II", intro[8:16])
+    # The counts are the file's own claim; read() would allocate what it is told.
+    if count > RPM_ENTRIES_MAX or size > RPM_STORE_MAX or handle.tell() + 16 * count + size > length:
+        raise PackageError("damaged rpm header")
     index = handle.read(16 * count)
     store = handle.read(size)
     tags: dict[int, object] = {}
@@ -159,12 +221,17 @@ def _rpm_header(handle) -> dict[int, object]:
 def _rpm_metadata(path: Path) -> Metadata:
     try:
         with open(path, "rb") as handle:
+            length = os.fstat(handle.fileno()).st_size
             handle.seek(96)                              # the lead
             intro = handle.read(16)
+            if intro[:4] != RPM_HEADER_MAGIC:
+                raise PackageError("damaged rpm header")
             count, size = struct.unpack(">II", intro[8:16])
+            if count > RPM_ENTRIES_MAX or size > RPM_STORE_MAX:
+                raise PackageError("damaged rpm header")
             handle.seek(16 * count + size, 1)            # skip the signature header
             handle.seek((8 - handle.tell() % 8) % 8, 1)  # it is padded to 8 bytes
-            tags = _rpm_header(handle)
+            tags = _rpm_header(handle, length)
     except (OSError, struct.error, ValueError) as exc:
         raise PackageError(f"cannot read the rpm header: {exc}") from exc
 
