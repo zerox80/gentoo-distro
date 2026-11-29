@@ -35,6 +35,14 @@ else
     pull="--pull=missing"
 fi
 
+KERNEL=${KERNEL:-stable}
+case "$KERNEL" in
+    latest|stable) ;;
+    *[!0-9.]*|.*|*.|*..*|*.*.*|"") echo "KERNEL in distro.conf must be latest, stable or a series like 6.18, not '$KERNEL'" >&2; exit 2 ;;
+    *.*) ;;
+    *) echo "KERNEL in distro.conf must be latest, stable or a series like 6.18, not '$KERNEL'" >&2; exit 2 ;;
+esac
+
 JOBS=${JOBS:-$(nproc)}
 OUT=${OUT:-$PWD/out}
 rootfs_image="localhost/${DISTRO_ID}-rootfs:latest"
@@ -46,6 +54,7 @@ build_stage() { # <stage> <tag>
         --build-arg STAGE3_TAG="$STAGE3_TAG" \
         --build-arg PORTAGE_TAG="$PORTAGE_TAG" \
         --build-arg JOBS="$JOBS" \
+        --build-arg KERNEL="$KERNEL" \
         --file build/Containerfile .
 }
 

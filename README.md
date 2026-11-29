@@ -62,6 +62,11 @@ this repository writes to a physical disk.
 
 ## What is on the ISO
 
+- **Kernel:** Gentoo's ready-built distribution kernel (`gentoo-kernel-bin`).
+  `KERNEL` in [`distro.conf`](distro.conf) picks the series: `latest` for the
+  newest one, from Gentoo's testing branch (the default), `stable` for what
+  Gentoo has marked stable, or a series like `6.18` to stay on it. The choice
+  is written to `/etc/portage`, so an installed system's updates keep to it.
 - **Desktop:** GNOME on Wayland with [GDX Dock](https://github.com/zerox80/gdx-dock)
   enabled for every user by default. It can be turned off in Extensions.
 - **Scrolling:** the [libinput scroll shim](https://github.com/zerox80/LD_PRELOAD-shim)

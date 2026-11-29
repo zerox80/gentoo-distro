@@ -1,0 +1,82 @@
+#!/bin/sh
+# Writes Portage's configuration for the kernel series that KERNEL in
+# distro.conf asks for. The image build runs it before the kernel is
+# installed; the files stay in /etc/portage, so the installed system's
+# updates keep to the same series.
+#
+#   kernel-series latest   the newest series, from Gentoo's testing branch
+#   kernel-series stable   what Gentoo has marked stable
+#   kernel-series 6.18     that series only, its newest release
+#   kernel-series --tidy   after an older kernel was unmerged: remove what it
+#                          left in /lib/modules and /boot, so that only the
+#                          installed kernel is there to be booted
+#
+# A second argument is the root to work under (default /).
+set -eu
+
+policy=${1:-}
+root=${2:-}
+
+if [ "$policy" = --tidy ]; then
+    # The installed kernel is the one whose modules are still there: Portage
+    # removes the modules of an unmerged kernel, but not what depmod, dracut
+    # and installkernel made for it.
+    kept=""
+    for dir in "$root"/lib/modules/*/; do
+        [ -d "$dir" ] || continue
+        if [ -n "$(find "$dir" -name '*.ko*' -print -quit)" ]; then
+            [ -z "$kept" ] || { echo "kernel-series: more than one kernel is installed" >&2; exit 1; }
+            kept=$(basename "$dir")
+        fi
+    done
+    [ -n "$kept" ] || { echo "kernel-series: no installed kernel found" >&2; exit 1; }
+    for dir in "$root"/lib/modules/*/; do
+        version=$(basename "$dir")
+        [ "$version" = "$kept" ] && continue
+        rm -rf "$dir"
+        rm -f "$root/boot/kernel-$version" "$root/boot/vmlinuz-$version" "$root/boot/initramfs-$version.img" \
+            "$root/boot/System.map-$version" "$root/boot/config-$version"
+        echo "kernel-series: removed what kernel $version left behind"
+    done
+    exit 0
+fi
+packages="sys-kernel/gentoo-kernel-bin virtual/dist-kernel"
+keywords=$root/etc/portage/package.accept_keywords/10-kernel
+mask=$root/etc/portage/package.mask/10-kernel
+
+case $policy in
+    latest|stable) ;;
+    *[!0-9.]*|.*|*.|*..*|*.*.*|"") echo "kernel-series: KERNEL must be latest, stable or a series like 6.18, not '$policy'" >&2; exit 2 ;;
+    *.*) ;;
+    *) echo "kernel-series: KERNEL must be latest, stable or a series like 6.18, not '$policy'" >&2; exit 2 ;;
+esac
+
+mkdir -p "${keywords%/*}" "${mask%/*}"
+rm -f "$keywords" "$mask"
+
+case $policy in
+    stable)
+        ;;
+    latest)
+        {
+            echo "# KERNEL=\"latest\" in distro.conf: the newest kernel series."
+            for package in $packages; do echo "$package ~amd64"; done
+        } > "$keywords"
+        ;;
+    *)
+        major=${policy%%.*}
+        minor=${policy#*.}
+        next=$major.$((minor + 1))
+        {
+            echo "# KERNEL=\"$policy\" in distro.conf: the newest release of that series."
+            for package in $packages; do echo "$package ~amd64"; done
+        } > "$keywords"
+        {
+            echo "# KERNEL=\"$policy\" in distro.conf: nothing of another series."
+            for package in $packages; do
+                echo "<$package-$policy"
+                echo ">=$package-$next"
+            done
+        } > "$mask"
+        ;;
+esac
