@@ -4,7 +4,7 @@ import json
 import pytest
 
 from oboro_updater import service, snapshots, state
-from portage_output import ONE_FAILED, TWO_FAILED
+from portage_output import BLOCKED_PRETEND, ONE_FAILED, TWO_FAILED
 
 PENDING = "[binary     U  ] dev-libs/glib-2.86.3-1:2::gentoo [2.86.2:2::gentoo] 5,112 KiB\n"
 NOTHING = "Total: 0 packages, Size of downloads: 0 KiB\n"
@@ -16,6 +16,7 @@ class Machine:
     def __init__(self):
         self.calls = []
         self.pretend = PENDING
+        self.pretend_code = 0
         self.results = {}          # first word(s) of a command -> (code, output)
         self.power_cut_at = None   # substring of a command: stop there, like a power cut
         self.fs = None             # a FakeBtrfs: then the root is on btrfs
@@ -30,7 +31,7 @@ class Machine:
         if argv[0] == "findmnt":
             return 0, "/dev/sda2 ext4 0000\n"      # no btrfs: restore points are skipped
         if "--pretend" in argv:
-            return 0, self.pretend
+            return self.pretend_code, self.pretend
         for key, result in self.results.items():
             if key in line:
                 code, output = result
@@ -385,3 +386,94 @@ def test_older_systems_set_aside_are_removed_only_after_a_keep_worked(machine, b
     up.keep_snapshot()
     assert "replaced-20260101-000000" not in btrfs.names()
     assert len(replaced(btrfs)) == 1
+
+
+# --- a restore point is not a place to update ---------------------------------
+
+def restore_points(btrfs):
+    return [n for n in btrfs.names() if n.startswith("update-")]
+
+
+def test_updates_are_not_installed_from_a_restore_point(machine, btrfs):
+    up = in_restore_point(machine, btrfs)
+    with pytest.raises(service.UpdateError, match="restore point"):
+        up.apply()
+    assert not machine.ran("emerge") and not machine.ran("flatpak")
+    assert restore_points(btrfs) == [RESTORE]
+
+
+def test_a_check_in_a_restore_point_does_not_offer_updates(machine, btrfs):
+    up = in_restore_point(machine, btrfs)
+    status = up.check()
+    assert status["phase"] == "idle" and "restore point" in status["message"]
+    assert not machine.ran("emerge") and not state.LAST_CHECK_FILE.exists()
+
+
+def test_the_restore_point_in_use_is_never_pruned():
+    names = [f"update-2026110{i}-120000" for i in range(1, 6)]
+    assert snapshots.to_prune(names, keep=3, running=names[0]) == [names[1]]
+    assert snapshots.to_prune(names, keep=3) == names[:2]
+
+
+def test_a_restore_point_cannot_be_snapshotted(machine, btrfs):
+    in_restore_point(machine, btrfs)
+    with pytest.raises(snapshots.SnapshotError):
+        snapshots.Snapshots(btrfs).create("update-20261129-100000")
+
+
+# --- restore points are made for updates that go ahead ---------------------------
+
+def old_restore_points(btrfs):
+    names = [f"update-2026110{i}-120000" for i in range(1, 4)]
+    for name in names:
+        btrfs.restore_point(name)
+    return names
+
+
+def test_a_download_that_fails_leaves_no_restore_point_and_costs_no_old_one(machine, btrfs):
+    machine.fs = btrfs
+    old = old_restore_points(btrfs)
+    machine.results["--fetchonly"] = (1, "!!! Fetch failed for dev-libs/glib: network unreachable\n")
+    for _ in range(3):
+        status = updater(machine).apply()
+        assert status["phase"] == "failed"
+    assert restore_points(btrfs) == old
+    assert status["snapshot"] is None
+
+
+def test_a_conflict_is_not_reported_as_being_offline(machine, btrfs):
+    machine.fs = btrfs
+    machine.results["--fetchonly"] = (1, BLOCKED_PRETEND)
+    status = updater(machine).apply()
+    assert status["phase"] == "failed"
+    assert "online" not in status["error"] and "installed at the same time" in status["error"]
+    assert "wiki.gentoo.org" not in status["error"]
+
+
+def test_a_network_failure_is_still_called_one(machine):
+    machine.results["--fetchonly"] = (1, "!!! Fetch failed for dev-libs/glib: network unreachable\n")
+    assert "online" in updater(machine).apply()["error"]
+
+
+def test_old_restore_points_go_once_the_download_worked(machine, btrfs):
+    machine.fs = btrfs
+    machine.pretend = NOTHING
+    old = old_restore_points(btrfs)
+    status = updater(machine).apply()
+    assert status["phase"] == "done"
+    kept = restore_points(btrfs)
+    assert len(kept) == 3 and old[0] not in kept and status["snapshot"] in kept
+    assert f"oboro-{status['snapshot']}" in btrfs.read("@/boot/grub/custom.cfg")
+    assert f"oboro-{old[0]}" not in btrfs.read("@/boot/grub/custom.cfg")
+
+
+# --- looking: a conflict is an error ---------------------------------------------
+
+def test_a_dependency_conflict_is_an_error_even_though_packages_are_listed(machine):
+    """With blockers Portage prints the merge list and exits 1."""
+    machine.pretend, machine.pretend_code = BLOCKED_PRETEND, 1
+    status = updater(machine).check(sync=False)
+    assert status["phase"] == "failed"
+    assert "installed at the same time" in status["error"]
+    assert status["updates"]["system"] == []
+    assert "wiki.gentoo.org" not in status["error"]

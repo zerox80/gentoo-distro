@@ -24,13 +24,26 @@ DOWNLOAD_ATTEMPTS = 6
 DOWNLOAD_RETRY_SECONDS = 30
 
 
+RESTORE_POINT_NOTE = ("This is a restore point. Updates are installed from the normal system, "
+                      "so restart first.")
+# What a failed download looks like when the cause is the network and not Portage.
+_OFFLINE = re.compile(r"unreachable|resolve host|name resolution|timed out|connection (?:refused|reset)"
+                      r"|fetch failed|couldn't download|error fetching", re.IGNORECASE)
+
+
 class UpdateError(Exception):
     """An update step failed in a way the user should be told about."""
 
 
+# Portage ends a conflict report with a pointer to the handbook; the lines
+# before it say what the conflict is.
+_BOILERPLATE = re.compile(r"^(For more information about|section of the Gentoo Linux|https://wiki\.gentoo\.org)")
+
+
 def tail(output: str, lines: int = 6) -> str:
     """The last few lines of a command's output, for an error message."""
-    return "\n".join([l for l in output.strip().splitlines() if l.strip()][-lines:])
+    kept = [l for l in output.strip().splitlines() if l.strip() and not _BOILERPLATE.match(l)]
+    return "\n".join(kept[-lines:])
 
 
 def run_logged(argv: list[str], on_line=None) -> tuple[int, str]:
@@ -112,24 +125,34 @@ class Updater:
     # --- looking --------------------------------------------------------------
 
     def _pending(self) -> tuple[list[dict], str | None]:
-        """What Portage would change, and an error if it cannot work it out."""
+        """What Portage would change, and an error if it cannot work it out.
+        With a conflict Portage lists the packages and still exits 1: that list
+        is not something that can be installed."""
         code, output = self.run(emerge.pretend_argv())
         self.server_unreachable = emerge.UNREACHABLE in output
         updates = [u.as_dict() for u in emerge.parse_pretend(output)]
-        if code != 0 and not updates:
-            tail = [l for l in output.strip().splitlines() if l.strip()][-6:]
-            return [], "\n".join(tail) or "Portage could not work out the updates"
+        if code != 0:
+            return updates, tail(output) or "Portage could not work out the updates"
         return updates, None
 
     def check(self, sync: bool = True) -> dict:
         lock = self._lock()
         try:
+            running = self._running_snapshot()
+            if running:
+                # A restore point is the system as it was. Its list of pending
+                # updates would be installed into the wrong subvolume.
+                self.publish(phase="idle", message=RESTORE_POINT_NOTE, progress=None, error=None,
+                             running_snapshot=running)
+                return self.status
             self.publish(phase="checking", message="Looking for updates", progress=None, error=None)
             synced = True
             if sync:
                 code, _ = self.run(["emerge", "--sync", "--quiet"])
                 synced = code == 0
             system, error = self._pending()
+            if error:
+                system = []
             if not error and (not synced or (sync and self.server_unreachable)):
                 # Without the servers there is no telling what is new. Saying
                 # "up to date" now would be a guess; the last result is kept.
@@ -157,8 +180,7 @@ class Updater:
             self.publish(
                 phase="failed" if error else ("ready" if total else "idle"),
                 message="", error=error, updates=updates, checked_at=state.now(),
-                running_snapshot=snapshots.running_snapshot(self.snapshots.root()),
-                kept_snapshot=self._kept_this_boot(),
+                running_snapshot=None, kept_snapshot=self._kept_this_boot(),
                 failed_packages=[],
             )
             state.write_json(state.LAST_CHECK_FILE, self.status)
@@ -174,11 +196,14 @@ class Updater:
             saved = state.read_json(state.STATE_FILE) if resume else {}
             if resume and not saved:
                 return self.status          # nothing was interrupted
-            if resume and snapshots.running_snapshot(self.snapshots.root()):
+            if self._running_snapshot():
                 # A restore point is the state from before the update. It never
-                # carries on with the update it exists to undo.
-                state.STATE_FILE.unlink(missing_ok=True)
-                return self.status
+                # carries on with the update it exists to undo, and an update
+                # started from it would land in the wrong subvolume.
+                if resume:
+                    state.STATE_FILE.unlink(missing_ok=True)
+                    return self.status
+                raise UpdateError(RESTORE_POINT_NOTE)
             work = saved or {"started_at": state.now(), "snapshot": None, "phase": None}
             start = state.PHASES.index(state.next_phase(work.get("phase")))
             self.publish(error=None, failed_packages=work.get("failed_packages", []),
@@ -227,13 +252,21 @@ class Updater:
         # Right after a restart the network may not be up yet.
         attempts = DOWNLOAD_ATTEMPTS if resume else 1
         for attempt in range(attempts):
-            code, _ = self.run(emerge.fetch_argv(), self._progress("Downloading updates"))
+            code, output = self.run(emerge.fetch_argv(), self._progress("Downloading updates"))
             if code == 0:
+                self._prune_restore_points()
                 return
             if attempt + 1 < attempts:
                 self.publish(message="Waiting for the network")
                 self.sleep(DOWNLOAD_RETRY_SECONDS)
-        raise UpdateError("The updates could not be downloaded. Is this computer online?")
+        # Nothing was installed. The restore point taken for this attempt
+        # describes the system as it still is, so it is not worth keeping;
+        # otherwise every failed attempt would push an older one out.
+        self._discard_restore_point(work)
+        if _OFFLINE.search(output):
+            raise UpdateError("The updates could not be downloaded. Is this computer online?\n"
+                              + tail(output))
+        raise UpdateError("The updates could not be downloaded:\n" + tail(output))
 
     def _phase_installing(self, work: dict, resume: bool) -> None:
         self.publish(phase="installing", message="Installing updates", progress=None)
@@ -259,6 +292,23 @@ class Updater:
             self.run(["grub-mkconfig", "-o", "/boot/grub/grub.cfg"])
 
     # --- restore points -------------------------------------------------------
+
+    def _prune_restore_points(self) -> None:
+        try:
+            self.snapshots.prune()
+        except snapshots.SnapshotError:
+            pass                            # too many restore points are no reason to stop
+
+    def _discard_restore_point(self, work: dict) -> None:
+        name = work.get("snapshot")
+        if not name:
+            return
+        try:
+            self.snapshots.discard(name)
+        except snapshots.SnapshotError:
+            return                          # left behind; the next update prunes it
+        work["snapshot"] = None
+        self.publish(snapshot=None)
 
     def keep_snapshot(self, name: str | None = None) -> str:
         lock = self._lock()

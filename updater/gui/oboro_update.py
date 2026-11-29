@@ -277,6 +277,11 @@ class Window(Adw.ApplicationWindow):
         if is_live_session():
             self.message("drive-harddisk-symbolic", "Not installed yet",
                          "Updates are looked for once Oboro OS is installed on a disk.")
+        elif snapshot:
+            # Nothing is installed from a restore point; the service refuses too.
+            self.message("dialog-information-symbolic", "This is a restore point",
+                         "Updates are installed from the normal system. Restart to go back to it, "
+                         "or keep this state with the button above.")
         elif phase in ("checking", "requested"):
             self.progress_page.set_title("Looking for updates")
             self.progress_page.set_description("")

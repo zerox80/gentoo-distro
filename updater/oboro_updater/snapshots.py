@@ -129,10 +129,12 @@ def custom_cfg(uuid: str, entries: list[dict], args: list[str]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def to_prune(names: list[str], keep: int = KEEP) -> list[str]:
-    """Restore points beyond the newest ``keep``."""
+def to_prune(names: list[str], keep: int = KEEP, running: str | None = None) -> list[str]:
+    """Restore points beyond the newest ``keep``. The one the system is running
+    from is never among them: it cannot be deleted from under itself."""
     ours = sorted(n for n in names if n.startswith(PREFIX))
-    return ours[:-keep] if keep else ours
+    doomed = ours[:-keep] if keep else ours
+    return [n for n in doomed if n != running]
 
 
 # --- operations (need root) --------------------------------------------------
@@ -197,10 +199,13 @@ class Snapshots:
 
     def create(self, name: str) -> bool:
         """Snapshot the running system. Returns False where that is not
-        possible (root is not btrfs); the update then goes ahead without."""
+        possible (root is not btrfs); the update then goes ahead without.
+        Old restore points are not removed here, see ``prune``."""
         root = self.root()
         if root is None or not root["subvol"]:
             return False
+        if running_snapshot(root):
+            raise SnapshotError("a restore point is running; it is not the system to snapshot")
         try:
             top = self._mount_top(root)
             if not (top / SNAPSHOTS).is_dir():
@@ -208,20 +213,55 @@ class Snapshots:
             target = top / SNAPSHOTS / name
             if not target.is_dir():
                 self._do(["btrfs", "subvolume", "snapshot", top / root["subvol"], target])
-                fstab = target / "etc/fstab"
-                fstab.write_text(fstab_for(fstab.read_text(), f"{SNAPSHOTS}/{name}"))
-                # The snapshot is taken while an update is under way and would
-                # carry the note that says so. Started from the boot menu, the
-                # restore point must not try to finish that update.
-                for leftover in LEFTOVERS:
-                    (target / leftover).unlink(missing_ok=True)
-            for old in to_prune(self._names(top)):
-                self._delete(top / SNAPSHOTS / old)
+                try:
+                    fstab = target / "etc/fstab"
+                    fstab.write_text(fstab_for(fstab.read_text(), f"{SNAPSHOTS}/{name}"))
+                    # The snapshot is taken while an update is under way and would
+                    # carry the note that says so. Started from the boot menu, the
+                    # restore point must not try to finish that update.
+                    for leftover in LEFTOVERS:
+                        (target / leftover).unlink(missing_ok=True)
+                except OSError as exc:
+                    # Never leave a restore point that would boot with the wrong fstab.
+                    self._delete(target)
+                    raise SnapshotError(f"the restore point could not be prepared: {exc}") from exc
             self._write_menu(top, root)
             self._do(["sync"])
         finally:
             self._unmount_top()
         return True
+
+    def prune(self) -> None:
+        """Remove restore points beyond the newest few. Done once an update is
+        really going ahead, so that attempts that fail early cost nothing."""
+        root = self.root()
+        if root is None:
+            return
+        try:
+            top = self._mount_top(root)
+            for old in to_prune(self._names(top), running=running_snapshot(root)):
+                self._delete(top / SNAPSHOTS / old)
+            self._write_menu(top, root)
+        finally:
+            self._unmount_top()
+
+    def discard(self, name: str) -> None:
+        """Remove one restore point, for an update that stopped before it
+        changed anything."""
+        if not name.startswith(PREFIX):
+            raise SnapshotError(f"{name} is not a restore point")
+        root = self.root()
+        if root is None:
+            return
+        if running_snapshot(root) == name:
+            raise SnapshotError("the restore point that is running cannot be removed")
+        try:
+            top = self._mount_top(root)
+            if (top / SNAPSHOTS / name).is_dir():
+                self._delete(top / SNAPSHOTS / name)
+                self._write_menu(top, root)
+        finally:
+            self._unmount_top()
 
     def keep(self, name: str | None = None) -> str:
         """Make a restore point the permanent system. Without a name: the one
