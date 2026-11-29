@@ -46,6 +46,7 @@ scripts/test-update.sh       # updater: power cut in mid-update, resume, restore
 scripts/test-pkg.sh          # .deb/.rpm installer: real packages from Debian and Fedora
 scripts/test-pkg.sh --env    # the same in compatibility environments (Ubuntu, Fedora)
 python3 -m pytest installer/tests updater/tests pkgtool/tests scroll/tests
+scripts/publish-iso.sh       # upload the ISO and write its download page; see "Publishing"
 ```
 
 Almost every package comes as a signed binary from the official Gentoo binary
@@ -515,6 +516,36 @@ The window was clicked through by hand in a VM: a wrong and a right checksum,
 installing xterm with its progress, starting it from the application menu,
 the list of installed packages, and removing it there.
 
+## Publishing
+
+`scripts/publish-iso.sh` publishes the ISO in `out/`: it checks the image
+against its `.sha256`, uploads both to the project's files on SourceForge with
+rsync (an interrupted upload goes on where it stopped), and fills
+[`website/index.html`](website/index.html) in with the version, size, checksum
+and download link. With `--replace` it then takes every other version off
+SourceForge; with `--page` it only writes the page again.
+
+Where to publish is not in the repository. `~/.config/oboro/publish.conf`
+names the SourceForge user and project, and optionally the place rsync puts
+the page (`PAGE_TARGET`).
+
+A machine that has not published before needs nothing prepared. The script
+asks for those values and writes the file. Before it sends anything it logs
+in to SourceForge; if SourceForge accepts no key from this machine, the script
+makes one (`~/.ssh/sourceforge_ed25519`, or the file `SF_KEY` names), prints
+its public half and says where on SourceForge's site it has to be pasted, once
+per machine, and goes on when that is done. SourceForge keeps one key per
+line, so every machine has its own. SourceForge's host key is in
+[`scripts/sourceforge.known_hosts`](scripts/sourceforge.known_hosts), so that
+a new machine does not have to trust whatever answers first.
+
+The page is one static file that loads nothing from
+elsewhere. [`website/setup-server.sh`](website/setup-server.sh) sets up a web
+server for it once, on a machine that already runs nginx and certbot: a
+directory the publishing user may write to, an nginx site with a limit on
+requests per address ([`website/nginx-site.conf`](website/nginx-site.conf)),
+and a certificate.
+
 ## Planned
 
 - Disk encryption, and the disk plan on the installer's summary page.
@@ -558,4 +589,6 @@ scripts/test-install.sh installation tests against a simulated Windows disk
 scripts/try-installer.sh  the same VM with a window, for trying by hand
 scripts/test-update.sh  updater tests on an installed system
 scripts/test-pkg.sh     .deb/.rpm installer tests on an installed system
+scripts/publish-iso.sh  upload the ISO, write the download page
+website/                the download page, its nginx site and server setup
 ```

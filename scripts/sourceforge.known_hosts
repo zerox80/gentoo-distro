@@ -1,0 +1,7 @@
+# The host key of SourceForge's file server, for scripts/publish-iso.sh. It is
+# kept here so that a machine that has never talked to SourceForge does not
+# have to trust whatever answers first. SourceForge lists its fingerprints on
+# https://sourceforge.net/p/forge/documentation/SSH%20Key%20Fingerprints/ and
+# "ssh-keygen -lf scripts/sourceforge.known_hosts" prints the one of this key:
+# SHA256:209BDmH3jsRyO9UeGPPgLWPSegKmYCBIya0nR/AWWCY
+frs.sourceforge.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOQD35Ujalhh+JJkPvMckDlhu4dS7WH6NsOJ15iGCJLC

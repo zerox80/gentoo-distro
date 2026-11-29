@@ -1,0 +1,121 @@
+<!doctype html>
+<!-- The download page. scripts/publish-iso.sh fills in the @...@ fields from
+     the ISO it publishes; nothing here is loaded from another site. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oboro OS – Download</title>
+<meta name="description" content="Oboro OS: a desktop distribution built on Gentoo. Download the live ISO.">
+<style>
+:root {
+    --bg: #f4f6fb; --card: #ffffff; --ink: #14182b; --dim: #5b6278; --line: #dfe3ee;
+    --accent: #1f4fff; --accent-ink: #ffffff; --code: #eef1f8; --warn: #8a5a00; --warn-bg: #fff6df;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #0d1020; --card: #171b30; --ink: #eef0fa; --dim: #a2a9c2; --line: #2a3050;
+        --accent: #5b82ff; --accent-ink: #0b0e1c; --code: #10142a; --warn: #ffd98a; --warn-bg: #2c2513;
+    }
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Cantarell, "Noto Sans", sans-serif;
+}
+main { max-width: 760px; margin: 0 auto; padding: 56px 16px 48px; }
+h1 { font-size: 2.6rem; line-height: 1.1; margin: 0 0 12px; letter-spacing: -0.02em; }
+h2 { font-size: 1.1rem; margin: 0 0 8px; }
+p { margin: 0 0 12px; }
+.lead { font-size: 1.15rem; color: var(--dim); max-width: 34em; margin-bottom: 32px; }
+.card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 24px; margin-bottom: 16px;
+}
+.release { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }
+.release .what { flex: 1 1 260px; }
+.version { font-size: 1.5rem; font-weight: 700; }
+.facts { color: var(--dim); font-size: 0.95rem; }
+.button {
+    display: inline-block; background: var(--accent); color: var(--accent-ink);
+    font-weight: 700; font-size: 1.05rem; text-decoration: none;
+    padding: 14px 28px; border-radius: 999px; border: 0; cursor: pointer;
+}
+.button:hover, .button:focus-visible { filter: brightness(1.1); }
+.plain {
+    background: transparent; color: var(--accent); border: 1px solid var(--line);
+    font: inherit; font-size: 0.9rem; font-weight: 600; padding: 6px 14px; border-radius: 999px; cursor: pointer;
+}
+code, .sum {
+    font: 0.88rem/1.5 ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace;
+    background: var(--code); border-radius: 8px;
+}
+code { padding: 2px 6px; }
+.sum { display: block; padding: 12px 14px; overflow-wrap: anywhere; margin-bottom: 12px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.note { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+a { color: var(--accent); }
+ul { margin: 0; padding-left: 1.2em; }
+li { margin-bottom: 6px; }
+footer { color: var(--dim); font-size: 0.9rem; margin-top: 32px; }
+</style>
+</head>
+<body>
+<main>
+    <h1>Oboro OS</h1>
+    <p class="lead">A desktop distribution built on Gentoo: GNOME on Wayland, a graphical
+    installer, binary packages by default, and an installer that is not allowed to harm a
+    system that is already on the machine.</p>
+
+    <section class="card release" aria-label="Current release">
+        <div class="what">
+            <div class="version">Version @VERSION@</div>
+            <div class="facts">Live ISO for 64-bit PCs · @SIZE@ · built @DATE@</div>
+        </div>
+        <a class="button" href="@ISO_URL@">Download</a>
+    </section>
+
+    <section class="card note" aria-label="Status">
+        <h2>Early</h2>
+        <p style="margin:0">Everything has only been run in virtual machines so far, never on real
+        hardware. Try it in a VM or on a machine whose data you have a copy of.</p>
+    </section>
+
+    <section class="card" aria-label="Checking the download">
+        <h2>Check the download</h2>
+        <p>The SHA-256 checksum of <code>@ISO@</code>:</p>
+        <span class="sum" id="sum">@SHA256@</span>
+        <div class="row">
+            <button class="plain" id="copy" type="button">Copy</button>
+            <a href="@SHA_URL@">@ISO@.sha256</a>
+        </div>
+        <p style="margin:16px 0 0">With both files in one folder, <code>sha256sum -c @ISO@.sha256</code>
+        has to answer <code>OK</code>.</p>
+    </section>
+
+    <section class="card" aria-label="Using the ISO">
+        <h2>Start it</h2>
+        <ul>
+            <li>Write the image to a USB stick of 8 GB or more, for example with GNOME Disks
+                (“Restore Disk Image”) or Fedora Media Writer, and start the computer from it.
+                It starts with UEFI and with legacy BIOS.</li>
+            <li>Or give it to a virtual machine as a DVD, with 4 GB of memory or more.</li>
+            <li>The live session runs from memory. “Install Oboro OS” in the dock puts it on a disk.</li>
+        </ul>
+    </section>
+
+    <footer>
+        <a href="https://github.com/zerox80/oboro-linux">Source code and documentation</a>
+    </footer>
+</main>
+<script>
+document.getElementById("copy").addEventListener("click", function () {
+    var button = this;
+    navigator.clipboard.writeText(document.getElementById("sum").textContent.trim()).then(function () {
+        button.textContent = "Copied";
+        setTimeout(function () { button.textContent = "Copy"; }, 1500);
+    });
+});
+</script>
+</body>
+</html>
