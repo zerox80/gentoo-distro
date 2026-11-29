@@ -241,7 +241,8 @@ class Window(Adw.ApplicationWindow):
             phase = "requested"
         key = json.dumps([phase, status.get("message"), status.get("progress"), status.get("updates"),
                           status.get("error"), status.get("restart_required"),
-                          status.get("running_snapshot"), status.get("failed_packages")], sort_keys=True)
+                          status.get("running_snapshot"), status.get("kept_snapshot"),
+                          status.get("failed_packages")], sort_keys=True)
         if key == self.shown:
             if self.pulsing:
                 self.progress_bar.pulse()     # keeps moving between reports
@@ -250,7 +251,13 @@ class Window(Adw.ApplicationWindow):
         self.pulsing = False
 
         snapshot = status.get("running_snapshot")
-        if snapshot:
+        if snapshot and status.get("kept_snapshot"):
+            # Kept once; asking again would set aside the system that was just set aside.
+            self.banner.set_title("This restore point is now the system. Restart to finish.")
+            self.banner.set_button_label("Restart")
+            self.banner_action = "restart"
+            self.banner.set_revealed(True)
+        elif snapshot:
             self.banner.set_title(f"This is the restore point from {restore_point_date(snapshot)}. "
                                   "It lasts until the next start unless you keep it.")
             self.banner.set_button_label("Keep this state")

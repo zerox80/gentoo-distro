@@ -20,6 +20,7 @@ SNAPSHOTS = "@snapshots"
 PREFIX = "update-"
 KEEP = 3
 TOP = Path("/run/oboro-updater/top")
+CMDLINE_FILE = Path("/proc/cmdline")
 SUBMENU_ID = "oboro-restore"
 # Updater files that describe the moment of the snapshot, not the restore point.
 LEFTOVERS = ("var/lib/oboro-updater/state.json",)
@@ -180,7 +181,7 @@ class Snapshots:
             files = boot_files([p.name for p in boot.iterdir()]) if boot.is_dir() else None
             if files:
                 entries.append({"name": name, "kernel": files[0], "initrds": files[1]})
-        args = kernel_args(Path("/proc/cmdline").read_text())
+        args = kernel_args(CMDLINE_FILE.read_text())
         target = top / "@/boot/grub/custom.cfg"
         if target.parent.is_dir():
             target.write_text(custom_cfg(root["uuid"], entries, args))
@@ -224,7 +225,12 @@ class Snapshots:
 
     def keep(self, name: str | None = None) -> str:
         """Make a restore point the permanent system. Without a name: the one
-        the system is running from. Takes effect at the next start."""
+        the system is running from. Takes effect at the next start.
+
+        The replacement is built next to ``@`` first. ``@`` is only moved once
+        it is complete, and put back if anything goes wrong after that: GRUB
+        and the boot menu live in ``@``, so a machine without one cannot start.
+        """
         root = self.root()
         if root is None:
             raise SnapshotError("the system is not on btrfs")
@@ -236,17 +242,52 @@ class Snapshots:
             source = top / SNAPSHOTS / name
             if not source.is_dir():
                 raise SnapshotError(f"there is no restore point {name}")
-            replaced = top / SNAPSHOTS / ("replaced-" + time.strftime("%Y%m%d-%H%M%S"))
-            (top / "@").rename(replaced)
-            self._do(["btrfs", "subvolume", "snapshot", source, top / "@"])
-            fstab = top / "@/etc/fstab"
-            fstab.write_text(fstab_for(fstab.read_text(), "@"))
-            # Only the system just set aside is kept; older ones go.
-            for old in sorted(n for n in self._names(top) if n.startswith("replaced-"))[:-1]:
-                self._delete(top / SNAPSHOTS / old)
-            self._write_menu(top, root)
-            self.clear_boot_once(top)
-            self._do(["sync"])
+            current, new = top / "@", top / "@.new"
+            if new.exists():
+                self._delete(new)           # left by an attempt that was cut off
+            try:
+                self._do(["btrfs", "subvolume", "snapshot", source, new])
+                fstab = new / "etc/fstab"
+                fstab.write_text(fstab_for(fstab.read_text(), "@"))
+            except (SnapshotError, OSError) as exc:
+                if new.exists():
+                    self._delete(new)
+                if isinstance(exc, SnapshotError):
+                    raise
+                raise SnapshotError(f"the new system could not be prepared: {exc}") from exc
+
+            replaced = None
+            if current.exists():
+                replaced = top / SNAPSHOTS / ("replaced-" + time.strftime("%Y%m%d-%H%M%S"))
+                try:
+                    current.rename(replaced)
+                except OSError as exc:
+                    self._delete(new)
+                    raise SnapshotError(f"the system could not be set aside: {exc}") from exc
+            try:
+                new.rename(current)
+            except OSError as exc:
+                if replaced is not None:
+                    try:
+                        replaced.rename(current)
+                    except OSError as back:
+                        raise SnapshotError(f"the system is at {replaced}, not at {current}: {back}") from back
+                self._delete(new)
+                raise SnapshotError(f"the restore point could not be put in place: {exc}") from exc
+
+            # Done. What follows is housekeeping; a failure here must not be
+            # reported as if keeping had failed.
+            try:
+                if replaced is not None:
+                    # Only the system just set aside is kept; older ones go.
+                    for old in self._names(top):
+                        if old.startswith("replaced-") and old != replaced.name:
+                            self._delete(top / SNAPSHOTS / old)
+                self._write_menu(top, root)
+                self.clear_boot_once(top)
+                self._do(["sync"])
+            except (OSError, SnapshotError):
+                pass
         finally:
             self._unmount_top()
         return name

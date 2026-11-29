@@ -74,6 +74,17 @@ class Updater:
         self.status = state.load_status()
         self.server_unreachable = False
 
+    def _running_snapshot(self) -> str | None:
+        return snapshots.running_snapshot(self.snapshots.root())
+
+    def _kept_this_boot(self) -> str | None:
+        """The restore point that was made the system since this start."""
+        boot_id = state.boot_id()
+        saved = state.read_json(state.KEPT_FILE)
+        if boot_id and saved.get("boot_id") == boot_id:
+            return saved.get("snapshot") or "unknown"
+        return None
+
     # --- status ---------------------------------------------------------------
 
     def publish(self, **changes) -> None:
@@ -147,6 +158,7 @@ class Updater:
                 phase="failed" if error else ("ready" if total else "idle"),
                 message="", error=error, updates=updates, checked_at=state.now(),
                 running_snapshot=snapshots.running_snapshot(self.snapshots.root()),
+                kept_snapshot=self._kept_this_boot(),
                 failed_packages=[],
             )
             state.write_json(state.LAST_CHECK_FILE, self.status)
@@ -251,9 +263,21 @@ class Updater:
     def keep_snapshot(self, name: str | None = None) -> str:
         lock = self._lock()
         try:
-            kept = self.snapshots.keep(name)
+            if self._kept_this_boot():
+                raise UpdateError("A restore point was already kept since this start. "
+                                  "Restart to finish.")
+            # Recorded before the work: if the machine stops half-way, a second
+            # try in this start must not set aside what the first one produced.
+            state.write_json(state.KEPT_FILE, {"boot_id": state.boot_id(), "at": state.now(),
+                                               "snapshot": name or self._running_snapshot()})
+            try:
+                kept = self.snapshots.keep(name)
+            except Exception:
+                state.KEPT_FILE.unlink(missing_ok=True)     # nothing changed; may be tried again
+                raise
             self.publish(message=f"The restore point of {snapshots.label(kept)} is now the "
-                                 "system. Restart to finish.", restart_required=True)
+                                 "system. Restart to finish.", restart_required=True,
+                         kept_snapshot=kept)
             return kept
         finally:
             lock.close()
@@ -261,4 +285,5 @@ class Updater:
     def boot(self) -> None:
         """Housekeeping at every start."""
         self.snapshots.clear_boot_once()
-        self.publish(running_snapshot=snapshots.running_snapshot(self.snapshots.root()))
+        kept = self._kept_this_boot()
+        self.publish(running_snapshot=self._running_snapshot(), kept_snapshot=kept)

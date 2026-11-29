@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from oboro_updater import service, state
+from oboro_updater import service, snapshots, state
 from portage_output import ONE_FAILED, TWO_FAILED
 
 PENDING = "[binary     U  ] dev-libs/glib-2.86.3-1:2::gentoo [2.86.2:2::gentoo] 5,112 KiB\n"
@@ -18,12 +18,15 @@ class Machine:
         self.pretend = PENDING
         self.results = {}          # first word(s) of a command -> (code, output)
         self.power_cut_at = None   # substring of a command: stop there, like a power cut
+        self.fs = None             # a FakeBtrfs: then the root is on btrfs
 
     def __call__(self, argv, on_line=None):
         line = " ".join(argv)
         self.calls.append(line)
         if self.power_cut_at and self.power_cut_at in line:
             raise KeyboardInterrupt("power cut")
+        if self.fs and argv[0] in ("findmnt", "mount", "umount", "sync", "btrfs", "grub-editenv"):
+            return self.fs(argv)
         if argv[0] == "findmnt":
             return 0, "/dev/sda2 ext4 0000\n"      # no btrfs: restore points are skipped
         if "--pretend" in argv:
@@ -257,3 +260,128 @@ def test_the_failed_packages_survive_a_power_cut_before_the_finishing_phase(mach
     after = Machine()
     after.pretend = NOTHING
     assert updater(after).apply(resume=True)["failed_packages"] == ["app-misc/bad"]
+
+
+# --- restore points: keeping, and not losing the system ---------------------
+
+POST_UPDATE = "after"
+RESTORE = "update-20261128-114431"
+
+
+def in_restore_point(machine, btrfs, name=RESTORE):
+    """The state after the update went wrong and the restore point was started
+    from the boot menu: / is the restore point, @ holds the updated system."""
+    btrfs.write("@/usr/share/system-version", POST_UPDATE)
+    btrfs.restore_point(name, "before")
+    btrfs.running = f"@snapshots/{name}"
+    machine.fs = btrfs
+    return updater(machine)
+
+
+def replaced(btrfs):
+    return [n for n in btrfs.names() if n.startswith("replaced-")]
+
+
+def test_keeping_a_restore_point_makes_it_the_system_and_sets_the_old_one_aside(machine, btrfs):
+    up = in_restore_point(machine, btrfs)
+    assert up.keep_snapshot() == RESTORE
+    assert btrfs.read("@/usr/share/system-version") == "before"
+    assert "subvol=@," in btrfs.read("@/etc/fstab")           # not the restore point's own subvolume
+    aside = replaced(btrfs)
+    assert len(aside) == 1
+    assert btrfs.read(f"@snapshots/{aside[0]}/usr/share/system-version") == POST_UPDATE
+    assert btrfs.read(f"@snapshots/{RESTORE}/usr/share/system-version") == "before"
+    assert "@.new" not in btrfs.top_level()
+    assert up.status["kept_snapshot"] == RESTORE and up.status["restart_required"]
+
+
+def test_a_keep_that_fails_part_way_leaves_the_system_where_it_was(machine, btrfs):
+    """GRUB and the boot menu live in @. Without it the machine cannot start."""
+    up = in_restore_point(machine, btrfs)
+    btrfs.fail["btrfs subvolume snapshot"] = "ERROR: cannot create snapshot: No space left on device\n"
+    with pytest.raises(snapshots.SnapshotError):
+        up.keep_snapshot()
+    assert btrfs.read("@/usr/share/system-version") == POST_UPDATE
+    assert not replaced(btrfs)
+    assert "@.new" not in btrfs.top_level()
+    # Nothing changed, so the user may try again once there is room.
+    btrfs.fail.clear()
+    assert up.keep_snapshot() == RESTORE
+    assert btrfs.read("@/usr/share/system-version") == "before"
+
+
+def test_a_restore_point_without_an_fstab_is_not_swapped_in(machine, btrfs):
+    up = in_restore_point(machine, btrfs)
+    (btrfs.top / "@snapshots" / RESTORE / "etc/fstab").unlink()
+    with pytest.raises(snapshots.SnapshotError):
+        up.keep_snapshot()
+    assert btrfs.read("@/usr/share/system-version") == POST_UPDATE
+    assert "@.new" not in btrfs.top_level()
+
+
+def test_the_system_is_put_back_if_the_last_step_of_a_keep_fails(machine, btrfs, monkeypatch):
+    up = in_restore_point(machine, btrfs)
+    path_class = type(btrfs.top)
+    real_rename = path_class.rename
+
+    def rename(self, target):
+        if self.name == "@.new":
+            raise OSError(5, "Input/output error")
+        return real_rename(self, target)
+
+    monkeypatch.setattr(path_class, "rename", rename)
+    with pytest.raises(snapshots.SnapshotError):
+        up.keep_snapshot()
+    assert btrfs.read("@/usr/share/system-version") == POST_UPDATE
+    assert not replaced(btrfs)
+    assert "@.new" not in btrfs.top_level()
+
+
+def test_a_cut_off_keep_can_be_finished(machine, btrfs):
+    """Power went between setting @ aside and using @.new: a leftover @.new and
+    no @ at all. Keeping again builds the system from the restore point."""
+    up = in_restore_point(machine, btrfs)
+    btrfs.write("@.new/usr/share/system-version", "half")
+    (btrfs.top / "@").rename(btrfs.top / "@snapshots" / "replaced-20261128-120000")
+    assert up.keep_snapshot() == RESTORE
+    assert btrfs.read("@/usr/share/system-version") == "before"
+    assert btrfs.read("@snapshots/replaced-20261128-120000/usr/share/system-version") == POST_UPDATE
+
+
+def test_keeping_twice_in_one_start_does_not_destroy_the_system_set_aside(machine, btrfs):
+    """The banner still offered "Keep this state" after the first keep."""
+    up = in_restore_point(machine, btrfs)
+    up.keep_snapshot()
+    aside = replaced(btrfs)
+    assert len(aside) == 1
+    with pytest.raises(service.UpdateError, match="already kept"):
+        updater(machine).keep_snapshot()
+    assert replaced(btrfs) == aside
+    assert btrfs.read(f"@snapshots/{aside[0]}/usr/share/system-version") == POST_UPDATE
+
+
+def test_the_kept_restore_point_is_known_until_the_restart(machine, btrfs, paths):
+    up = in_restore_point(machine, btrfs)
+    up.keep_snapshot()
+    again = updater(machine)
+    again.boot()                                          # e.g. the service restarted
+    assert again.status["kept_snapshot"] == RESTORE and again.status["restart_required"]
+
+    (paths / "boot_id").write_text("a1b2c3d4-0000-4000-8000-000000000002\n")
+    btrfs.running = "@"                                   # the next start, on the kept system
+    later = updater(machine)
+    later.boot()
+    assert later.status["kept_snapshot"] is None
+
+
+def test_older_systems_set_aside_are_removed_only_after_a_keep_worked(machine, btrfs):
+    up = in_restore_point(machine, btrfs)
+    btrfs.write("@snapshots/replaced-20260101-000000/usr/share/system-version", "ancient")
+    btrfs.fail["btrfs subvolume snapshot"] = "ERROR: No space left on device\n"
+    with pytest.raises(snapshots.SnapshotError):
+        up.keep_snapshot()
+    assert "replaced-20260101-000000" in btrfs.names()
+    btrfs.fail.clear()
+    up.keep_snapshot()
+    assert "replaced-20260101-000000" not in btrfs.names()
+    assert len(replaced(btrfs)) == 1

@@ -18,6 +18,10 @@ from pathlib import Path
 STATUS_FILE = Path("/run/oboro-updater/status.json")
 STATE_FILE = Path("/var/lib/oboro-updater/state.json")
 LAST_CHECK_FILE = Path("/var/lib/oboro-updater/last-check.json")
+# Written when a restore point is being kept; says in which boot. Keeping twice
+# in one boot would set aside the system that the first keep set aside.
+KEPT_FILE = Path("/var/lib/oboro-updater/kept.json")
+BOOT_ID_FILE = Path("/proc/sys/kernel/random/boot_id")
 LOG_FILE = Path("/var/log/oboro-updater.log")
 
 # The phases of an installation, in order. A phase is recorded before it
@@ -45,6 +49,14 @@ def read_json(path: Path) -> dict:
         return {}
 
 
+def boot_id() -> str:
+    """Tells this start of the machine from every other; empty if unknown."""
+    try:
+        return BOOT_ID_FILE.read_text().strip()
+    except OSError:
+        return ""
+
+
 def now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%S%z")
 
@@ -61,7 +73,8 @@ def empty_status() -> dict:
         "failed_packages": [],
         "error": None,
         "snapshot": None,
-        "running_snapshot": None,
+        "running_snapshot": None,  # the restore point this start came from
+        "kept_snapshot": None,     # ... and set as the system for good, since this start
         "log": str(LOG_FILE),
     }
 
