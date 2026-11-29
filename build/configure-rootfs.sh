@@ -5,7 +5,15 @@ set -euo pipefail
 
 # --- locale and time -------------------------------------------------------
 # English is the default. The installer generates the locale the user picks.
-printf '%s\n' 'en_US.UTF-8 UTF-8' > /etc/locale.gen
+# glibc's list of locales stays in the file as comments and only en_US is
+# switched on. Calamares' localecfg job can enable lines that exist here and
+# nothing else, and so can systemd-localed when a language is added later: a
+# file holding just en_US leaves the user's language ungenerated, and the
+# installed system comes up in the C locale.
+sed -i -E 's/^# *(en_US\.UTF-8 UTF-8)$/\1/' /etc/locale.gen
+grep -q '^en_US\.UTF-8 UTF-8$' /etc/locale.gen &&
+    grep -q '^# *de_DE\.UTF-8 UTF-8$' /etc/locale.gen ||
+    { echo "/etc/locale.gen no longer lists the locales the installer can enable" >&2; exit 1; }
 locale-gen --quiet
 echo 'LANG=en_US.UTF-8' > /etc/locale.conf
 ln -sf ../usr/share/zoneinfo/UTC /etc/localtime
