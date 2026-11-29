@@ -336,6 +336,21 @@ class FakeSystem:
             home = self.root / "home" / user
             home.mkdir(parents=True)
             os.chmod(home, 0o755)
+        elif name == "dconf" and args[1] == "compile":
+            # The keyfile's sources, kept where the real database would be.
+            keyfiles = self.root / args[3].lstrip("/")
+            text = "".join(f.read_text() for f in sorted(keyfiles.iterdir()))
+            target = self.root / args[2].lstrip("/")
+            target.write_text(text)
+        elif name == "runuser" and "gsettings" in args:
+            user = args[args.index("-u") + 1]
+            database = self.root / "home" / user / ".config/dconf/user"
+            if not database.exists():
+                return ""
+            for line in database.read_text().splitlines():
+                if line.startswith("sources="):
+                    return line.split("=", 1)[1] + "\n"
+            return ""
         elif name == "chpasswd":
             user, hashed = stdin.strip().split(":", 1)
             lines = []
@@ -366,8 +381,15 @@ def copied(tmp_path):
         path = root / "usr/share/zoneinfo" / zone
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("TZif")
+    components = root / "usr/share/ibus/component"
+    components.mkdir(parents=True)
+    (components / "anthy.xml").write_text(
+        "<component><engines><engine><name>anthy</name></engine></engines></component>")
+    (components / "libpinyin.xml").write_text(
+        "<component><engines><engine>\n<name>libpinyin</name></engine>"
+        "<engine><name>libbopomofo</name></engine></engines></component>")
     for keymap_name in ("i386/qwertz/de-latin1-nodeadkeys", "i386/qwerty/us", "i386/azerty/fr",
-                        "i386/qwerty/ru"):
+                        "i386/qwerty/ru", "i386/qwerty/jp106"):
         path = root / "usr/share/keymaps" / f"{keymap_name}.map.gz"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"")
@@ -588,3 +610,65 @@ def test_verify_notices_a_wrong_password(copied):
 def test_a_time_zone_the_installed_system_lacks_stops_the_installation(copied):
     with pytest.raises(RuntimeError, match="Asia/Tokyo"):
         system.apply_timezone(copied, settings(timezone="Asia/Tokyo"))
+
+
+# --- input methods ------------------------------------------------------------------
+
+def test_languages_that_need_an_input_method_get_one():
+    assert settings(locale="ja_JP.UTF-8", layout="jp", variant="").input_method == "anthy"
+    assert settings(locale="zh_CN.UTF-8").input_method == "libpinyin"
+    assert settings(locale="zh_TW.UTF-8").input_method == "libbopomofo"
+    assert settings(locale="zh_HK.UTF-8").input_method == "libbopomofo"
+    assert settings(locale="ko_KR.UTF-8").input_method == "hangul"
+    assert settings(locale="de_DE.UTF-8").input_method is None
+    assert settings(locale="ru_RU.UTF-8").input_method is None
+
+
+def test_the_input_method_comes_after_the_layouts():
+    s = settings(locale="ja_JP.UTF-8", layout="jp", variant="")
+    assert s.gnome_sources == [("xkb", "jp"), ("ibus", "anthy")]
+    assert s.gnome_sources_text == "[('xkb', 'jp'), ('ibus', 'anthy')]"
+    assert settings().gnome_sources_text == "[('xkb', 'de+nodeadkeys')]"
+
+
+def test_japanese_gets_anthy_in_the_users_own_settings(copied):
+    s = settings(locale="ja_JP.UTF-8", layout="jp", variant="", timezone="UTC")
+    fake, decided, s = configure(copied, s)
+    database = copied / "home/jana/.config/dconf/user"
+    assert "sources=[('xkb', 'jp'), ('ibus', 'anthy')]" in database.read_text()
+    assert stat.S_IMODE(database.stat().st_mode) == 0o600
+    assert not (copied / "var/tmp/oboro-input-sources").exists()
+    assert system.verify(copied, s, "geheim", fake, decided["console_keymap"]) == []
+
+
+def test_traditional_chinese_gets_bopomofo(copied):
+    s = settings(locale="zh_TW.UTF-8", layout="us", variant="", timezone="UTC")
+    fake, decided, s = configure(copied, s)
+    assert "('ibus', 'libbopomofo')" in (copied / "home/jana/.config/dconf/user").read_text()
+    assert system.verify(copied, s, "geheim", fake, decided["console_keymap"]) == []
+
+
+def test_a_language_without_an_input_method_gets_no_settings_database(copied):
+    configure(copied)
+    assert not (copied / "home/jana/.config/dconf/user").exists()
+
+
+def test_an_input_method_the_system_lacks_stops_the_installation(copied):
+    s = settings(locale="ko_KR.UTF-8", layout="kr", variant="", timezone="UTC")
+    with pytest.raises(RuntimeError, match="hangul"):
+        configure(copied, s)
+
+
+def test_verify_notices_input_sources_that_are_not_the_expected_ones(copied):
+    s = settings(locale="ja_JP.UTF-8", layout="jp", variant="", timezone="UTC")
+    fake, decided, s = configure(copied, s)
+    (copied / "home/jana/.config/dconf/user").write_text("sources=[('xkb', 'jp')]\n")
+    problems = system.verify(copied, s, "geheim", fake, decided["console_keymap"])
+    assert any("input sources" in p for p in problems)
+
+
+def test_engines_are_found_in_their_components(copied):
+    assert system.ibus_engine_exists(copied, "anthy")
+    assert system.ibus_engine_exists(copied, "libbopomofo")
+    assert not system.ibus_engine_exists(copied, "hangul")
+    assert not system.ibus_engine_exists(copied, "anth")

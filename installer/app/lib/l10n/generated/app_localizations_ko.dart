@@ -124,6 +124,11 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String keyboardInputMethod(String language, String engine) {
+    return '$language을(를) 입력할 수 있도록 입력기 ‘$engine’도 설정합니다. 키보드 배치와 전환하려면 Super+Space를 누르십시오.';
+  }
+
+  @override
   String get timezoneTitle => '시간대';
 
   @override

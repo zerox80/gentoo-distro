@@ -34,6 +34,7 @@
   "keyboardTestLabel": "試用鍵盤",
   "keyboardTestHint": "輸入一些字母、數字與特殊字元",
   "keyboardLatinCompanion": "會在{layout}旁加入英文（美國），讓您能輸入使用者名稱與指令。使用 Super+空白鍵 在兩者間切換。",
+  "keyboardInputMethod": "為了能輸入{language}，也會設定輸入法「{engine}」。使用 Super+空白鍵 在它與鍵盤配置之間切換。",
   "timezoneTitle": "時區",
   "timezoneSubtitle": "請選擇您所在的位置，讓時鐘顯示正確的時間。",
   "timezoneSearchHint": "搜尋城市與國家/地區",

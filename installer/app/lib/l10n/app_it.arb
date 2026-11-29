@@ -34,6 +34,7 @@
   "keyboardTestLabel": "Prova la tastiera",
   "keyboardTestHint": "Digita qualche lettera, cifra e carattere speciale",
   "keyboardLatinCompanion": "Accanto a {layout} viene aggiunto l’inglese (USA), così puoi digitare nomi utente e comandi. Passa dall’una all’altra con Super+Spazio.",
+  "keyboardInputMethod": "Per scrivere in {language} viene configurato anche il metodo di input {engine}. Passa da esso alla disposizione con Super+Spazio.",
   "timezoneTitle": "Fuso orario",
   "timezoneSubtitle": "Scegli dove ti trovi, così l’orologio mostra l’ora giusta.",
   "timezoneSearchHint": "Cerca città e paesi",

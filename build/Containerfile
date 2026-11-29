@@ -167,6 +167,17 @@ RUN --mount=type=cache,target=/var/cache/binhost \
     --mount=type=cache,target=/var/cache/distfiles \
     MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-fonts
 
+# --- input methods: IBus engines for Japanese, Chinese and Korean, whose
+# characters no keyboard layout types. The installer sets the one of the
+# language up for the first user; GNOME Shell starts IBus with it. -----------
+COPY build/portage/sets/distro-input-methods /etc/portage/sets/distro-input-methods
+RUN --mount=type=cache,target=/var/cache/binhost \
+    --mount=type=cache,target=/var/cache/distfiles \
+    MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-input-methods \
+    && for engine in anthy libpinyin libbopomofo hangul; do \
+        grep -lq "<name>$engine</name>" /usr/share/ibus/component/*.xml \
+        || { echo "IBus engine $engine is missing" >&2; exit 1; }; done
+
 # --- audio: ALSA's own tools. alsactl sets a sound card up when it appears
 # (the switches and levels its profile asks for, such as a laptop's built-in
 # microphones) and keeps the mixer across reboots; alsamixer and aplay are for

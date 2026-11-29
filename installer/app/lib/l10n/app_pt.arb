@@ -34,6 +34,7 @@
   "keyboardTestLabel": "Experimente o teclado",
   "keyboardTestHint": "Escreva algumas letras, algarismos e caracteres especiais",
   "keyboardLatinCompanion": "É adicionado o inglês (EUA) ao lado de {layout}, para que possa escrever nomes de utilizador e comandos. Alterne entre eles com Super+Espaço.",
+  "keyboardInputMethod": "Para escrever em {language}, é também configurado o método de introdução {engine}. Alterne entre ele e o esquema com Super+Espaço.",
   "timezoneTitle": "Fuso horário",
   "timezoneSubtitle": "Escolha onde está, para que o relógio mostre a hora certa.",
   "timezoneSearchHint": "Pesquisar cidades e países",

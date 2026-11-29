@@ -59,8 +59,11 @@ class SummaryPage extends StatelessWidget {
       PageHeader(title: l.summaryTitle, subtitle: l.summarySubtitle),
       section(l.summaryRegion, WizardStep.language, [
         row(l.summaryLanguage, language?.nativeTitle ?? state.locale),
-        row(l.summaryKeyboard,
-            state.needsLatinCompanion ? '${state.keyboardName} + ${catalog.keyboard('us')?.name ?? 'English (US)'}' : state.keyboardName),
+        row(l.summaryKeyboard, [
+          state.keyboardName,
+          if (state.needsLatinCompanion) catalog.keyboard('us')?.name ?? 'English (US)',
+          if (state.inputMethod case final engine?) l.engineName(engine),
+        ].join(' + ')),
         row(l.summaryTimezone, zone == null ? state.timezone : (zone.zone == 'UTC' ? l.timezoneUtc : '${zone.city} · ${zone.countryName}')),
       ]),
       const SizedBox(height: 12),

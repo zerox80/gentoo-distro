@@ -124,6 +124,11 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String keyboardInputMethod(String language, String engine) {
+    return '$languageを入力できるよう、入力メソッド「$engine」も設定します。キーボードレイアウトとの切り替えは Super+Space です。';
+  }
+
+  @override
   String get timezoneTitle => 'タイムゾーン';
 
   @override

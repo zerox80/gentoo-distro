@@ -129,7 +129,7 @@ the same bound, so a GNOME upgrade is held back until the dock supports it.
 ## The installer
 
 "Install Oboro OS" in the live session's dock opens the installer: one
-window, from the language to the restart, in English, German, French,
+window, always filling the screen, from the language to the restart, in English, German, French,
 Spanish, Italian, Portuguese (Portugal and Brazil), Dutch, Polish, Turkish,
 Russian, Ukrainian, Japanese, Chinese (simplified and traditional), Korean
 and Arabic, which is laid out from right to left. Any other language glibc
@@ -159,7 +159,8 @@ and `@home`, zstd compression) with GRUB as boot loader.
 ### How it is built
 
 - **The window** ([`installer/app`](installer/app)) runs as the live
-  session's user. It starts its privileged half through `sudo` and talks to it
+  session's user, always in full screen: it goes back to full screen whenever
+  something takes it out of it. It starts its privileged half through `sudo` and talks to it
   in JSON lines. A second start raises the window that is open; while it
   installs, the window cannot be closed.
 - **The helper** ([`oboro_installer/helper.py`](installer/oboro_installer/helper.py))
@@ -199,6 +200,14 @@ and `@home`, zstd compression) with GRUB as boot loader.
 - **Fonts.** The ISO carries Noto for every script, so that every language in
   the list, and every installed system set to one, shows its letters rather
   than empty boxes.
+- **Input methods.** Japanese, Chinese and Korean characters cannot be typed
+  key by key. The ISO carries the IBus engines for them (Anthy for Japanese,
+  pinyin and zhuyin from ibus-libpinyin for simplified and traditional
+  Chinese, Hangul for Korean), and for these languages the installer puts the
+  engine into the first user's input sources beside the keyboard layout,
+  compiled into the user's settings database before the first login. GNOME
+  Shell starts IBus with it; Super+Space switches. The keyboard page and the
+  summary say which one is set up.
 
 ### Safety rules
 
@@ -278,7 +287,9 @@ that the desktop is translated into it; the layout systemd-localed reports,
 the input sources the desktop started with, and a console keymap that exists;
 the time zone, the computer name, that the password given to the installer
 opens the account, that the account administers, and that every script has a
-font.
+font. A Japanese, Chinese or Korean installation (`--system
+ja_JP.UTF-8,jp,,Asia/Tokyo`) also has its input method checked: installed, in
+the user's input sources, and IBus running in the session.
 
 The window itself is tested without a display: its state and page logic, the
 account rules (the same as the helper's), the picture of the disk after the
@@ -301,9 +312,6 @@ Known limits:
   registry, or by telling Linux to use local time (`timedatectl set-local-rtc 1`).
   The installer does not decide this for the user.
 - No disk encryption and no manual partitioning yet.
-- Input methods for Chinese, Japanese and Korean (IBus engines) are not on the
-  ISO yet: the language and its fonts are installed, typing its characters
-  needs an input method added afterwards.
 - The translations other than English and German have not been read by native
   speakers yet.
 - The NVIDIA driver is tested as far as a VM allows: it installs, its kernel

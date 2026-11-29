@@ -34,6 +34,7 @@
   "keyboardTestLabel": "Wypróbuj klawiaturę",
   "keyboardTestHint": "Wpisz kilka liter, cyfr i znaków specjalnych",
   "keyboardLatinCompanion": "Obok układu {layout} dodawany jest angielski (USA), aby można było wpisywać nazwy użytkowników i polecenia. Przełączaj między nimi skrótem Super+Spacja.",
+  "keyboardInputMethod": "Aby pisać w języku: {language}, konfigurowana jest też metoda wprowadzania {engine}. Przełączaj między nią a układem skrótem Super+Spacja.",
   "timezoneTitle": "Strefa czasowa",
   "timezoneSubtitle": "Wybierz, gdzie jesteś, aby zegar pokazywał właściwą godzinę.",
   "timezoneSearchHint": "Szukaj miast i krajów",

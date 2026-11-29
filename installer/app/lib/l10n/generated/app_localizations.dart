@@ -330,6 +330,12 @@ abstract class AppLocalizations {
   /// **'English (US) is added beside {layout}, so that you can type user names and commands. Switch between them with Super+Space.'**
   String keyboardLatinCompanion(String layout);
 
+  /// No description provided for @keyboardInputMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'To type {language}, the input method {engine} is set up as well. Switch between it and the layout with Super+Space.'**
+  String keyboardInputMethod(String language, String engine);
+
   /// No description provided for @timezoneTitle.
   ///
   /// In en, this message translates to:

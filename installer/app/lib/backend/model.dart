@@ -115,11 +115,15 @@ class LocaleDefaults {
   LocaleDefaults.fromJson(Json j)
       : layout = _s(j['layout']),
         variant = _s(j['variant']),
-        timezone = _s(j['timezone']);
+        timezone = _s(j['timezone']),
+        inputMethod = j['input_method'] is String ? j['input_method'] as String : null;
 
   final String layout;
   final String variant;
   final String timezone;
+
+  /// The IBus engine the installed system sets up for this language, if any.
+  final String? inputMethod;
 }
 
 class Catalog {

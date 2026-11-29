@@ -28,6 +28,9 @@ class BackIntent extends Intent {
 class Shell extends StatelessWidget {
   const Shell({super.key, this.animate = true});
 
+  /// The widest a page gets, however large the screen.
+  static const pageWidth = 900.0;
+
   final bool animate;
 
   Widget _page(WizardStep step) => switch (step) {
@@ -64,11 +67,13 @@ class Shell extends StatelessWidget {
             if (!wide) _TopSteps(state: state),
             Expanded(
               child: Padding(
+                // The window fills the screen; the page stays a readable
+                // column in its middle.
                 padding: EdgeInsets.fromLTRB(wide ? 40 : 22, wide ? 34 : 18, wide ? 40 : 22, 0),
                 child: Align(
-                  alignment: AlignmentDirectional.topStart,
+                  alignment: Alignment.topCenter,
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 860),
+                    constraints: const BoxConstraints(maxWidth: Shell.pageWidth),
                     child: animate
                         ? AnimatedSwitcher(
                             duration: const Duration(milliseconds: 220),
@@ -289,7 +294,11 @@ class _ButtonBar extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(border: Border(top: BorderSide(color: palette.outline))),
       padding: EdgeInsets.fromLTRB(padding, 14, padding, 16),
-      child: Row(children: [
+      // The buttons line up with the page above them.
+      alignment: Alignment.center,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: Shell.pageWidth),
+        child: Row(children: [
         if (state.stepIndex > 0)
           OutlinedButton.icon(
             onPressed: state.back,
@@ -307,7 +316,8 @@ class _ButtonBar extends StatelessWidget {
           iconAlignment: IconAlignment.end,
           label: Text(label),
         ),
-      ]),
+        ]),
+      ),
     );
   }
 }

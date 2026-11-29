@@ -232,8 +232,8 @@ def test_every_ui_language_is_offered_with_its_keyboard_and_zone(real):
     offered = {entry["locale"] for entry in data["languages"]}
     for locale, (layout, variant, zone) in UI_LOCALES.items():
         assert locale in offered, locale
-        assert data["defaults"][locale] == {"layout": layout, "variant": variant,
-                                            "timezone": zone}, locale
+        assert data["defaults"][locale] == {"layout": layout, "variant": variant, "timezone": zone,
+                                            "input_method": catalog.input_method(locale)}, locale
 
 
 @image
@@ -336,3 +336,22 @@ def test_zones_carry_their_offset_from_utc(real):
     assert catalog.utc_offset_minutes("Nowhere/Land") is None
     zones = catalog.timezones("en")
     assert all(isinstance(z["offset_minutes"], int) for z in zones)
+
+
+def test_input_methods_by_locale():
+    assert catalog.input_method("ja_JP.UTF-8") == "anthy"
+    assert catalog.input_method("ko_KR.UTF-8") == "hangul"
+    assert catalog.input_method("zh_CN.UTF-8") == "libpinyin"
+    assert catalog.input_method("zh_SG.UTF-8") == "libpinyin"
+    assert catalog.input_method("zh_TW.UTF-8") == "libbopomofo"
+    assert catalog.input_method("zh_HK.UTF-8") == "libbopomofo"
+    assert catalog.input_method("de_DE.UTF-8") is None
+    assert catalog.input_method("garbage") is None
+
+
+@image
+def test_the_catalog_names_the_input_method_of_each_locale(real):
+    defaults = catalog.catalog("en_US.UTF-8")["defaults"]
+    assert defaults["ja_JP.UTF-8"]["input_method"] == "anthy"
+    assert defaults["zh_TW.UTF-8"]["input_method"] == "libbopomofo"
+    assert defaults["de_DE.UTF-8"]["input_method"] is None

@@ -95,6 +95,15 @@ void main() {
       expect(state.needsLatinCompanion, isFalse);
     });
 
+    test('Japanese, Chinese and Korean show the input method they get', () async {
+      final (state, _, _) = await started();
+      expect(state.inputMethod, isNull);
+      await state.selectLocale('ja_JP.UTF-8');
+      expect(state.inputMethod, 'anthy');
+      await state.selectLocale('de_DE.UTF-8');
+      expect(state.inputMethod, isNull);
+    });
+
     test('things that do not exist are refused', () async {
       final (state, _, _) = await started();
       state.selectKeyboard('xx');

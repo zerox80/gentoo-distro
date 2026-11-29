@@ -21,6 +21,8 @@
 #             isolated    de_DE.UTF-8,de,nodeadkeys,Europe/Berlin
 #             whole-disk  fr_FR.UTF-8,fr,,Europe/Paris
 #             alongside   ru_RU.UTF-8,ru,,Europe/Moscow
+#           Japanese (ja_JP.UTF-8,jp,,Asia/Tokyo), Chinese or Korean also get
+#           their input method, which the self-test checks too.
 #           The installed system's self-test checks every one of them.
 #   --dev   lay the working tree's installer and system files over the ones on
 #           the ISO, for the installation and again for the installed system's

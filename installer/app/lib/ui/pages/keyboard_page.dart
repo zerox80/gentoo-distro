@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../backend/model.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../scope.dart';
+import '../texts.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/pick_list.dart';
@@ -104,6 +105,14 @@ class _KeyboardPageState extends State<KeyboardPage> {
             if (state.needsLatinCompanion) ...[
               const SizedBox(height: 12),
               InfoBanner(text: l.keyboardLatinCompanion(state.keyboardName), icon: Icons.language_rounded),
+            ],
+            if (state.inputMethod case final engine?) ...[
+              const SizedBox(height: 12),
+              InfoBanner(
+                text: l.keyboardInputMethod(
+                    l.inSentence(catalog.language(state.locale)?.languageName ?? state.locale), l.engineName(engine)),
+                icon: Icons.translate_rounded,
+              ),
             ],
           ]);
           if (wide) {

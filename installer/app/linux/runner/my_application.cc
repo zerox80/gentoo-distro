@@ -18,6 +18,10 @@
 //
 // Light and dark follow the desktop's colour scheme, so that the window
 // buttons match the page under them.
+//
+// The window always fills the screen: it starts in full screen, and goes back
+// to it whenever something takes it out (a keyboard shortcut, a double click),
+// unless it was minimised.
 
 struct _MyApplication {
   GtkApplication parent_instance;
@@ -51,6 +55,14 @@ static void apply_color_scheme(MyApplication* self) {
 
 static void color_scheme_changed(GSettings* settings, gchar* key, gpointer user_data) {
   apply_color_scheme(MY_APPLICATION(user_data));
+}
+
+static gboolean window_state_cb(GtkWidget* widget, GdkEventWindowState* event, gpointer user_data) {
+  const GdkWindowState state = event->new_window_state;
+  if (!(state & GDK_WINDOW_STATE_FULLSCREEN) && !(state & GDK_WINDOW_STATE_ICONIFIED)) {
+    gtk_window_fullscreen(GTK_WINDOW(widget));
+  }
+  return FALSE;
 }
 
 static gboolean delete_event_cb(GtkWidget* widget, GdkEvent* event, gpointer user_data) {
@@ -151,6 +163,8 @@ static void my_application_activate(GApplication* application) {
   gtk_window_set_title(window, "Install Oboro OS");
   gtk_window_set_icon_name(window, "system-software-install");
   g_signal_connect(window, "delete-event", G_CALLBACK(delete_event_cb), self);
+  g_signal_connect(window, "window-state-event", G_CALLBACK(window_state_cb), self);
+  gtk_window_fullscreen(window);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(project, self->dart_entrypoint_arguments);

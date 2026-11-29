@@ -34,6 +34,7 @@
   "keyboardTestLabel": "Klavyenizi deneyin",
   "keyboardTestHint": "Birkaç harf, rakam ve özel karakter yazın",
   "keyboardLatinCompanion": "Kullanıcı adlarını ve komutları yazabilmeniz için {layout} düzeninin yanına İngilizce (ABD) eklenir. İkisi arasında Super+Boşluk ile geçiş yapın.",
+  "keyboardInputMethod": "{language} yazabilmeniz için {engine} giriş yöntemi de kurulur. Onunla klavye düzeni arasında Super+Boşluk ile geçiş yapın.",
   "timezoneTitle": "Saat Dilimi",
   "timezoneSubtitle": "Saatin doğru zamanı göstermesi için nerede olduğunuzu seçin.",
   "timezoneSearchHint": "Şehir ve ülke ara",

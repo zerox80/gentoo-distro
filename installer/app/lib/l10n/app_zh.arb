@@ -34,6 +34,7 @@
   "keyboardTestLabel": "试用键盘",
   "keyboardTestHint": "输入一些字母、数字和特殊字符",
   "keyboardLatinCompanion": "将在{layout}旁边添加英语（美国），以便输入用户名和命令。使用 Super+空格 在两者之间切换。",
+  "keyboardInputMethod": "为了能输入{language}，还会设置输入法“{engine}”。使用 Super+空格 在它和键盘布局之间切换。",
   "timezoneTitle": "时区",
   "timezoneSubtitle": "请选择您所在的位置，以便时钟显示正确的时间。",
   "timezoneSearchHint": "搜索城市和国家/地区",

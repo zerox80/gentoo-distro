@@ -34,6 +34,7 @@
   "keyboardTestLabel": "Probeer uw toetsenbord",
   "keyboardTestHint": "Typ een paar letters, cijfers en speciale tekens",
   "keyboardLatinCompanion": "Naast {layout} wordt Engels (VS) toegevoegd, zodat u gebruikersnamen en opdrachten kunt typen. Wissel ertussen met Super+Spatie.",
+  "keyboardInputMethod": "Om {language} te typen wordt ook de invoermethode {engine} ingesteld. Wissel tussen haar en de indeling met Super+Spatie.",
   "timezoneTitle": "Tijdzone",
   "timezoneSubtitle": "Kies waar u bent, zodat de klok de juiste tijd toont.",
   "timezoneSearchHint": "Steden en landen zoeken",

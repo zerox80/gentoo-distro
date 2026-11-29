@@ -123,6 +123,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String keyboardInputMethod(String language, String engine) {
+    return '为了能输入$language，还会设置输入法“$engine”。使用 Super+空格 在它和键盘布局之间切换。';
+  }
+
+  @override
   String get timezoneTitle => '时区';
 
   @override
@@ -846,6 +851,11 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   @override
   String keyboardLatinCompanion(String layout) {
     return '會在$layout旁加入英文（美國），讓您能輸入使用者名稱與指令。使用 Super+空白鍵 在兩者間切換。';
+  }
+
+  @override
+  String keyboardInputMethod(String language, String engine) {
+    return '為了能輸入$language，也會設定輸入法「$engine」。使用 Super+空白鍵 在它與鍵盤配置之間切換。';
   }
 
   @override

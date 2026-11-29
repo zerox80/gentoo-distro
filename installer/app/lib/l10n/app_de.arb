@@ -34,6 +34,7 @@
   "keyboardTestLabel": "Tastatur ausprobieren",
   "keyboardTestHint": "Tippen Sie ein paar Buchstaben, Ziffern und Sonderzeichen",
   "keyboardLatinCompanion": "Neben {layout} wird Englisch (USA) hinzugefügt, damit Sie Benutzernamen und Befehle tippen können. Mit Super+Leertaste wechseln Sie zwischen beiden.",
+  "keyboardInputMethod": "Damit Sie {language} tippen können, wird auch die Eingabemethode {engine} eingerichtet. Mit Super+Leertaste wechseln Sie zwischen ihr und der Belegung.",
   "timezoneTitle": "Zeitzone",
   "timezoneSubtitle": "Wählen Sie, wo Sie sind, damit die Uhr die richtige Zeit zeigt.",
   "timezoneSearchHint": "Städte und Länder durchsuchen",

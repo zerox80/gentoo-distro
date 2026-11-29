@@ -127,6 +127,11 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String keyboardInputMethod(String language, String engine) {
+    return 'لتتمكّن من الكتابة بـ$language، يُضبط أيضًا أسلوب الإدخال $engine. بدّل بينه وبين التخطيط بالضغط على Super+مسافة.';
+  }
+
+  @override
   String get timezoneTitle => 'المنطقة الزمنية';
 
   @override

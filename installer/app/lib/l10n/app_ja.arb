@@ -34,6 +34,7 @@
   "keyboardTestLabel": "キーボードを試す",
   "keyboardTestHint": "文字、数字、記号をいくつか入力してください",
   "keyboardLatinCompanion": "ユーザー名やコマンドを入力できるよう、{layout}の横に英語 (US) を追加します。Super+Space で切り替えられます。",
+  "keyboardInputMethod": "{language}を入力できるよう、入力メソッド「{engine}」も設定します。キーボードレイアウトとの切り替えは Super+Space です。",
   "timezoneTitle": "タイムゾーン",
   "timezoneSubtitle": "時計が正しい時刻を表示するよう、現在地を選んでください。",
   "timezoneSearchHint": "都市や国を検索",

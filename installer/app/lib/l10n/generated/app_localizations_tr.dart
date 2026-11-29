@@ -127,6 +127,11 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String keyboardInputMethod(String language, String engine) {
+    return '$language yazabilmeniz için $engine giriş yöntemi de kurulur. Onunla klavye düzeni arasında Super+Boşluk ile geçiş yapın.';
+  }
+
+  @override
   String get timezoneTitle => 'Saat Dilimi';
 
   @override

@@ -297,6 +297,10 @@ class InstallerState extends ChangeNotifier {
         if (needsLatinCompanion) ('xkb', 'us'),
       ];
 
+  /// The input method the helper sets up for the chosen language (it decides
+  /// that itself, from the locale; this is only for showing it).
+  String? get inputMethod => catalog?.defaults[locale]?.inputMethod;
+
   String get keyboardName {
     final k = catalog?.keyboard(layout);
     if (k == null) return layout;

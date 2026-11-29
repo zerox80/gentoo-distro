@@ -130,6 +130,11 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
+  String keyboardInputMethod(String language, String engine) {
+    return 'Per scrivere in $language viene configurato anche il metodo di input $engine. Passa da esso alla disposizione con Super+Spazio.';
+  }
+
+  @override
   String get timezoneTitle => 'Fuso orario';
 
   @override

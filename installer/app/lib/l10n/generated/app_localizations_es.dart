@@ -128,6 +128,11 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String keyboardInputMethod(String language, String engine) {
+    return 'Para escribir en $language, también se configura el método de entrada $engine. Cambie entre él y la distribución con Súper+Espacio.';
+  }
+
+  @override
   String get timezoneTitle => 'Zona horaria';
 
   @override

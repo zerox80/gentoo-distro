@@ -1,0 +1,7 @@
+# IBus engines for the languages no keyboard layout types (see
+# catalog.input_method in the installer): Japanese, Chinese with pinyin and
+# with zhuyin (both from ibus-libpinyin), Korean. They are compiled: the
+# binary package host does not carry them.
+app-i18n/ibus-anthy
+app-i18n/ibus-libpinyin
+app-i18n/ibus-hangul

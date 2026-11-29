@@ -44,12 +44,13 @@ Future<void> loadFonts() async {
 }
 
 class _Shot {
-  _Shot(this.name, this.locale, this.prepare, {this.dark = false});
+  _Shot(this.name, this.locale, this.prepare, {this.dark = false, this.size = const ui.Size(1280, 800)});
 
   final String name;
   final String locale;
   final Future<void> Function(InstallerState state, FakeBackend backend, FakeClock clock) prepare;
   final bool dark;
+  final ui.Size size;
 }
 
 Future<void> toStep(InstallerState state, FakeClock clock, WizardStep step) async {
@@ -108,6 +109,23 @@ void main() {
       }),
     ]);
   }
+  // The window fills the screen: a large one, and the smallest it meets.
+  shots.addAll([
+    _Shot('full-hd-de-4-disk', 'de_DE.UTF-8', (s, b, c) async {
+      await toStep(s, c, WizardStep.disk);
+      s.selectDisk('/dev/nvme0n1');
+      s.selectChoice('free-space');
+    }, size: const ui.Size(1920, 1080)),
+    _Shot('full-hd-de-7-summary', 'de_DE.UTF-8', (s, b, c) => toStep(s, c, WizardStep.summary),
+        size: const ui.Size(1920, 1080)),
+    _Shot('small-de-6-account', 'de_DE.UTF-8', (s, b, c) => toStep(s, c, WizardStep.account),
+        size: const ui.Size(1024, 768)),
+    _Shot('small-de-4-disk', 'de_DE.UTF-8', (s, b, c) async {
+      await toStep(s, c, WizardStep.disk);
+      s.selectDisk('/dev/nvme0n1');
+      s.selectChoice('whole-disk');
+    }, size: const ui.Size(1024, 768)),
+  ]);
   shots.addAll([
     _Shot('dark-de-1-language', 'de_DE.UTF-8', (s, b, c) async {}, dark: true),
     _Shot('dark-de-4-disk', 'de_DE.UTF-8', (s, b, c) async {
@@ -135,7 +153,7 @@ void main() {
 
   for (final shot in shots) {
     testWidgets(shot.name, (tester) async {
-      tester.view.physicalSize = const ui.Size(1120, 760);
+      tester.view.physicalSize = shot.size;
       tester.view.devicePixelRatio = 1;
       tester.platformDispatcher.platformBrightnessTestValue = shot.dark ? Brightness.dark : Brightness.light;
       addTearDown(tester.view.reset);

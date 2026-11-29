@@ -128,6 +128,11 @@ class AppLocalizationsNl extends AppLocalizations {
   }
 
   @override
+  String keyboardInputMethod(String language, String engine) {
+    return 'Om $language te typen wordt ook de invoermethode $engine ingesteld. Wissel tussen haar en de indeling met Super+Spatie.';
+  }
+
+  @override
   String get timezoneTitle => 'Tijdzone';
 
   @override

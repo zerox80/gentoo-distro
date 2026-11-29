@@ -128,6 +128,11 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String keyboardInputMethod(String language, String engine) {
+    return 'Para escrever em $language, é também configurado o método de introdução $engine. Alterne entre ele e o esquema com Super+Espaço.';
+  }
+
+  @override
   String get timezoneTitle => 'Fuso horário';
 
   @override
@@ -895,6 +900,11 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   @override
   String keyboardLatinCompanion(String layout) {
     return 'O inglês (EUA) é adicionado ao lado de $layout, para que você possa digitar nomes de usuário e comandos. Alterne entre eles com Super+Espaço.';
+  }
+
+  @override
+  String keyboardInputMethod(String language, String engine) {
+    return 'Para digitar em $language, o método de entrada $engine também é configurado. Alterne entre ele e o layout com Super+Espaço.';
   }
 
   @override

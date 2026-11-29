@@ -128,6 +128,11 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String keyboardInputMethod(String language, String engine) {
+    return 'Чтобы печатать на этом языке ($language), настраивается и метод ввода $engine. Переключайтесь между ним и раскладкой сочетанием Super+Пробел.';
+  }
+
+  @override
   String get timezoneTitle => 'Часовой пояс';
 
   @override

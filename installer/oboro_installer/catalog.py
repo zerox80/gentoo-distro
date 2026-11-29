@@ -450,6 +450,28 @@ def default_keyboard(locale_name: str, layouts: list[Layout]) -> tuple[str, str]
     return DEFAULT_LAYOUT, ""
 
 
+# --- input methods -----------------------------------------------------------
+
+# Languages whose characters no keyboard layout types: an IBus engine turns
+# what is typed into them (romaji into kana and kanji, pinyin or zhuyin into
+# hanzi, jamo into hangul syllables). Each is installed on the ISO
+# (build/portage/sets/distro-input-methods).
+def input_method(locale_name: str) -> str | None:
+    """The IBus engine a locale's speakers type with, or None."""
+    locale = parse_locale_name(locale_name)
+    if locale is None:
+        return None
+    if locale.language == "ja":
+        return "anthy"
+    if locale.language == "ko":
+        return "hangul"
+    if locale.language == "zh":
+        # Taiwan, Hong Kong and Macao write traditional characters and type
+        # them with zhuyin (bopomofo).
+        return "libbopomofo" if locale.territory in ("TW", "HK", "MO") else "libpinyin"
+    return None
+
+
 # --- time zones ------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -575,6 +597,7 @@ def catalog(ui_locale: str) -> dict:
         defaults[entry["locale"]] = {
             "layout": layout, "variant": variant,
             "timezone": default_timezone(entry["locale"], zones),
+            "input_method": input_method(entry["locale"]),
         }
     return {
         "languages": langs,

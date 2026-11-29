@@ -105,6 +105,16 @@ localed() { # <property>
     busctl get-property org.freedesktop.locale1 /org/freedesktop/locale1 \
         org.freedesktop.locale1 "$1" 2>/dev/null | sed -n 's/^s "\(.*\)"$/\1/p'
 }
+# The input method a language types with (catalog.input_method in the
+# installer), for the languages the VM test installs with.
+expect=$(cat /run/credentials/@system/distro.expect 2>/dev/null)
+engine=""
+case "${expect%%,*}" in
+    ja_*) engine=anthy ;;
+    ko_*) engine=hangul ;;
+    zh_TW*|zh_HK*|zh_MO*) engine=libbopomofo ;;
+    zh_*) engine=libpinyin ;;
+esac
 xorg=/etc/X11/xorg.conf.d/00-keyboard.conf
 if [ -f "$xorg" ]; then
     layout=$(sed -n 's/.*"XkbLayout" *"\([^"]*\)".*/\1/p' "$xorg" | head -n1)
@@ -124,6 +134,7 @@ if [ -f "$xorg" ]; then
         [ "$i" = 0 ] || expected="$expected, "
         expected="$expected('xkb', '$source')"
     done
+    [ -z "$engine" ] || expected="$expected, ('ibus', '$engine')"
     expected="$expected]"
     sources=$(as_user gsettings get org.gnome.desktop.input-sources sources 2>/dev/null)
     check "keyboard layout of the session" "$([ "$sources" = "$expected" ] && echo ok || echo fail)" \
@@ -134,11 +145,20 @@ if [ -f "$xorg" ]; then
         "keymap ${keymap:-none} (${found:-no such file})"
 fi
 
+# An input method is installed and running in the session: GNOME Shell starts
+# IBus when a source needs it.
+if [ -n "$engine" ]; then
+    has_daemon() { pgrep -u "$user" -x ibus-daemon >/dev/null; }
+    wait_for 60 has_daemon
+    component=$(grep -l "<name>$engine</name>" /usr/share/ibus/component/*.xml 2>/dev/null | head -n1)
+    check "input method" "$([ -n "$component" ] && has_daemon && echo ok || echo fail)" \
+        "$engine in ${component:-no IBus component}, ibus-daemon $(has_daemon && echo running || echo 'not running')"
+fi
+
 # --- what the installer was asked for -----------------------------------------
 # The VM test of an installed system says what it installed with: locale,
 # layout, variant and time zone (credential distro.expect). Each of them has to
 # be what the installed system actually uses.
-expect=$(cat /run/credentials/@system/distro.expect 2>/dev/null)
 if [ -n "$expect" ]; then
     IFS=, read -r e_locale e_layout e_variant e_zone <<< "$expect"
     check "installed language" "$([ "$want" = "$e_locale" ] && echo ok || echo fail)" \

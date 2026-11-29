@@ -127,6 +127,11 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
+  String keyboardInputMethod(String language, String engine) {
+    return 'Aby pisać w języku: $language, konfigurowana jest też metoda wprowadzania $engine. Przełączaj między nią a układem skrótem Super+Spacja.';
+  }
+
+  @override
   String get timezoneTitle => 'Strefa czasowa';
 
   @override

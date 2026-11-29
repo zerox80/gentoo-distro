@@ -174,6 +174,28 @@ extension Texts on AppLocalizations {
         _ => code,
       };
 
+  /// A language's name inside a sentence: French, Spanish, Italian,
+  /// Portuguese, Polish, Russian and Ukrainian write it in lower case there
+  /// ("en japonais"), unlike in a list.
+  String inSentence(String languageName) {
+    const lower = {'fr', 'es', 'it', 'pt', 'pl', 'ru', 'uk'};
+    if (!lower.contains(localeName.split('_').first) || languageName.isEmpty) return languageName;
+    return languageName[0].toLowerCase() + languageName.substring(1);
+  }
+
+  /// An IBus engine as people know it, in the script of its own language
+  /// where the window is shown in that language.
+  String engineName(String engine) {
+    final language = localeName.split('_').first;
+    return switch (engine) {
+      'anthy' => 'Anthy',
+      'libpinyin' => language == 'zh' ? '拼音' : 'Pinyin',
+      'libbopomofo' => language == 'zh' ? '注音' : 'Zhuyin',
+      'hangul' => language == 'ko' ? '한글' : 'Hangul',
+      _ => engine,
+    };
+  }
+
   String strengthName(int score) => [passwordWeak, passwordFair, passwordGood, passwordStrong][score.clamp(0, 3)];
 
   String timeLeft(int? seconds) {

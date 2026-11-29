@@ -128,6 +128,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String keyboardInputMethod(String language, String engine) {
+    return 'To type $language, the input method $engine is set up as well. Switch between it and the layout with Super+Space.';
+  }
+
+  @override
   String get timezoneTitle => 'Time Zone';
 
   @override

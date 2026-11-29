@@ -83,10 +83,24 @@ class Settings:
         return ",".join(variants) if any(variants) else ""
 
     @property
+    def input_method(self) -> str | None:
+        """The IBus engine of the language, decided here from the locale and
+        never taken from the window."""
+        return catalog.input_method(self.locale)
+
+    @property
     def gnome_sources(self) -> list[tuple[str, str]]:
-        """The input sources GNOME takes from these layouts at the first login."""
-        return [("xkb", f"{layout}+{variant}" if variant else layout)
-                for layout, variant in self.layouts]
+        """The user's input sources: the layouts, then the input method."""
+        sources = [("xkb", f"{layout}+{variant}" if variant else layout)
+                   for layout, variant in self.layouts]
+        if self.input_method:
+            sources.append(("ibus", self.input_method))
+        return sources
+
+    @property
+    def gnome_sources_text(self) -> str:
+        """The sources as GSettings prints and reads them."""
+        return "[" + ", ".join(f"('{kind}', '{name}')" for kind, name in self.gnome_sources) + "]"
 
 
 def settings_from_raw(raw: dict) -> Settings:
@@ -452,6 +466,65 @@ def apply_user(root: Path, settings: Settings, password: str, run: Runner) -> No
     run(["chroot", root, "visudo", "--check", "--quiet", "--file", "/" + SUDOERS_FILE])
 
 
+IBUS_COMPONENTS = "usr/share/ibus/component"
+USER_DCONF = ".config/dconf/user"
+
+
+def ibus_engine_exists(root: Path, engine: str) -> bool:
+    """Whether an IBus component of the installed system provides the engine."""
+    directory = root / IBUS_COMPONENTS
+    if not directory.is_dir():
+        return False
+    for component in directory.glob("*.xml"):
+        try:
+            text = component.read_text(errors="replace")
+        except OSError:
+            continue
+        if re.search(rf"<engine>\s*<name>{re.escape(engine)}</name>", text):
+            return True
+    return False
+
+
+def apply_input_method(root: Path, settings: Settings, run: Runner) -> bool:
+    """Give the user the input method of their language beside the layouts.
+
+    GNOME fills a new user's input sources from systemd-localed at the first
+    login, and localed only knows keyboard layouts. So the sources, layouts
+    and engine, are written into the user's own settings database beforehand,
+    compiled offline with dconf: no session, no D-Bus. GNOME then keeps them,
+    and GNOME Shell starts IBus with them. Returns whether there was one."""
+    engine = settings.input_method
+    if not engine:
+        return False
+    if not ibus_engine_exists(root, engine):
+        raise RuntimeError(f"the installed system has no input method {engine}")
+    entry = _passwd_entry(root, settings.username)
+    if entry is None:
+        raise RuntimeError(f"there is no user {settings.username}")
+    uid, gid = int(entry[2]), int(entry[3])
+    home = root / "home" / settings.username
+    keyfiles = root / "var/tmp/oboro-input-sources"
+    keyfiles.mkdir(parents=True, exist_ok=True)
+    (keyfiles / "input-sources").write_text(
+        "[org/gnome/desktop/input-sources]\n"
+        f"sources={settings.gnome_sources_text}\n")
+    for directory in (home / ".config", home / ".config/dconf"):
+        directory.mkdir(exist_ok=True)
+        if os.geteuid() == 0:
+            os.chown(directory, uid, gid)
+    database = f"/home/{settings.username}/{USER_DCONF}"
+    try:
+        run(["chroot", root, "dconf", "compile", database, "/var/tmp/oboro-input-sources"])
+    finally:
+        for leftover in keyfiles.iterdir():
+            leftover.unlink()
+        keyfiles.rmdir()
+    if os.geteuid() == 0:
+        os.chown(home / USER_DCONF, uid, gid)
+    os.chmod(home / USER_DCONF, 0o600)
+    return True
+
+
 def apply_autologin(root: Path, settings: Settings) -> None:
     conf = root / "etc/gdm/custom.conf"
     text = conf.read_text() if conf.exists() else "# GDM configuration storage\n\n[daemon]\n"
@@ -508,6 +581,7 @@ def configure(root: Path, settings: Settings, password: str, run: Runner,
     apply_hostname(root, settings)
     progress("user")
     apply_user(root, settings, password, run)
+    apply_input_method(root, settings, run)
     apply_autologin(root, settings)
     progress("network")
     networks = apply_networks(root, settings, live_root=live_root)
@@ -614,6 +688,26 @@ def verify(root: Path, settings: Settings, password: str, run: Runner,
                "automatic login is not set up")
     else:
         expect("AutomaticLoginEnable=True" not in gdm, "automatic login is on although it was not chosen")
+
+    # The input method: installed, and in the user's own input sources the way
+    # GNOME will read them at the first login.
+    if settings.input_method:
+        expect(ibus_engine_exists(root, settings.input_method),
+               f"the input method {settings.input_method} is not installed")
+        database = root / "home" / settings.username / USER_DCONF
+        expect(database.is_file(), "the user has no input sources")
+        if database.is_file() and entry is not None:
+            home = f"/home/{settings.username}"
+            # Read without a session: dconf reads the database file itself.
+            have = run(["chroot", root, "runuser", "-u", settings.username, "--",
+                        "env", "-u", "XDG_RUNTIME_DIR", f"HOME={home}",
+                        f"XDG_CONFIG_HOME={home}/.config", "GSETTINGS_BACKEND=dconf",
+                        "gsettings", "get", "org.gnome.desktop.input-sources", "sources"],
+                       check=False).strip()
+            expect(have == settings.gnome_sources_text,
+                   f"the user's input sources are {have!r}, not {settings.gnome_sources_text!r}")
+            info = database.stat()
+            expect(info.st_uid == int(entry[2]), "the user's settings database is not theirs")
 
     # The machine's identity.
     machine_id = (root / "etc/machine-id").read_text().strip() if (root / "etc/machine-id").exists() else ""

@@ -130,6 +130,11 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String keyboardInputMethod(String language, String engine) {
+    return 'Damit Sie $language tippen können, wird auch die Eingabemethode $engine eingerichtet. Mit Super+Leertaste wechseln Sie zwischen ihr und der Belegung.';
+  }
+
+  @override
   String get timezoneTitle => 'Zeitzone';
 
   @override

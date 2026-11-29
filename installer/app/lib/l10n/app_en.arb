@@ -62,9 +62,20 @@
   "keyboardTestLabel": "Try your keyboard",
   "keyboardTestHint": "Type some letters, digits and special characters",
   "keyboardLatinCompanion": "English (US) is added beside {layout}, so that you can type user names and commands. Switch between them with Super+Space.",
+  "keyboardInputMethod": "To type {language}, the input method {engine} is set up as well. Switch between it and the layout with Super+Space.",
   "@keyboardLatinCompanion": {
     "placeholders": {
       "layout": {
+        "type": "String"
+      }
+    }
+  },
+  "@keyboardInputMethod": {
+    "placeholders": {
+      "language": {
+        "type": "String"
+      },
+      "engine": {
         "type": "String"
       }
     }
