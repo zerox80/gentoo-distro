@@ -122,11 +122,14 @@ them out.
 
 1. **Nothing is erased by default.** Erasing a disk that holds data needs a
    confirmation naming that exact disk. Erasing a disk that holds Windows needs
-   a second, separate confirmation.
+   a second, separate confirmation, and so does erasing a disk whose EFI system
+   partition may start a Windows on another disk.
 2. **Only the target disk is written.** Every other disk is switched to
    read-only at the block layer for the duration of the installation, so the
    kernel refuses the write whichever tool attempts it. The installer checks
-   that the kernel reports the block before it partitions anything.
+   that the kernel reports the block before it partitions anything. A disk
+   that the desktop has mounted is unmounted first; a disk in use by the
+   system or by the live medium is never offered.
 3. **An external disk is installed in isolated mode.** Its boot loader goes to
    its own EFI system partition, in the removable-media path, and no boot entry
    is written to the computer's firmware. The firmware variables are mounted
@@ -135,9 +138,12 @@ them out.
 4. **The boot loader never goes to an EFI system partition on another disk.**
 5. **A shared EFI system partition is never formatted, resized or deleted.**
    The installer adds its own directory. It does not touch `EFI/Microsoft` or
-   the fallback loader `EFI/BOOT/BOOTX64.EFI`. The partition's files and every
-   disk's partition table are backed up before the first write and kept in
-   `/var/lib/oboro-installer/backup` of the installed system.
+   the fallback loader `EFI/BOOT/BOOTX64.EFI`. The partition's files and the
+   partition tables of the disks (the target's must be readable) are backed up
+   before the first write, each run into a directory of its own, and kept in
+   `/var/lib/oboro-installer/backup` of the installed system. After a failed
+   installation they exist only in memory, in `/run/oboro-installer/backup`,
+   and are gone at the next start.
 6. **BitLocker volumes are never resized, formatted or replaced** in an
    installation next to Windows.
 7. **With BitLocker present, the user confirms they have the recovery key**
@@ -173,10 +179,20 @@ without the pages: disk, unpacking, extras, boot loader and the final check.
 It does not run the jobs for language, keyboard, user account and display
 manager; it creates its test user with a script instead. Those jobs and the
 pages themselves have been clicked through by hand in a VM, not by an
-automated test.
+automated test. The wizard's page logic is tested with real GTK widgets where
+a display is available (`installer/tests/test_wizard.py`); window mapping and
+transitions are not.
+
+Only one installer session runs at a time: the launcher holds a lock in
+`/run/oboro-installer` for the whole installation, and a second start only
+shows a notice. A session that was killed leaves its mounts and write
+protection in place; the next start undoes them. The wizard's messages are
+kept in `/run/oboro-installer/wizard.log`.
 
 Known limits:
 
+- Whole-disk and external installations need a disk of at least 20 GiB.
+  Installing next to what is there needs a GPT disk.
 - The ISO is not signed for Secure Boot. Turning Secure Boot off on a machine
   with BitLocker makes Windows ask for the recovery key at its next start.
 - Calamares' summary page does not list the disk plan; the wizard's last page
@@ -289,7 +305,9 @@ package there together with everything it needs, and its setup scripts run.
   settings are where one expects them.
 - **No administrator is needed and the system is not changed.** Everything
   lies in the home folder. A command or menu entry that already exists keeps
-  its place; the window says which commands were left out for that reason.
+  its place; the window says which commands were left out for that reason. A
+  menu entry or command you have edited or replaced is never overwritten or
+  removed; the window lists what was left.
 - **It is kept up to date.** A timer in the user's session updates each
   environment once a day with `apt` or `dnf`. A package that registers its
   publisher's package source in its setup script gets new versions this way;
@@ -302,7 +320,9 @@ package there together with everything it needs, and its setup scripts run.
   week later.
 - **Nothing is left behind.** Removing a package removes its menu entry,
   icons and commands; removing the last one of an environment removes the
-  environment and its image.
+  environment and its image. An environment in which a program is still
+  running stays until that program is closed; the daily update removes it
+  afterwards. A failed installation is undone, so it cannot block the next one.
 
 An environment is not a sandbox. A program in it can read and change the
 user's files like any other program the user starts. It cannot change the
