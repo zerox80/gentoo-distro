@@ -112,8 +112,9 @@ this repository writes to a physical disk.
     found. The series is chosen from the list of supported cards that NVIDIA
     ships with its driver: the current 595 series, or the 580 series for
     cards the current one has dropped (GeForce GTX 700 to 1000). The legacy
-    series is pinned so an update cannot replace it. Cards older than that
-    stay on the open-source driver.
+    series is pinned so an update cannot replace it. The current series
+    follows Gentoo, but only to a series that still supports the card (see
+    Updates). Cards older than that stay on the open-source driver.
 - **Software from other distributions.** "Package Installer" opens `.deb` and
   `.rpm` files. podman and Distrobox are installed for the packages that only
   work in the system they were made for; see below.
@@ -366,6 +367,15 @@ closing the window, logging out or restarting does not lose an update.
   restore point is only kept once the download worked: an attempt that fails
   early leaves none behind. `/home` is a separate subvolume and is never
   rolled back.
+- **The NVIDIA driver keeps to the card.** Before an update moves the NVIDIA
+  driver to a new series, the list of supported cards that NVIDIA ships with
+  that series is read from its `.run` file, which Portage downloads and checks
+  against Gentoo's checksums. If that series has moved the card to a legacy
+  branch, `/etc/portage/package.mask/oboro-nvidia-series` keeps the driver at
+  that branch and the app says so once. If the list cannot be read, the
+  driver stays where it is for this update and the next one checks again. A
+  look for updates downloads nothing for this; it decides only when the file
+  is already there.
 - **Who may do it.** Administrators at the machine start it without a
   password; anyone else is asked for an administrator's.
 - **Offline is not "up to date".** If the servers cannot be reached the app
@@ -397,6 +407,11 @@ Known limits:
 - Configuration files the user changed are left alone by Portage and not
   merged; the app does not mention them.
 - No desktop notification yet when updates are found.
+- The NVIDIA series check has been tested against NVIDIA's list format and
+  Makeself's layout as Gentoo's `unpacker.eclass` reads it, not against a
+  real `.run` file of a new series or a real NVIDIA card. Once the driver is
+  held, it stays held until the mask file is deleted, also if the card is
+  replaced.
 
 ## Scroll speed
 

@@ -6,7 +6,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from oboro_updater import service, snapshots, state  # noqa: E402
+from oboro_updater import nvidia, service, snapshots, state  # noqa: E402
 
 UUID = "99038f15-f694-4156-b8ea-bfe17924531d"
 KERNEL = "6.18.9-gentoo-dist-bin"
@@ -27,6 +27,10 @@ def paths(tmp_path, monkeypatch):
     monkeypatch.setattr(state, "BOOT_ID_FILE", boot_id)
     monkeypatch.setattr(service, "newest_kernel", lambda: KERNEL)
     monkeypatch.setattr(service, "running_kernel", lambda: KERNEL)
+    # No graphics card unless a test puts one in; the real /sys could have one.
+    monkeypatch.setattr(nvidia, "SYSFS", tmp_path / "sys")
+    monkeypatch.setattr(nvidia, "DOC_DIR", tmp_path / "usr/share/doc")
+    monkeypatch.setattr(nvidia, "MASK_FILE", tmp_path / "etc/portage/package.mask/oboro-nvidia-series")
     return tmp_path
 
 

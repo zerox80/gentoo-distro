@@ -17,7 +17,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import emerge, flatpak, snapshots, state
+from . import emerge, flatpak, nvidia, snapshots, state
 
 LOCK_FILE = Path("/run/oboro-updater/lock")
 DOWNLOAD_ATTEMPTS = 6
@@ -162,6 +162,12 @@ class Updater:
             if sync:
                 code, _ = self.run(["emerge", "--sync", "--quiet"])
                 synced = code == 0
+            # Before the list is worked out: a hold put in place here changes it.
+            try:
+                driver_notes, _ = self._keep_driver_series(fetch=False)
+            except OSError:
+                driver_notes = ["The NVIDIA driver could not be checked against the graphics card "
+                                "in this computer."]
             system, error = self._pending()
             if error:
                 system = []
@@ -173,7 +179,7 @@ class Updater:
                                    "Is this computer online?")
                 return self.status
 
-            notes = []
+            notes = list(driver_notes)
             code, output = self.run(flatpak.list_argv())
             if code == 0:
                 apps = flatpak.parse_updates(output)
@@ -253,7 +259,7 @@ class Updater:
                 return self.status
             state.STATE_FILE.unlink(missing_ok=True)
 
-            notes = []
+            notes = list(work.get("notes", []))
             system, error = self._pending()
             if error and not system:
                 notes.append("What is still pending could not be worked out.")
@@ -281,18 +287,32 @@ class Updater:
         state.write_json(state.STATE_FILE, work, mode=0o600)
         self.publish(snapshot=work["snapshot"])
 
+    def _download(self, attempts: int) -> tuple[int, str]:
+        for attempt in range(attempts):
+            code, output = self.run(emerge.fetch_argv(), self._progress("Downloading updates"))
+            if code == 0 or attempt + 1 == attempts:
+                return code, output
+            self.publish(message="Waiting for the network")
+            self.sleep(DOWNLOAD_RETRY_SECONDS)
+        return 1, ""
+
     def _phase_downloading(self, work: dict, resume: bool) -> None:
         self.publish(phase="downloading", message="Downloading updates", progress=None)
         # Right after a restart the network may not be up yet.
-        attempts = DOWNLOAD_ATTEMPTS if resume else 1
-        for attempt in range(attempts):
-            code, output = self.run(emerge.fetch_argv(), self._progress("Downloading updates"))
-            if code == 0:
-                self._prune_restore_points()
-                return
-            if attempt + 1 < attempts:
-                self.publish(message="Waiting for the network")
-                self.sleep(DOWNLOAD_RETRY_SECONDS)
+        code, output = self._download(DOWNLOAD_ATTEMPTS if resume else 1)
+        if code == 0:
+            # Once the network is known to work: the driver's new series may
+            # have to be downloaded to be checked.
+            notes, changed = self._keep_driver_series(fetch=True)
+            if notes:
+                work["notes"] = notes
+                state.write_json(state.STATE_FILE, work, mode=0o600)
+            if changed:
+                # The hold changes what is installed; fetch what that needs.
+                code, output = self._download(1)
+        if code == 0:
+            self._prune_restore_points()
+            return
         # Nothing was installed. The restore point taken for this attempt
         # describes the system as it still is, so it is not worth keeping;
         # otherwise every failed attempt would push an older one out.
@@ -327,6 +347,96 @@ class Updater:
         # A new kernel only starts once the boot menu knows about it.
         if Path("/boot/grub/grub.cfg").exists():
             self.run(["grub-mkconfig", "-o", "/boot/grub/grub.cfg"])
+
+    # --- the NVIDIA driver's series -------------------------------------------
+
+    def _portageq(self, args: list[str], pattern: str) -> str:
+        """The line of portageq's answer that matches; empty if there is none."""
+        code, output = self.run(["portageq", *args])
+        found = [l.strip() for l in output.splitlines() if re.match(pattern, l.strip())]
+        return found[-1] if code == 0 and found else ""
+
+    def _driver_version(self, query: str) -> str:
+        """'595.112.07-r2': installed (best_version) or what an update would
+        install (best_visible); empty if none."""
+        atom = self._portageq([query, "/", nvidia.PACKAGE], rf"^{re.escape(nvidia.PACKAGE)}-\d")
+        return atom[len(nvidia.PACKAGE) + 1:]
+
+    def _coming_list(self, version: str, fetch: bool) -> dict | None:
+        """NVIDIA's list of supported cards for a driver version, or None."""
+        distdir = self._portageq(["envvar", "DISTDIR"], r"^/\S*$")
+        if not distdir:
+            return None
+        path = nvidia.run_file(Path(distdir), version)
+        if path is None and fetch:
+            # NVIDIA's own file, also when a ready-made package would be used:
+            # the list is in it, and Portage checks it against the checksums
+            # in Gentoo's signed repository.
+            self.run(["emerge", "--fetchonly", "--oneshot", "--nodeps", "--usepkg=n",
+                      "--getbinpkg=n", "--color=n", f"={nvidia.PACKAGE}-{version}"],
+                     self._progress("Downloading updates"))
+            path = nvidia.run_file(Path(distdir), version)
+        return nvidia.parse_list(nvidia.list_from_run(path)) if path else None
+
+    def _keep_driver_series(self, fetch: bool) -> tuple[list[str], bool]:
+        """Keeps an update from moving the NVIDIA driver to a series that no
+        longer supports the graphics card in this computer (see nvidia.py).
+
+        ``fetch``: the new series' file may be downloaded to be checked.
+        Returns what the user should be told, and whether the mask changed,
+        which changes what an update installs.
+        """
+        cards = nvidia.display_cards()
+        if not cards:
+            return [], False
+        # A hold made without a check is lifted: it is checked again now.
+        changed = nvidia.lift_provisional()
+        notes: list[str] = []
+        # A card's legacy branch can be newer than the installed series; that
+        # series is then checked in the next round. The ceiling falls each time.
+        for _ in range(4):
+            installed = self._driver_version("best_version")
+            coming = self._driver_version("best_visible")
+            if not installed or not coming:
+                break
+            have, new = nvidia.series(installed), nvidia.series(coming)
+            if new <= have:
+                break
+            supported = self._coming_list(coming, fetch)
+            if supported is None and not fetch:
+                notes.append(f"Before the NVIDIA driver moves to its {new} series, the update "
+                             "checks that NVIDIA still supports the graphics card in this computer.")
+                break
+            if supported is None:
+                nvidia.write_hold(
+                    f">={nvidia.PACKAGE}-{have + 1}",
+                    [f"Whether NVIDIA's {new} driver series supports the graphics",
+                     "card in this computer could not be checked. The updater checks again",
+                     "the next time it looks for updates."],
+                    provisional=True)
+                notes.append(f"The NVIDIA driver stays on its {have} series for now: whether its "
+                             f"{new} series still supports the graphics card in this computer "
+                             "could not be checked. This is tried again at the next update.")
+                changed = True
+                break
+            hold = nvidia.decide(supported, nvidia.installed_list(installed), cards, have, new)
+            if hold is None:
+                break                       # the new series supports the card: it may come
+            if hold.last_series is None:
+                why = (f"NVIDIA's list for its {new} series does not name the {hold.card} "
+                       "in this computer")
+                last = "NVIDIA's list does not name it."
+            else:
+                why = f"its {new} series no longer supports the {hold.card} in this computer"
+                last = f"NVIDIA names {hold.last_series} as its last series."
+            nvidia.write_hold(hold.atom, [f"NVIDIA's {new} driver series does not support the",
+                                          f"{hold.card} (PCI id {hold.pci_id}) in this computer.",
+                                          last])
+            kept = hold.ceiling - 1
+            notes.append(f"The NVIDIA driver stays on its {kept} series: {why}." if kept == have else
+                         f"The NVIDIA driver goes no further than its {kept} series: {why}.")
+            changed = True
+        return notes, changed
 
     # --- restore points -------------------------------------------------------
 
