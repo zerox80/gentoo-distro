@@ -119,6 +119,10 @@ grep -q 'keymaps/i386/qwertz/de' <<<"$contents" ||
     { echo "$initramfs has no console keymaps" >&2; exit 1; }
 grep -q 'libtss2-esys' <<<"$contents" ||
     { echo "$initramfs cannot ask a TPM for the key" >&2; exit 1; }
+# Started from a unified kernel image, the initramfs extends PCR 11 with
+# "enter-initrd" before it opens the disk; that is the value the TPM checks.
+grep -q 'systemd-pcrphase-initrd.service' <<<"$contents" ||
+    { echo "$initramfs does not mark its phase in PCR 11" >&2; exit 1; }
 
 # --- live initramfs --------------------------------------------------------
 # A second initramfs that can find and mount the squashfs on the ISO. The

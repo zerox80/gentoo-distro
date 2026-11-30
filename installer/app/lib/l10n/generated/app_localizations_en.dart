@@ -38,6 +38,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stepDisk => 'Disk';
 
   @override
+  String get stepEncryption => 'Encryption';
+
+  @override
+  String get encryptionSubtitle =>
+      'Choose whether your files are encrypted, and how the system is opened at every start.';
+
+  @override
   String get stepSoftware => 'Software';
 
   @override
@@ -269,6 +276,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your files can then only be read with a password, which is asked for at every start. They stay safe if the computer is lost or stolen.';
 
   @override
+  String get encryptionNoneTitle => 'Do not encrypt';
+
+  @override
+  String get encryptionNoneBody =>
+      'Whoever has the disk can read your files, for example after taking it out of the computer.';
+
+  @override
+  String get encryptionPasswordTitle => 'With a password at every start';
+
+  @override
   String get encryptNoRoom =>
       'There is no room for an encrypted system here: it needs 2 GiB more, for a start partition of its own.';
 
@@ -281,6 +298,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get encryptWarning =>
       'Without this password nobody can read the files again, not even you. Write it down and keep it in a safe place.';
+
+  @override
+  String get tpmUnlockTitle => 'Open with this computer’s TPM';
+
+  @override
+  String get tpmUnlockBody =>
+      'The system then starts without the password, as long as Secure Boot stays on and nothing about the start changes. The password is asked for again if the disk goes into another computer or something about the start changes. Whoever has the computer gets as far as the login, so give your account a good password.';
+
+  @override
+  String get tpmUnlockAutologin => 'Automatic login stays off.';
 
   @override
   String get errorPassphraseEmpty => 'Enter a password for the disk.';
@@ -307,6 +334,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get summaryEncryptionOn =>
       'On: the disk’s password is asked for at every start';
+
+  @override
+  String get summaryEncryptionTpm =>
+      'On: opened by this computer’s TPM; the password is asked for once, at the first start';
 
   @override
   String get recommended => 'Recommended';
@@ -557,6 +588,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get autologinHelp =>
       'Starts the desktop without asking for the password. Anyone with access to this computer can then use it.';
+
+  @override
+  String get autologinTpmOff =>
+      'Off while the TPM opens the disk: otherwise anyone who switches the computer on would reach your files.';
 
   @override
   String get errorUsernameEmpty => 'Enter a user name.';
@@ -846,11 +881,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get doneBody =>
-      'Restart the computer and remove the installation medium to start your new system.';
+      'Shut the computer down. Once it is off, remove the installation medium (USB stick or DVD). Then switch it on: your new system starts.';
+
+  @override
+  String get doneTpm =>
+      'At the first start, the disk’s password is asked for once more. After that, this computer’s TPM opens the system by itself.';
 
   @override
   String get doneIsolatedBody =>
-      'To use it, start a computer from this disk: choose it in the computer’s boot menu. The disks inside this computer were not changed.';
+      'Shut the computer down. Once it is off, remove the installation medium you started from (USB stick or DVD), but not this disk. To use the new system, start a computer from this disk: choose it in the computer’s boot menu. The disks inside this computer were not changed.';
 
   @override
   String get doneVerified =>
@@ -862,6 +901,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String summarySecureBootOn(String distro) {
     return 'Stays on. At the first start you let $distro in once, with a code shown at the end.';
+  }
+
+  @override
+  String summarySecureBootOff(String distro) {
+    return 'Off. $distro starts without it. The last page says what to do should you switch it on one day.';
   }
 
   @override
@@ -888,7 +932,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secureBootWriteDown =>
-      'Write the code down before you restart. It is shown only here.';
+      'Write the code down before you shut down. It is shown only here.';
 
   @override
   String get secureBootMissed =>
@@ -913,7 +957,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get restartNow => 'Restart Now';
+  String secureBootOff(String distro, String file) {
+    return 'Secure Boot is off on this computer, and $distro starts without it. Should you switch it on one day, the next start says “Verification failed” once: press Enter, choose “Enroll key from disk” and the file $file, then “Continue” and “Yes”.';
+  }
+
+  @override
+  String get shutDownNow => 'Shut Down Now';
 
   @override
   String get keepExploring => 'Keep Exploring';

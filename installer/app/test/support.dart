@@ -60,11 +60,10 @@ Future<void> toSummary(InstallerState state, FakeClock clock, {String disk = '/d
   }
   state.selectDisk(disk);
   if (choice != null) state.selectChoice(choice);
-  clock.pass();
-  state.next();
-  if (state.step == WizardStep.software) {
+  // Encryption (left off) and the optional software, as far as the account.
+  while (state.step != WizardStep.account) {
     clock.pass();
-    state.next();
+    if (!state.next()) break;
   }
   state.updateAccount((a) {
     a.setFullname('Jana Müller');

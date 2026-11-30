@@ -103,7 +103,18 @@ class FakeBtrfs:
             shutil.copytree(source, target, symlinks=True)
         elif argv[:3] == ["btrfs", "subvolume", "delete"]:
             shutil.rmtree(argv[-1], ignore_errors=True)
-        return 0, ""                        # mount, umount, sync, grub-editenv
+        elif command == snapshots.SECUREBOOT_TOOL and argv[1] == "restore-uki":
+            # The newest kernel, as an image of its own for the restore point.
+            image = snapshots.BOOT / snapshots.RESTORE_DIR / argv[2] / f"oboro-{KERNEL}.efi"
+            image.parent.mkdir(parents=True, exist_ok=True)
+            image.write_text(f"image of {KERNEL} for {argv[3]}")
+            return 0, f"{image}\n"
+        elif command == snapshots.SECUREBOOT_TOOL and argv[1] == "unpack-uki":
+            version = Path(argv[2]).name[len("oboro-"):-len(".efi")]
+            (snapshots.BOOT / f"kernel-{version}").write_text("kernel from the image")
+            (snapshots.BOOT / f"initramfs-{version}.img").write_text("initramfs from the image")
+            return 0, f"{version}\n"
+        return 0, ""                        # mount, umount, sync, grub-editenv, secureboot refresh
 
 
 @pytest.fixture

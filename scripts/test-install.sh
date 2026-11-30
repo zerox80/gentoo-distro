@@ -47,7 +47,11 @@
 #           system is installed to be opened with it. The first start is given
 #           the password and must bind the volume to the TPM; a second start is
 #           given no password at all and must reach the desktop, opened by the
-#           TPM. Its self-test also checks that the boot menu is locked.
+#           TPM. Its self-test also checks that the system started from a
+#           signed kernel image and that the TPM refuses once it runs. A third
+#           start follows an edit of the unencrypted /boot (init=/bin/sh in
+#           every boot entry, scripts/tamper-boot-menu.py): it must be the
+#           ordinary one, with nothing of the edit in the kernel's command line.
 #   --dev   lay the working tree's installer and system files over the ones on
 #           the ISO, for the installation and again for the installed system's
 #           self-test, to try a change without rebuilding. A result with --dev says
@@ -81,7 +85,7 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-[ -n "$scenario" ] || { sed -n '2,58p' "$0" >&2; exit 2; }
+[ -n "$scenario" ] || { sed -n '2,62p' "$0" >&2; exit 2; }
 if [ -n "$tpm" ] && { [ -z "$passphrase" ] || [ "$firmware" != secure-boot ]; }; then
     echo "--tpm needs --encrypt and --secure-boot" >&2; exit 2
 fi
@@ -199,6 +203,7 @@ VM_ARGS+=(-name "${DISTRO_ID}-installed-$scenario")
 [ "$scenario" = isolated ] || add_windows
 case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
 vm_credential distro.selftest tester
+[ -z "$tpm" ] || vm_credential distro.greeter 1      # no automatic login with the TPM
 vm_credential distro.expect "$system"
 if [ -n "$passphrase" ]; then
     vm_credential cryptsetup.passphrase "$passphrase"
@@ -241,6 +246,7 @@ if [ -n "$tpm" ]; then
     [ "$scenario" = isolated ] || add_windows
     case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
     vm_credential distro.selftest tester
+    vm_credential distro.greeter 1
     vm_credential distro.expect "$system"
     vm_credential distro.encrypted "${keymap:-us}"
     vm_credential distro.secureboot "${firmware_keys:-on}"
@@ -257,6 +263,40 @@ if [ -n "$tpm" ]; then
     echo "    opened by the TPM: $VM_RESULT after ${VM_ELAPSED}s"
     [ "$VM_RESULT" = pass ] ||
         { echo "    (a start that waits at the password prompt means the TPM did not give out the key)"; exit 1; }
+
+    # --- 3c. what anyone with the switched-off computer could do ---------------
+    # /boot is not encrypted: GRUB has to read it first. Every boot entry in
+    # grub.cfg gets "init=/bin/sh oboro.attack=1"; with a bare kernel that is a
+    # shell on the disk the TPM just opened. The kernel images carry their own
+    # command line, so the start must be the ordinary one: opened by the TPM,
+    # the desktop up, the self-test passing and finding nothing of it in
+    # /proc/cmdline. Had it worked, there would be a shell and no self-test.
+    echo ">>> [$scenario] adding init=/bin/sh to the boot menu on the unencrypted /boot, then starting"
+    case "$scenario" in alongside|shrink-*) disk=windows.img ;; *) disk=target.img ;; esac
+    in_tools python3 scripts/tamper-boot-menu.py "$work/$disk" | sed 's/^/    /'
+    vm_args "$work" "$firmware"
+    VM_ARGS+=(-name "${DISTRO_ID}-installed-attack-$scenario")
+    [ "$scenario" = isolated ] || add_windows
+    case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
+    vm_credential distro.selftest tester
+    vm_credential distro.greeter 1
+    vm_credential distro.expect "$system"
+    vm_credential distro.encrypted "${keymap:-us}"
+    vm_credential distro.secureboot "${firmware_keys:-on}"
+    vm_credential distro.tpm opened
+    vm_credential distro.attack cmdline
+    if [ "$dev" = 1 ]; then vm_overlay "$work"; fi
+    vm_tpm "$work"
+    vm_start "$work"
+    vm_wait "$work" 600 DISTRO-SELFTEST
+    [ "$VM_RESULT" != pass ] || sleep 12
+    vm_screenshot "$work" installed-attack
+    vm_report "$work" DISTRO-SELFTEST | sed 's/^/    /'
+    vm_stop
+    cp "$work/serial.log" "$work/serial-installed-attack.log"
+    echo "    edited boot menu: $VM_RESULT after ${VM_ELAPSED}s"
+    [ "$VM_RESULT" = pass ] ||
+        { echo "    (no self-test: the edited menu may have started a shell on the opened disk; see the screenshot)"; exit 1; }
 fi
 
 # --- 4. the Windows disk after running next to it ---------------------------

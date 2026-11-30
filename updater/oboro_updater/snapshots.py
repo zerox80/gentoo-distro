@@ -15,6 +15,13 @@ read without the password; the snapshot's /boot is then empty. There each
 restore point keeps a copy of the kernel it was taken with under
 /boot/oboro-restore/<name>, its boot entry starts that, and keeping it puts
 that kernel back in place of the newer ones its modules do not fit.
+
+A system the TPM opens starts from signed unified kernel images, whose
+command line (with the subvolume to start) is part of the signature. There a
+restore point keeps an image of its own, made when it is taken with the
+kernel of that moment and its subvolume (secureboot restore-uki), and its boot
+entry chainloads that. Keeping it unpacks the kernel and initramfs again and
+has the system's images made anew (secureboot unpack-uki, refresh).
 """
 from __future__ import annotations
 
@@ -33,6 +40,11 @@ SUBMENU_ID = "oboro-restore"
 # The running system's /boot; on a partition of its own when encrypted.
 BOOT = Path("/boot")
 RESTORE_DIR = "oboro-restore"
+# The tool that signs the boot chain and makes unified kernel images, and
+# what it was set up with.
+SECUREBOOT_TOOL = "/usr/libexec/distro/secureboot"
+SECUREBOOT_CONFIG = Path("/etc/oboro/secureboot/config")
+UKI_PATTERN = re.compile(r"^oboro-.+\.efi$")
 # Updater files that describe the moment of the snapshot, not the restore point.
 LEFTOVERS = ("var/lib/oboro-updater/state.json",)
 
@@ -115,11 +127,27 @@ def boot_files(names: list[str]) -> tuple[str, list[str]] | None:
     return kernel, initrds
 
 
+def uki_mode(config: Path | None = None) -> bool:
+    """Whether the system starts from unified kernel images (secureboot install --uki)."""
+    try:
+        text = (config or SECUREBOOT_CONFIG).read_text()
+    except OSError:
+        return False
+    return any(line.strip() == "UKI=yes" for line in text.splitlines())
+
+
+def uki_file(names: list[str]) -> str | None:
+    """The kernel image in a restore point's directory, if there is one."""
+    found = sorted(n for n in names if UKI_PATTERN.match(n))
+    return found[-1] if found else None
+
+
 def custom_cfg(uuid: str, entries: list[dict], args: list[str], boot_uuid: str | None = None) -> str:
     """GRUB's custom.cfg with one boot entry per restore point, newest first.
-    ``entries``: {"name", "kernel", "initrds"}. With ``boot_uuid`` the kernels
-    are on that /boot partition, under oboro-restore/<name>; otherwise in the
-    snapshot itself."""
+    ``entries``: {"name", "kernel", "initrds"}, or {"name", "uki"} for a
+    signed kernel image that carries its own command line. With ``boot_uuid``
+    the kernels are on that /boot partition, under oboro-restore/<name>;
+    otherwise in the snapshot itself."""
     lines = ["# Written by the Oboro OS updater; replaced whenever restore points change."]
     if not entries:
         return lines[0] + "\n"
@@ -138,11 +166,15 @@ def custom_cfg(uuid: str, entries: list[dict], args: list[str], boot_uuid: str |
             f'menuentry "Before the update of {label(entry["name"])}" --unrestricted --id oboro-{entry["name"]} {{',
             *(f"    insmod {m}" for m in modules),
             f"    search --no-floppy --fs-uuid --set=root {search}",
-            f"    linux {base}/{entry['kernel']} root=UUID={uuid} ro rootflags=subvol={subvol} "
-            + " ".join(args),
         ]
-        if entry["initrds"]:
-            lines.append("    initrd " + " ".join(f"{base}/{i}" for i in entry["initrds"]))
+        if entry.get("uki"):
+            # The image knows its subvolume; nothing is passed to it.
+            lines.append(f"    chainloader {base}/{entry['uki']}")
+        else:
+            lines.append(f"    linux {base}/{entry['kernel']} root=UUID={uuid} ro rootflags=subvol={subvol} "
+                         + " ".join(args))
+            if entry["initrds"]:
+                lines.append("    initrd " + " ".join(f"{base}/{i}" for i in entry["initrds"]))
         lines.append("}")
     lines.append("}")
     return "\n".join(lines) + "\n"
@@ -205,7 +237,11 @@ class Snapshots:
 
     def _copy_kernel(self, name: str) -> None:
         """Keep the kernel the restore point was taken with on /boot, where
-        GRUB reads it without the disk's password."""
+        GRUB reads it without the disk's password. With unified kernel images:
+        an image of its own, made for the restore point's subvolume."""
+        if uki_mode():
+            self._do([SECUREBOOT_TOOL, "restore-uki", name, f"{SNAPSHOTS}/{name}"])
+            return
         files = boot_files([p.name for p in BOOT.iterdir()])
         if not files:
             raise SnapshotError("there is no kernel in /boot to keep with the restore point")
@@ -223,9 +259,14 @@ class Snapshots:
         back into /boot, kernels whose modules the kept system does not have
         go, and the boot menu is made again."""
         source = BOOT / RESTORE_DIR / name
+        uki = uki_mode()
         if source.is_dir():
             for file in source.iterdir():
-                if re.match(r"^(kernel|vmlinuz)-|^(initramfs|initrd\.img)-", file.name):
+                if uki and UKI_PATTERN.match(file.name):
+                    # Its kernel and initramfs; the system's images are made
+                    # anew below, with the system's own command line.
+                    self._do([SECUREBOOT_TOOL, "unpack-uki", file])
+                elif re.match(r"^(kernel|vmlinuz)-|^(initramfs|initrd\.img)-", file.name):
                     shutil.copy2(file, BOOT / file.name)
         modules = top / "@/lib/modules"
         present = {p.name for p in modules.iterdir()} if modules.is_dir() else set()
@@ -236,6 +277,8 @@ class Snapshots:
                 file.unlink()
                 for initrd in (f"initramfs-{version}.img", f"initrd.img-{version}"):
                     (BOOT / initrd).unlink(missing_ok=True)
+        if uki:
+            self._do([SECUREBOOT_TOOL, "refresh"])
         self._do(["grub-mkconfig", "-o", str(BOOT / "grub/grub.cfg")])
 
     def _names(self, top: Path) -> list[str]:
@@ -248,10 +291,19 @@ class Snapshots:
         # update, and an OSError would pass them all and end the run half done.
         try:
             partition = self.boot_partition()
+            uki = uki_mode() and partition is not None
             entries = []
             for name in sorted((n for n in self._names(top) if n.startswith(PREFIX)), reverse=True):
                 boot = BOOT / RESTORE_DIR / name if partition else top / SNAPSHOTS / name / "boot"
-                files = boot_files([p.name for p in boot.iterdir()]) if boot.is_dir() else None
+                names = [p.name for p in boot.iterdir()] if boot.is_dir() else []
+                if uki:
+                    # Only an image made for the restore point: a bare kernel
+                    # kept from before cannot start any more.
+                    image = uki_file(names)
+                    if image:
+                        entries.append({"name": name, "uki": image})
+                    continue
+                files = boot_files(names) if names else None
                 if files:
                     entries.append({"name": name, "kernel": files[0], "initrds": files[1]})
             args = kernel_args(CMDLINE_FILE.read_text())

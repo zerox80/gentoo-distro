@@ -51,7 +51,7 @@ class FakeBackend implements Backend {
   Json? installedSettings;
   String? installedPassword;
   String? installedPassphrase;
-  bool rebooted = false;
+  bool poweredOff = false;
   bool closed = false;
 
   Json _read(String name) => (jsonDecode(File('${fixtures.path}/$name').readAsStringSync()) as Map).cast();
@@ -188,7 +188,7 @@ class FakeBackend implements Backend {
       ];
 
   @override
-  Future<void> reboot() async => rebooted = true;
+  Future<void> powerOff() async => poweredOff = true;
 
   @override
   Future<void> close() async => closed = true;

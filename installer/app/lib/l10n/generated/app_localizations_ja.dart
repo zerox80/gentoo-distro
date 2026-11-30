@@ -36,6 +36,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get stepDisk => 'ディスク';
 
   @override
+  String get stepEncryption => '暗号化';
+
+  @override
+  String get encryptionSubtitle => 'ファイルを暗号化するかどうかと、起動のたびにシステムを開く方法を選んでください。';
+
+  @override
   String get stepSoftware => 'ソフトウェア';
 
   @override
@@ -261,6 +267,15 @@ class AppLocalizationsJa extends AppLocalizations {
       'ファイルは起動のたびに求められるパスワードがなければ読めなくなります。コンピューターをなくしたり盗まれたりしても守られます。';
 
   @override
+  String get encryptionNoneTitle => '暗号化しない';
+
+  @override
+  String get encryptionNoneBody => 'ディスクを手にした人は、たとえばコンピューターから取り外してファイルを読めます。';
+
+  @override
+  String get encryptionPasswordTitle => '起動のたびにパスワード';
+
+  @override
   String get encryptNoRoom =>
       'ここには暗号化されたシステムを置く場所がありません。専用の起動パーティションのために、あと 2 GiB 必要です。';
 
@@ -273,6 +288,16 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get encryptWarning =>
       'このパスワードがないと、あなたも含めて誰もファイルを読めなくなります。書き留めて安全な場所に保管してください。';
+
+  @override
+  String get tpmUnlockTitle => 'このコンピューターの TPM でロックを解除';
+
+  @override
+  String get tpmUnlockBody =>
+      'セキュアブートがオンのままで起動に変化がない限り、システムはパスワードなしで起動します。ディスクを別のコンピューターに移したり、起動に変化があったりすると、再びパスワードを求めます。コンピューターを手にした人はログイン画面まで進めるため、アカウントには強いパスワードを設定してください。';
+
+  @override
+  String get tpmUnlockAutologin => '自動ログインはオフのままです。';
 
   @override
   String get errorPassphraseEmpty => 'ディスクのパスワードを入力してください。';
@@ -297,6 +322,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get summaryEncryptionOn => 'オン: 起動のたびにディスクのパスワードを求めます';
+
+  @override
+  String get summaryEncryptionTpm =>
+      'オン: このコンピューターの TPM がロックを解除します。パスワードは最初の起動時に一度だけ求めます';
 
   @override
   String get recommended => '推奨';
@@ -544,6 +573,10 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get autologinHelp =>
       'パスワードを求めずにデスクトップを起動します。このコンピューターに触れられる人は誰でも使えるようになります。';
+
+  @override
+  String get autologinTpmOff =>
+      'TPM がディスクのロックを解除する間はオフです。そうしないと、コンピューターの電源を入れた人が誰でもファイルにアクセスできてしまいます。';
 
   @override
   String get errorUsernameEmpty => 'ユーザー名を入力してください。';
@@ -821,11 +854,16 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get doneBody => 'コンピューターを再起動し、インストールメディアを取り外して、新しいシステムを起動してください。';
+  String get doneBody =>
+      'コンピューターをシャットダウンしてください。電源が切れたら、インストールメディア（USB メモリーまたは DVD）を取り外し、もう一度電源を入れると新しいシステムが起動します。';
+
+  @override
+  String get doneTpm =>
+      '最初の起動時に、ディスクのパスワードをもう一度だけ求めます。その後は、このコンピューターの TPM が自動でシステムのロックを解除します。';
 
   @override
   String get doneIsolatedBody =>
-      '使うには、コンピューターの起動メニューでこのディスクを選んで起動してください。このコンピューターの内蔵ディスクは変更されていません。';
+      'コンピューターをシャットダウンしてください。電源が切れたら、起動に使ったインストールメディア（USB メモリーまたは DVD）を取り外してください。このディスクは取り外さないでください。新しいシステムを使うには、コンピューターの起動メニューでこのディスクを選んで起動してください。このコンピューターの内蔵ディスクは変更されていません。';
 
   @override
   String get doneVerified => 'すべての設定を確認し、ほかのディスクはすべてまったく変わっていません。';
@@ -836,6 +874,11 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String summarySecureBootOn(String distro) {
     return 'オンのままです。初回起動時に一度だけ、最後に表示されるコードで $distro を許可します。';
+  }
+
+  @override
+  String summarySecureBootOff(String distro) {
+    return 'オフです。$distro はなくても起動します。将来オンにする場合の手順は最後のページに表示されます。';
   }
 
   @override
@@ -860,7 +903,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get secureBootStepReboot => '「Reboot」を選びます。';
 
   @override
-  String get secureBootWriteDown => '再起動する前にコードを書き留めてください。コードはここにしか表示されません。';
+  String get secureBootWriteDown =>
+      'シャットダウンする前にコードを書き留めてください。コードはここにしか表示されません。';
 
   @override
   String get secureBootMissed =>
@@ -884,7 +928,12 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get restartNow => '今すぐ再起動';
+  String secureBootOff(String distro, String file) {
+    return 'このコンピューターではセキュアブートがオフで、$distro はなくても起動します。将来オンにした場合、次回の起動時に一度だけ「Verification failed」と表示されます: Enter キーを押し、「Enroll key from disk」とファイル $file を選び、続けて「Continue」と「Yes」を選びます。';
+  }
+
+  @override
+  String get shutDownNow => '今すぐシャットダウン';
 
   @override
   String get keepExploring => 'このまま試す';

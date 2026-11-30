@@ -1,3 +1,8 @@
 # Oboro OS defaults. Compiled by build/configure-rootfs.sh.
 [org.gnome.shell]
 favorite-apps=['org.chromium.Chromium.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Console.desktop', 'org.gnome.Software.desktop', 'org.gnome.Settings.desktop']
+
+# GDX Dock: out of the way of a window in full screen (a video, a game, a
+# presentation). Its settings can still show it there.
+[org.gnome.shell.extensions.gdx-dock]
+show-in-fullscreen=false

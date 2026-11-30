@@ -38,6 +38,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get stepDisk => 'القرص';
 
   @override
+  String get stepEncryption => 'التشفير';
+
+  @override
+  String get encryptionSubtitle =>
+      'اختر ما إذا كانت ملفاتك ستُشفَّر، وكيف يُفتح النظام عند كل تشغيل.';
+
+  @override
   String get stepSoftware => 'البرمجيات';
 
   @override
@@ -265,6 +272,16 @@ class AppLocalizationsAr extends AppLocalizations {
       'لن يمكن قراءة ملفاتك عندها إلا بكلمة مرور تُطلب عند كل تشغيل. وتبقى محمية إذا فُقد الحاسوب أو سُرق.';
 
   @override
+  String get encryptionNoneTitle => 'بلا تشفير';
+
+  @override
+  String get encryptionNoneBody =>
+      'يستطيع من يحوز القرص قراءة ملفاتك، مثلًا بعد نزعه من الحاسوب.';
+
+  @override
+  String get encryptionPasswordTitle => 'بكلمة مرور عند كل تشغيل';
+
+  @override
   String get encryptNoRoom =>
       'لا توجد هنا مساحة لنظام مشفّر: يحتاج إلى 2 غيبيبايت إضافية لقسم إقلاع خاص به.';
 
@@ -277,6 +294,16 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get encryptWarning =>
       'بدون كلمة المرور هذه لن يتمكن أحد من قراءة الملفات مرة أخرى، ولا حتى أنت. دوّنها واحفظها في مكان آمن.';
+
+  @override
+  String get tpmUnlockTitle => 'فتح القفل بشريحة TPM في هذا الحاسوب';
+
+  @override
+  String get tpmUnlockBody =>
+      'سيبدأ النظام عندها دون كلمة المرور، ما دام الإقلاع الآمن مفعّلًا ولم يتغير شيء في بدء التشغيل. وتُطلب كلمة المرور من جديد إذا نُقل القرص إلى حاسوب آخر أو تغيّر شيء في بدء التشغيل. ومن يحوز الحاسوب يصل إلى شاشة تسجيل الدخول، لذا اختر كلمة مرور جيدة لحسابك.';
+
+  @override
+  String get tpmUnlockAutologin => 'يبقى تسجيل الدخول التلقائي معطّلًا.';
 
   @override
   String get errorPassphraseEmpty => 'أدخل كلمة مرور للقرص.';
@@ -302,6 +329,10 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get summaryEncryptionOn => 'مفعّل: تُطلب كلمة مرور القرص عند كل تشغيل';
+
+  @override
+  String get summaryEncryptionTpm =>
+      'مفعّل: تفتح شريحة TPM في هذا الحاسوب القفل؛ وتُطلب كلمة المرور مرة واحدة فقط عند أول تشغيل';
 
   @override
   String get recommended => 'موصى به';
@@ -552,6 +583,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get autologinHelp =>
       'يبدأ سطح المكتب دون طلب كلمة المرور. عندها يمكن لأي شخص يصل إلى هذا الحاسوب أن يستخدمه.';
+
+  @override
+  String get autologinTpmOff =>
+      'معطّل ما دامت شريحة TPM تفتح قفل القرص: وإلا لوصل كل من يشغّل الحاسوب إلى ملفاتك.';
 
   @override
   String get errorUsernameEmpty => 'اكتب اسم مستخدم.';
@@ -844,11 +879,15 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get doneBody =>
-      'أعد تشغيل الحاسوب وانزع وسيط التثبيت لبدء نظامك الجديد.';
+      'أوقف تشغيل الحاسوب. بعد أن ينطفئ، انزع وسيط التثبيت (ذاكرة USB أو قرص DVD)، ثم شغّله من جديد ليبدأ نظامك الجديد.';
+
+  @override
+  String get doneTpm =>
+      'عند أول تشغيل تُطلب كلمة مرور القرص مرة أخرى. وبعد ذلك تفتح شريحة TPM في هذا الحاسوب قفل النظام من تلقاء نفسها.';
 
   @override
   String get doneIsolatedBody =>
-      'لاستخدامه، أقلِع حاسوبًا من هذا القرص باختياره في قائمة إقلاع الحاسوب. لم تتغيّر أقراص هذا الحاسوب الداخلية.';
+      'أوقف تشغيل الحاسوب. بعد أن ينطفئ، انزع وسيط التثبيت الذي أقلعت منه (ذاكرة USB أو قرص DVD)، لكن لا تنزع هذا القرص. لاستخدام النظام الجديد، أقلِع حاسوبًا من هذا القرص باختياره في قائمة إقلاع الحاسوب. لم تتغيّر أقراص هذا الحاسوب الداخلية.';
 
   @override
   String get doneVerified =>
@@ -860,6 +899,11 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String summarySecureBootOn(String distro) {
     return 'يبقى مفعّلًا. عند أول تشغيل تسمح لـ $distro مرة واحدة برمز يظهر في النهاية.';
+  }
+
+  @override
+  String summarySecureBootOff(String distro) {
+    return 'معطّل. يعمل $distro بدونه. تذكر الصفحة الأخيرة ما يجب فعله إن فعّلته يومًا.';
   }
 
   @override
@@ -885,7 +929,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get secureBootWriteDown =>
-      'دوّن الرمز قبل إعادة التشغيل. فهو لا يظهر إلا هنا.';
+      'دوّن الرمز قبل إيقاف التشغيل. فهو لا يظهر إلا هنا.';
 
   @override
   String get secureBootMissed =>
@@ -909,7 +953,12 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get restartNow => 'إعادة التشغيل الآن';
+  String secureBootOff(String distro, String file) {
+    return 'الإقلاع الآمن معطّل على هذا الحاسوب، ويعمل $distro بدونه. إن فعّلته يومًا، يظهر عند التشغيل التالي مرة واحدة «Verification failed»: اضغط Enter، واختر «Enroll key from disk» والملف $file، ثم «Continue» و«Yes».';
+  }
+
+  @override
+  String get shutDownNow => 'إيقاف التشغيل الآن';
 
   @override
   String get keepExploring => 'متابعة الاستكشاف';

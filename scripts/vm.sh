@@ -115,8 +115,11 @@ vm_overlay() {
 # kept in $workdir/tpm, so that what Windows sealed in it survives a reboot.
 # Call after vm_args; the emulator ends when the VM does.
 vm_tpm() {
-    local work=$1 pid
-    mkdir -p "$work/tpm"
+    local work pid
+    mkdir -p "$1/tpm"
+    # By its full path: other checkouts run the same tests with the same
+    # relative work directory, and their emulators are not ours to end.
+    work=$(realpath "$1")
     # An emulator of the last start may still hold the state (it ends only
     # when it sees QEMU go): a second one could not lock it and would leave
     # no socket for QEMU.

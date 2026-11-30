@@ -39,6 +39,7 @@ abstract class Backend {
   Stream<InstallEvent> get events;
 
   Future<List<String>> log();
-  Future<void> reboot();
+  /// Switch the computer off, at the end; the installation medium comes out then.
+  Future<void> powerOff();
   Future<void> close();
 }

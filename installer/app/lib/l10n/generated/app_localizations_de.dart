@@ -38,6 +38,13 @@ class AppLocalizationsDe extends AppLocalizations {
   String get stepDisk => 'Datenträger';
 
   @override
+  String get stepEncryption => 'Verschlüsselung';
+
+  @override
+  String get encryptionSubtitle =>
+      'Wählen Sie, ob Ihre Dateien verschlüsselt werden und wie das System bei jedem Start geöffnet wird.';
+
+  @override
   String get stepSoftware => 'Software';
 
   @override
@@ -272,6 +279,16 @@ class AppLocalizationsDe extends AppLocalizations {
       'Ihre Dateien lassen sich dann nur mit einem Passwort lesen, das bei jedem Start abgefragt wird. Sie bleiben geschützt, wenn der Computer verloren geht oder gestohlen wird.';
 
   @override
+  String get encryptionNoneTitle => 'Nicht verschlüsseln';
+
+  @override
+  String get encryptionNoneBody =>
+      'Wer den Datenträger hat, kann Ihre Dateien lesen, zum Beispiel nachdem er ihn ausgebaut hat.';
+
+  @override
+  String get encryptionPasswordTitle => 'Mit Passwort bei jedem Start';
+
+  @override
   String get encryptNoRoom =>
       'Hier ist kein Platz für ein verschlüsseltes System: Es braucht 2 GiB mehr für eine eigene Startpartition.';
 
@@ -284,6 +301,17 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get encryptWarning =>
       'Ohne dieses Passwort kann niemand die Dateien wieder lesen, auch Sie nicht. Schreiben Sie es auf und bewahren Sie es sicher auf.';
+
+  @override
+  String get tpmUnlockTitle => 'Mit dem TPM dieses Computers entsperren';
+
+  @override
+  String get tpmUnlockBody =>
+      'Das System startet dann ohne das Passwort, solange Secure Boot an bleibt und sich am Start nichts ändert. Kommt der Datenträger in einen anderen Computer oder ändert sich etwas am Start, wird wieder nach dem Passwort gefragt. Wer den Computer hat, kommt bis zur Anmeldung: Geben Sie Ihrem Konto ein gutes Passwort.';
+
+  @override
+  String get tpmUnlockAutologin =>
+      'Die automatische Anmeldung bleibt dabei aus.';
 
   @override
   String get errorPassphraseEmpty =>
@@ -312,6 +340,10 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get summaryEncryptionOn =>
       'Ein: Das Passwort des Datenträgers wird bei jedem Start abgefragt';
+
+  @override
+  String get summaryEncryptionTpm =>
+      'Ein: Das TPM dieses Computers entsperrt; das Passwort wird nur beim ersten Start einmal abgefragt';
 
   @override
   String get recommended => 'Empfohlen';
@@ -562,6 +594,10 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get autologinHelp =>
       'Startet den Schreibtisch, ohne nach dem Passwort zu fragen. Dann kann jeder, der an diesen Computer kommt, ihn benutzen.';
+
+  @override
+  String get autologinTpmOff =>
+      'Aus, solange das TPM den Datenträger entsperrt: Sonst käme jeder, der den Computer einschaltet, an Ihre Dateien.';
 
   @override
   String get errorUsernameEmpty => 'Geben Sie einen Benutzernamen ein.';
@@ -858,11 +894,15 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get doneBody =>
-      'Starten Sie den Computer neu und entfernen Sie das Installationsmedium, um Ihr neues System zu starten.';
+      'Schalten Sie den Computer aus. Wenn er aus ist, entfernen Sie das Installationsmedium (USB-Stick oder DVD). Schalten Sie ihn dann wieder ein: Ihr neues System startet.';
+
+  @override
+  String get doneTpm =>
+      'Beim ersten Start wird das Passwort des Datenträgers noch einmal abgefragt. Danach entsperrt das TPM dieses Computers das System von selbst.';
 
   @override
   String get doneIsolatedBody =>
-      'Um es zu benutzen, starten Sie einen Computer von diesem Datenträger: Wählen Sie ihn im Startmenü des Computers. Die Datenträger in diesem Computer wurden nicht verändert.';
+      'Schalten Sie den Computer aus. Wenn er aus ist, entfernen Sie das Installationsmedium, von dem Sie gestartet haben (USB-Stick oder DVD), aber nicht diesen Datenträger. Um das neue System zu benutzen, starten Sie einen Computer von diesem Datenträger: Wählen Sie ihn im Startmenü des Computers. Die Datenträger in diesem Computer wurden nicht verändert.';
 
   @override
   String get doneVerified =>
@@ -874,6 +914,11 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String summarySecureBootOn(String distro) {
     return 'Bleibt eingeschaltet. Beim ersten Start lassen Sie $distro einmal zu, mit einem Code, der am Ende angezeigt wird.';
+  }
+
+  @override
+  String summarySecureBootOff(String distro) {
+    return 'Aus. $distro startet auch ohne. Was zu tun ist, falls Sie es einmal einschalten, steht auf der letzten Seite.';
   }
 
   @override
@@ -901,7 +946,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get secureBootWriteDown =>
-      'Schreiben Sie den Code vor dem Neustart auf. Er wird nur hier angezeigt.';
+      'Schreiben Sie den Code auf, bevor Sie ausschalten. Er wird nur hier angezeigt.';
 
   @override
   String get secureBootMissed =>
@@ -926,7 +971,12 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get restartNow => 'Jetzt neu starten';
+  String secureBootOff(String distro, String file) {
+    return 'Secure Boot ist auf diesem Computer ausgeschaltet, und $distro startet auch ohne. Schalten Sie es einmal ein, meldet der nächste Start einmal „Verification failed“: Drücken Sie die Eingabetaste, wählen Sie „Enroll key from disk“ und die Datei $file, dann „Continue“ und „Yes“.';
+  }
+
+  @override
+  String get shutDownNow => 'Jetzt ausschalten';
 
   @override
   String get keepExploring => 'Weiter ausprobieren';

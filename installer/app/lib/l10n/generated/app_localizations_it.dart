@@ -38,6 +38,13 @@ class AppLocalizationsIt extends AppLocalizations {
   String get stepDisk => 'Disco';
 
   @override
+  String get stepEncryption => 'Cifratura';
+
+  @override
+  String get encryptionSubtitle =>
+      'Scegli se cifrare i tuoi file e come il sistema viene aperto a ogni avvio.';
+
+  @override
   String get stepSoftware => 'Software';
 
   @override
@@ -271,6 +278,16 @@ class AppLocalizationsIt extends AppLocalizations {
       'I tuoi file si potranno leggere solo con una password, richiesta a ogni avvio. Restano protetti se il computer viene perso o rubato.';
 
   @override
+  String get encryptionNoneTitle => 'Non cifrare';
+
+  @override
+  String get encryptionNoneBody =>
+      'Chi ha il disco può leggere i tuoi file, per esempio dopo averlo tolto dal computer.';
+
+  @override
+  String get encryptionPasswordTitle => 'Con una password a ogni avvio';
+
+  @override
   String get encryptNoRoom =>
       'Qui non c’è spazio per un sistema cifrato: servono 2 GiB in più per una partizione di avvio a sé.';
 
@@ -283,6 +300,16 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get encryptWarning =>
       'Senza questa password nessuno potrà più leggere i file, nemmeno tu. Annotala e conservala in un posto sicuro.';
+
+  @override
+  String get tpmUnlockTitle => 'Sblocca con il TPM di questo computer';
+
+  @override
+  String get tpmUnlockBody =>
+      'Il sistema si avvierà quindi senza la password, finché Secure Boot resta attivo e nulla cambia all’avvio. La password viene chiesta di nuovo se il disco finisce in un altro computer o se cambia qualcosa all’avvio. Chi ha il computer arriva fino all’accesso: dai al tuo account una buona password.';
+
+  @override
+  String get tpmUnlockAutologin => 'L’accesso automatico resta disattivato.';
 
   @override
   String get errorPassphraseEmpty => 'Inserisci una password per il disco.';
@@ -309,6 +336,10 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get summaryEncryptionOn =>
       'Attiva: la password del disco viene chiesta a ogni avvio';
+
+  @override
+  String get summaryEncryptionTpm =>
+      'Attiva: lo sblocca il TPM di questo computer; la password viene chiesta una sola volta, al primo avvio';
 
   @override
   String get recommended => 'Consigliato';
@@ -559,6 +590,10 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get autologinHelp =>
       'Avvia la scrivania senza chiedere la password. Chiunque abbia accesso a questo computer potrà usarlo.';
+
+  @override
+  String get autologinTpmOff =>
+      'Disattivato finché il TPM sblocca il disco: altrimenti chiunque accenda il computer arriverebbe ai tuoi file.';
 
   @override
   String get errorUsernameEmpty => 'Inserisci un nome utente.';
@@ -851,11 +886,15 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get doneBody =>
-      'Riavvia il computer e rimuovi il supporto di installazione per avviare il nuovo sistema.';
+      'Spegni il computer. Quando è spento, rimuovi il supporto di installazione (chiavetta USB o DVD). Poi riaccendilo: si avvierà il nuovo sistema.';
+
+  @override
+  String get doneTpm =>
+      'Al primo avvio la password del disco viene chiesta ancora una volta. Dopo, il TPM di questo computer sblocca il sistema da solo.';
 
   @override
   String get doneIsolatedBody =>
-      'Per usarlo, avvia un computer da questo disco scegliendolo nel menu di avvio del computer. I dischi interni di questo computer non sono stati modificati.';
+      'Spegni il computer. Quando è spento, rimuovi il supporto di installazione da cui l’hai avviato (chiavetta USB o DVD), ma non questo disco. Per usare il nuovo sistema, avvia un computer da questo disco scegliendolo nel menu di avvio del computer. I dischi interni di questo computer non sono stati modificati.';
 
   @override
   String get doneVerified =>
@@ -867,6 +906,11 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String summarySecureBootOn(String distro) {
     return 'Resta attivo. Al primo avvio autorizzi $distro una volta sola, con un codice mostrato alla fine.';
+  }
+
+  @override
+  String summarySecureBootOff(String distro) {
+    return 'Disattivato. $distro si avvia anche senza. L’ultima pagina dice cosa fare se un giorno lo attivi.';
   }
 
   @override
@@ -893,7 +937,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get secureBootWriteDown =>
-      'Annota il codice prima di riavviare. Viene mostrato solo qui.';
+      'Annota il codice prima di spegnere. Viene mostrato solo qui.';
 
   @override
   String get secureBootMissed =>
@@ -918,7 +962,12 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
-  String get restartNow => 'Riavvia ora';
+  String secureBootOff(String distro, String file) {
+    return 'Secure Boot è disattivato su questo computer e $distro si avvia anche senza. Se un giorno lo attivi, all’avvio successivo comparirà una volta «Verification failed»: premi Invio, scegli «Enroll key from disk» e il file $file, poi «Continue» e «Yes».';
+  }
+
+  @override
+  String get shutDownNow => 'Spegni ora';
 
   @override
   String get keepExploring => 'Continua a esplorare';

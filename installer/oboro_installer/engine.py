@@ -72,6 +72,22 @@ TPM_DEVICE = Path("/dev/tpmrm0")
 # kept in memory until the target is there to hold it.
 TPM_KEY = Path("etc/oboro/luks/tpm-enrol.key")
 TPM_KEY_STAGE = STATE_DIR / "tpm-enrol.key"
+# A system the TPM opens starts from unified kernel images: kernel, initramfs
+# and this command line in one file, signed as a whole, with a signature for
+# the value PCR 11 has while its initramfs runs (made by the secureboot tool
+# with the key below; tpm-seal binds the disk to that key). The initramfs
+# and the command line cannot be changed on the unencrypted /boot then.
+KERNEL_CMDLINE = Path("etc/kernel/cmdline")
+UKI_DIR = Path("boot/oboro-uki")
+PCR_PUBLIC_KEY = Path("etc/oboro/secureboot/tpm2-pcr-public.pem")
+PCR_PRIVATE_KEY = Path("etc/oboro/secureboot/tpm2-pcr-private.pem")
+# The second key, for every phase of the start: systemd seals its own secrets
+# to it (the images name it), never the disk.
+PCR_SYSTEM_PUBLIC_KEY = Path("etc/oboro/secureboot/tpm2-pcr-system-public.pem")
+PCR_SYSTEM_PRIVATE_KEY = Path("etc/oboro/secureboot/tpm2-pcr-system-private.pem")
+# What the initramfs does when it cannot go on: start again, never a shell.
+# A shell there would run while the TPM still gives the key out.
+INITRAMFS_LOCKDOWN = ("rd.shell=0", "rd.emergency=reboot")
 # Secure Boot. The firmware's own variables say whether it is on.
 EFIVARS = Path("/sys/firmware/efi/efivars")
 EFI_GLOBAL_VARIABLE = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
@@ -834,10 +850,25 @@ def encryption_args(luks_uuid: str, console_keymap: str, tpm: bool = False) -> l
     the keyboard layout to ask for its password with. The initramfs carries
     every console keymap; without this it would ask with the US layout. With
     ``tpm`` it first asks the TPM, and falls back to the password when the TPM
-    holds no key for the volume or will not give it out."""
-    options = "discard,tpm2-device=auto" if tpm else "discard"
-    return [f"rd.luks.name={luks_uuid}={CRYPT_NAME}", f"rd.luks.options={options}",
+    holds no key for the volume or will not give it out; and it measures the
+    key of the volume it opened into PCR 15, which ends what the TPM gives out
+    (a disk put in place of this one cannot get this one's key)."""
+    return [f"rd.luks.name={luks_uuid}={CRYPT_NAME}", f"rd.luks.options={crypt_options(tpm)}",
             f"rd.vconsole.keymap={console_keymap}"]
+
+
+def crypt_options(tpm: bool) -> str:
+    """The options of the encrypted volume, for crypttab and rd.luks.options."""
+    return "discard,tpm2-device=auto,tpm2-measure-pcr=yes" if tpm else "discard"
+
+
+def uki_cmdline(root_uuid: str, luks_args: list[str], kernel_args: list[str]) -> str:
+    """What the unified kernel images start the kernel with (/etc/kernel/cmdline):
+    the same as GRUB's 10_linux would have, and an initramfs that never opens
+    a shell. console=tty0 as the kernel chose by itself before: without any
+    console=, systemd-stub adds the serial port it finds (and a login on it)."""
+    return " ".join([f"root=UUID={root_uuid}", "ro", "rootflags=subvol=@", *luks_args,
+                     "quiet", "console=tty0", *kernel_args, *INITRAMFS_LOCKDOWN])
 
 
 def _add_tpm_enrol_key(root: str, passphrase: str) -> None:
@@ -867,16 +898,19 @@ def _keep_tpm_enrol_key() -> None:
 
 def grub_lock_lines() -> list[str]:
     """For a system the TPM opens: nobody may edit a boot entry or reach
-    GRUB's command line, or "init=/bin/sh" would start a shell on the opened
-    disk. GRUB gets a superuser whose password nobody knows; the entries
-    themselves stay open to everyone (access level 0). GRUB's own BootNext
-    entries (Windows next to BitLocker) know no access levels, so ours
-    replace them: /etc/grub.d/32_oboro_bootnext."""
+    GRUB's command line. What protects the disk is that GRUB can only start
+    signed kernel images whose command line is part of the signature; the
+    lock keeps the menu from being a tool for trying. GRUB gets a superuser
+    whose password nobody knows; the entries themselves stay open to everyone
+    (access level 0). GRUB's own BootNext entries (Windows next to BitLocker)
+    know no access levels, so ours replace them: /etc/grub.d/32_oboro_bootnext."""
     return [
         f'GRUB_USERS="oboro;0;pbkdf2;{grub_password_hash(secrets.token_urlsafe(32))}"',
         "GRUB_UNRESTRICTED_ACCESS_LEVEL=0",
         "GRUB_DISABLE_BOOTNEXT=true",
-        "GRUB_OBORO_BOOTNEXT=true",
+        # Exported: grub-mkconfig hands the scripts only the variables it
+        # knows itself, and 32_oboro_bootnext would never see it.
+        "export GRUB_OBORO_BOOTNEXT=true",
     ]
 
 
@@ -899,13 +933,20 @@ def bootloader(distributor: str = "Oboro OS", console_keymap: str = "us") -> dic
     if state.get("luks_uuid"):
         (TARGET / "etc/crypttab").write_text(
             "# Written by the installer: the encrypted system, opened by the initramfs.\n"
-            f"{CRYPT_NAME}  UUID={state['luks_uuid']}  none  luks,discard{',tpm2-device=auto' if tpm else ''}\n")
+            f"{CRYPT_NAME}  UUID={state['luks_uuid']}  none  luks,{crypt_options(tpm)}\n")
         luks_args = encryption_args(state["luks_uuid"], console_keymap, tpm=tpm)
         if tpm:
             _keep_tpm_enrol_key()
 
     uefi = req.firmware is Firmware.UEFI
     secure_boot = uefi and secure_boot_enabled()
+    # The TPM opens only a system that starts from signed unified kernel
+    # images: their command line is fixed here, the secureboot tool makes them.
+    uki = tpm and uefi
+    if uki:
+        cmdline = TARGET / KERNEL_CMDLINE
+        cmdline.parent.mkdir(parents=True, exist_ok=True)
+        cmdline.write_text(uki_cmdline(state["root_uuid"], luks_args, state.get("kernel_args", [])) + "\n")
     # A fresh look at the disks: the new ESP exists only now.
     plan = plan_grub_install(
         scan(), req,
@@ -914,6 +955,7 @@ def bootloader(distributor: str = "Oboro OS", console_keymap: str = "us") -> dic
         boot_directory="/boot",
         bootloader_id=BOOTLOADER_ID,
         secure_boot=secure_boot,
+        uki=uki,
     )
 
     defaults = TARGET / "etc/default/grub"
@@ -934,8 +976,8 @@ def bootloader(distributor: str = "Oboro OS", console_keymap: str = "us") -> dic
 
     try:
         # On UEFI: shim, MokManager and a GRUB signed with this computer's
-        # key go to the ESP, and the kernel is signed. No firmware variable is
-        # written by this call.
+        # key go to the ESP, and the kernel is signed (or, for the TPM, the
+        # kernel images are made). No firmware variable is written by this call.
         run(["chroot", TARGET, *plan.argv])
         if plan.writes_firmware_entry:
             _create_firmware_entry(state, plan.loader)
@@ -1013,8 +1055,15 @@ def verify_encryption() -> list[str]:
     if f"UUID={uuid}" not in crypttab:
         problems.append("/etc/crypttab does not name the encrypted volume")
     menu = TARGET / "boot/grub/grub.cfg"
-    if f"rd.luks.name={uuid}={CRYPT_NAME}" not in (menu.read_text() if menu.exists() else ""):
-        problems.append("the boot menu does not open the encrypted volume")
+    menu_text = menu.read_text() if menu.exists() else ""
+    tpm = bool(state.get("tpm_unlock"))
+    # With the TPM the kernel images carry the command line; the menu only
+    # starts them.
+    cmdline_file = TARGET / KERNEL_CMDLINE
+    cmdline = cmdline_file.read_text() if cmdline_file.exists() else ""
+    if f"rd.luks.name={uuid}={CRYPT_NAME}" not in (cmdline if tpm else menu_text):
+        problems.append("the kernel images do not open the encrypted volume" if tpm
+                        else "the boot menu does not open the encrypted volume")
     initramfs = sorted((TARGET / "boot").glob("initramfs-*.img"))
     if not initramfs:
         problems.append("there is no initramfs in /boot")
@@ -1024,17 +1073,41 @@ def verify_encryption() -> list[str]:
             problems.append(f"{image.name} cannot open an encrypted volume")
         if state.get("tpm_unlock") and "libtss2-esys" not in listing:
             problems.append(f"{image.name} cannot ask the TPM")
-    if state.get("tpm_unlock"):
-        problems += _verify_tpm_unlock(state, crypttab, menu.read_text() if menu.exists() else "")
+    if tpm:
+        problems += _verify_tpm_unlock(state, crypttab, menu_text, cmdline)
     return problems
 
 
-def _verify_tpm_unlock(state: dict, crypttab: str, menu: str) -> list[str]:
+def own_entries(menu: str) -> str:
+    """grub.cfg without what os-prober wrote about other systems on the disks."""
+    return re.sub(r"^### BEGIN /etc/grub\.d/30_os-prober ###$.*?^### END /etc/grub\.d/30_os-prober ###$",
+                  "", menu, flags=re.M | re.S)
+
+
+def _verify_tpm_unlock(state: dict, crypttab: str, menu: str, cmdline: str) -> list[str]:
     problems: list[str] = []
-    if "tpm2-device=auto" not in crypttab:
-        problems.append("/etc/crypttab does not ask the TPM")
-    if "tpm2-device=auto" not in menu:
-        problems.append("the boot menu does not ask the TPM")
+    for option in ("tpm2-device=auto", "tpm2-measure-pcr=yes"):
+        if option not in crypttab:
+            problems.append(f"/etc/crypttab lacks {option}")
+        if option not in cmdline:
+            problems.append(f"the kernel images' command line lacks {option}")
+    for option in INITRAMFS_LOCKDOWN:
+        if option not in cmdline.split():
+            problems.append(f"the kernel images' command line lacks {option}")
+    # Only signed kernel images: an entry that starts a bare kernel would start
+    # it with whatever command line and initramfs /boot holds. Other systems
+    # os-prober found are left aside: GRUB has no linux command to start them.
+    if re.search(r"^\s*(linux|initrd)\s", own_entries(menu), re.M):
+        problems.append("the boot menu starts bare kernels")
+    if not re.search(rf"^\s*chainloader\s+\S*/{UKI_DIR.name}/oboro-[^/\s]+\.efi\s*$", menu, re.M):
+        problems.append("the boot menu starts no kernel image")
+    if (TARGET / "etc/grub.d/10_linux").exists():
+        problems.append("GRUB's 10_linux is still there; it makes entries for bare kernels")
+    for public, private in ((PCR_PUBLIC_KEY, PCR_PRIVATE_KEY), (PCR_SYSTEM_PUBLIC_KEY, PCR_SYSTEM_PRIVATE_KEY)):
+        if not (TARGET / public).is_file():
+            problems.append(f"/{public} is missing")
+        if not (TARGET / private).is_file() or (TARGET / private).stat().st_mode & 0o077:
+            problems.append(f"/{private} is missing or readable by others than root")
     key = TARGET / TPM_KEY
     if not key.exists() or key.stat().st_mode & 0o077:
         problems.append(f"/{TPM_KEY} is missing or readable by others than root")
@@ -1060,6 +1133,11 @@ def _signed(path: str) -> bool:
         return True
     except InstallError:
         return False
+
+
+def _has_signature(path: str) -> bool:
+    """Whether a file inside the installed system carries any signature."""
+    return bool(re.search(r"^signature \d", run(["chroot", TARGET, "sbverify", "--list", path], check=False), re.M))
 
 
 def fingerprint(text: str) -> str:
@@ -1090,11 +1168,24 @@ def verify_boot_chain() -> list[str]:
     inside = f"/boot/efi/{boot['loader_directory']}/grubx64.efi"
     if (directory / "grubx64.efi").is_file() and not _signed(inside):
         problems.append("GRUB is not signed with this computer's key")
+    # A system the TPM opens starts from signed kernel images only: no bare
+    # kernel may start, and GRUB has nothing to start one with.
+    uki = bool(state.get("tpm_unlock"))
+    if uki and (directory / "grubx64.efi").is_file() and b"Load Linux." in (directory / "grubx64.efi").read_bytes():
+        problems.append("GRUB has its linux command; it could start a kernel with any initramfs")
     kernels = sorted(p.name for p in (TARGET / "boot").glob("kernel-*") if not p.name.endswith(".old"))
     if not kernels:
         problems.append("there is no kernel in /boot")
     for name in kernels:
-        if not _signed(f"/boot/{name}"):
+        if uki:
+            image = UKI_DIR / f"oboro-{name[len('kernel-'):]}.efi"
+            if _has_signature(f"/boot/{name}"):
+                problems.append(f"the bare kernel {name} is signed; it could be started with any command line")
+            if not (TARGET / image).is_file():
+                problems.append(f"there is no kernel image /{image}")
+            elif not _signed(f"/{image}"):
+                problems.append(f"the kernel image /{image} is not signed with this computer's key")
+        elif not _signed(f"/boot/{name}"):
             problems.append(f"the kernel {name} is not signed with this computer's key")
     # shim refuses a boot loader signed with a key that is marked for kernel
     # modules only; the key would be enrolled and still start nothing.

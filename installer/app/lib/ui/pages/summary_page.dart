@@ -85,10 +85,6 @@ class SummaryPage extends StatelessWidget {
           distro: state.distroName,
           height: 24,
         ),
-        if (state.encrypting) ...[
-          const SizedBox(height: 10),
-          row(l.summaryEncryption, state.tpmUnlocking ? l.summaryEncryptionTpm : l.summaryEncryptionOn),
-        ],
         // Secure Boot stays on; the person at the computer will be asked once.
         if (state.hello?.secureBoot == true && choice.scenario != 'isolated') ...[
           const SizedBox(height: 10),
@@ -99,6 +95,11 @@ class SummaryPage extends StatelessWidget {
           const SizedBox(height: 10),
           row(l.summarySecureBoot, l.summarySecureBootOff(state.distroName)),
         ],
+      ]),
+      const SizedBox(height: 12),
+      section(l.summaryEncryption, WizardStep.encryption, [
+        row(l.summaryEncryption,
+            !state.encrypting ? l.off : (state.tpmUnlocking ? l.summaryEncryptionTpm : l.summaryEncryptionOn)),
       ]),
       if (scan.extras.isNotEmpty) ...[
         const SizedBox(height: 12),

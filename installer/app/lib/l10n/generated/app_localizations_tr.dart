@@ -38,6 +38,13 @@ class AppLocalizationsTr extends AppLocalizations {
   String get stepDisk => 'Disk';
 
   @override
+  String get stepEncryption => 'Şifreleme';
+
+  @override
+  String get encryptionSubtitle =>
+      'Dosyalarınızın şifrelenip şifrelenmeyeceğini ve sistemin her açılışta nasıl açılacağını seçin.';
+
+  @override
   String get stepSoftware => 'Yazılım';
 
   @override
@@ -266,6 +273,16 @@ class AppLocalizationsTr extends AppLocalizations {
       'Dosyalarınız bundan sonra yalnızca her açılışta sorulan bir parolayla okunabilir. Bilgisayar kaybolsa ya da çalınsa da korunurlar.';
 
   @override
+  String get encryptionNoneTitle => 'Şifreleme yok';
+
+  @override
+  String get encryptionNoneBody =>
+      'Diski eline geçiren, örneğin bilgisayardan söktükten sonra, dosyalarınızı okuyabilir.';
+
+  @override
+  String get encryptionPasswordTitle => 'Her açılışta parolayla';
+
+  @override
   String get encryptNoRoom =>
       'Burada şifreli bir sistem için yer yok: kendine ait bir başlangıç bölümü için 2 GiB daha gerekiyor.';
 
@@ -278,6 +295,16 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get encryptWarning =>
       'Bu parola olmadan dosyaları kimse, siz bile, bir daha okuyamaz. Parolayı bir yere yazın ve güvenli bir yerde saklayın.';
+
+  @override
+  String get tpmUnlockTitle => 'Bu bilgisayarın TPM’siyle kilidi aç';
+
+  @override
+  String get tpmUnlockBody =>
+      'Secure Boot açık kaldığı ve başlangıçta hiçbir şey değişmediği sürece sistem parola sorulmadan açılır. Disk başka bir bilgisayara takılırsa ya da başlangıçta bir şey değişirse parola yeniden sorulur. Bilgisayarı eline geçiren oturum açma ekranına kadar gelebilir; bu yüzden hesabınıza iyi bir parola verin.';
+
+  @override
+  String get tpmUnlockAutologin => 'Otomatik oturum açma kapalı kalır.';
 
   @override
   String get errorPassphraseEmpty => 'Disk için bir parola girin.';
@@ -303,6 +330,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get summaryEncryptionOn => 'Açık: disk parolası her açılışta sorulur';
+
+  @override
+  String get summaryEncryptionTpm =>
+      'Açık: kilidi bu bilgisayarın TPM’si açar; parola yalnızca ilk açılışta bir kez sorulur';
 
   @override
   String get recommended => 'Önerilen';
@@ -552,6 +583,10 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get autologinHelp =>
       'Masaüstünü parola sormadan başlatır. Bu bilgisayara erişen herkes onu kullanabilir.';
+
+  @override
+  String get autologinTpmOff =>
+      'TPM diskin kilidini açtığı sürece kapalı: aksi halde bilgisayarı açan herkes dosyalarınıza ulaşırdı.';
 
   @override
   String get errorUsernameEmpty => 'Bir kullanıcı adı girin.';
@@ -841,11 +876,15 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get doneBody =>
-      'Yeni sisteminizi başlatmak için bilgisayarı yeniden başlatın ve kurulum ortamını çıkarın.';
+      'Bilgisayarı kapatın. Kapandıktan sonra kurulum ortamını (USB bellek veya DVD) çıkarın. Ardından bilgisayarı açın: yeni sisteminiz başlar.';
+
+  @override
+  String get doneTpm =>
+      'İlk açılışta disk parolası bir kez daha sorulur. Sonrasında sistemin kilidini bu bilgisayarın TPM’si kendisi açar.';
 
   @override
   String get doneIsolatedBody =>
-      'Kullanmak için bir bilgisayarı bu diskten başlatın: bilgisayarın önyükleme menüsünden bu diski seçin. Bu bilgisayarın içindeki diskler değiştirilmedi.';
+      'Bilgisayarı kapatın. Kapandıktan sonra bilgisayarı başlattığınız kurulum ortamını (USB bellek veya DVD) çıkarın, ancak bu diski çıkarmayın. Yeni sistemi kullanmak için bir bilgisayarı bu diskten başlatın: bilgisayarın önyükleme menüsünden bu diski seçin. Bu bilgisayarın içindeki diskler değiştirilmedi.';
 
   @override
   String get doneVerified =>
@@ -857,6 +896,11 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String summarySecureBootOn(String distro) {
     return 'Açık kalır. İlk açılışta, sonda gösterilen bir kodla $distro sistemine bir kez izin verirsiniz.';
+  }
+
+  @override
+  String summarySecureBootOff(String distro) {
+    return 'Kapalı. $distro onsuz da açılır. Bir gün açarsanız ne yapacağınız son sayfada yazar.';
   }
 
   @override
@@ -883,7 +927,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get secureBootWriteDown =>
-      'Yeniden başlatmadan önce kodu not edin. Kod yalnızca burada gösterilir.';
+      'Kapatmadan önce kodu not edin. Kod yalnızca burada gösterilir.';
 
   @override
   String get secureBootMissed =>
@@ -908,7 +952,12 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get restartNow => 'Şimdi Yeniden Başlat';
+  String secureBootOff(String distro, String file) {
+    return 'Bu bilgisayarda Secure Boot kapalı ve $distro onsuz da açılır. Bir gün açarsanız, sonraki açılışta bir kez “Verification failed” görünür: Enter’a basın, “Enroll key from disk” ve $file dosyasını, ardından “Continue” ve “Yes” seçeneklerini seçin.';
+  }
+
+  @override
+  String get shutDownNow => 'Şimdi Kapat';
 
   @override
   String get keepExploring => 'Keşfetmeye Devam Et';

@@ -1,5 +1,8 @@
 # An encrypted system is opened at boot by systemd-cryptsetup, in the
 # initramfs. Gentoo's binary systemd is built without it. With "tpm" it can
 # also take the key from the computer's TPM (systemd-cryptenroll, crypttab's
-# tpm2-device=auto), when the user chose that.
-sys-apps/systemd cryptsetup tpm
+# tpm2-device=auto), when the user chose that. A system the TPM opens starts
+# from signed unified kernel images: "boot" builds systemd-stub (which
+# measures the image into PCR 11) and systemd-pcrextend (the boot phases in
+# PCR 11), "ukify" the tool that makes the images and signs their PCR 11.
+sys-apps/systemd cryptsetup tpm boot ukify

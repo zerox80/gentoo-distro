@@ -38,6 +38,13 @@ class AppLocalizationsPl extends AppLocalizations {
   String get stepDisk => 'Dysk';
 
   @override
+  String get stepEncryption => 'Szyfrowanie';
+
+  @override
+  String get encryptionSubtitle =>
+      'Wybierz, czy twoje pliki mają być zaszyfrowane i jak system ma być otwierany przy każdym uruchomieniu.';
+
+  @override
   String get stepSoftware => 'Oprogramowanie';
 
   @override
@@ -268,6 +275,16 @@ class AppLocalizationsPl extends AppLocalizations {
       'Pliki będzie można wtedy odczytać tylko za pomocą hasła, o które system pyta przy każdym uruchomieniu. Pozostają bezpieczne, jeśli komputer zginie lub zostanie skradziony.';
 
   @override
+  String get encryptionNoneTitle => 'Nie szyfruj';
+
+  @override
+  String get encryptionNoneBody =>
+      'Kto ma dysk, może odczytać Twoje pliki, na przykład po wyjęciu go z komputera.';
+
+  @override
+  String get encryptionPasswordTitle => 'Z hasłem przy każdym uruchomieniu';
+
+  @override
   String get encryptNoRoom =>
       'Nie ma tu miejsca na zaszyfrowany system: potrzebuje on 2 GiB więcej na własną partycję startową.';
 
@@ -280,6 +297,17 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String get encryptWarning =>
       'Bez tego hasła nikt już nie odczyta plików, nawet Ty. Zapisz je i przechowuj w bezpiecznym miejscu.';
+
+  @override
+  String get tpmUnlockTitle => 'Odblokowuj za pomocą modułu TPM tego komputera';
+
+  @override
+  String get tpmUnlockBody =>
+      'System będzie wtedy uruchamiał się bez hasła, dopóki Secure Boot pozostaje włączony i nic nie zmienia się przy uruchamianiu. Hasło będzie znowu wymagane, jeśli dysk trafi do innego komputera albo coś zmieni się przy uruchamianiu. Kto ma komputer, dojdzie do ekranu logowania, więc ustaw dobre hasło do swojego konta.';
+
+  @override
+  String get tpmUnlockAutologin =>
+      'Automatyczne logowanie pozostaje wyłączone.';
 
   @override
   String get errorPassphraseEmpty => 'Wpisz hasło do dysku.';
@@ -306,6 +334,10 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String get summaryEncryptionOn =>
       'Włączone: hasło do dysku jest wymagane przy każdym uruchomieniu';
+
+  @override
+  String get summaryEncryptionTpm =>
+      'Włączone: odblokowuje moduł TPM tego komputera; hasło jest wymagane tylko raz, przy pierwszym uruchomieniu';
 
   @override
   String get recommended => 'Zalecane';
@@ -556,6 +588,10 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String get autologinHelp =>
       'Uruchamia pulpit bez pytania o hasło. Każdy, kto ma dostęp do tego komputera, będzie mógł go wtedy używać.';
+
+  @override
+  String get autologinTpmOff =>
+      'Wyłączone, dopóki moduł TPM odblokowuje dysk: inaczej każdy, kto włączy komputer, dostałby się do Twoich plików.';
 
   @override
   String get errorUsernameEmpty => 'Wpisz nazwę użytkownika.';
@@ -850,11 +886,15 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get doneBody =>
-      'Uruchom komputer ponownie i wyjmij nośnik instalacyjny, aby uruchomić nowy system.';
+      'Wyłącz komputer. Gdy będzie wyłączony, wyjmij nośnik instalacyjny (pendrive lub płytę DVD). Potem włącz go ponownie: uruchomi się nowy system.';
+
+  @override
+  String get doneTpm =>
+      'Przy pierwszym uruchomieniu hasło do dysku będzie wymagane jeszcze raz. Potem moduł TPM tego komputera sam odblokuje system.';
 
   @override
   String get doneIsolatedBody =>
-      'Aby z niego korzystać, uruchom komputer z tego dysku, wybierając go w menu rozruchowym komputera. Dyski wewnątrz tego komputera nie zostały zmienione.';
+      'Wyłącz komputer. Gdy będzie wyłączony, wyjmij nośnik instalacyjny, z którego go uruchomiono (pendrive lub płytę DVD), ale nie ten dysk. Aby korzystać z nowego systemu, uruchom komputer z tego dysku, wybierając go w menu rozruchowym komputera. Dyski wewnątrz tego komputera nie zostały zmienione.';
 
   @override
   String get doneVerified =>
@@ -866,6 +906,11 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String summarySecureBootOn(String distro) {
     return 'Pozostaje włączony. Przy pierwszym uruchomieniu raz dopuszczasz $distro za pomocą kodu pokazanego na końcu.';
+  }
+
+  @override
+  String summarySecureBootOff(String distro) {
+    return 'Wyłączony. $distro uruchamia się i bez niego. Co zrobić, jeśli kiedyś go włączysz, podaje ostatnia strona.';
   }
 
   @override
@@ -892,7 +937,7 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get secureBootWriteDown =>
-      'Zapisz kod przed ponownym uruchomieniem. Jest pokazywany tylko tutaj.';
+      'Zapisz kod przed wyłączeniem komputera. Jest pokazywany tylko tutaj.';
 
   @override
   String get secureBootMissed =>
@@ -917,7 +962,12 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
-  String get restartNow => 'Uruchom ponownie teraz';
+  String secureBootOff(String distro, String file) {
+    return 'Secure Boot jest na tym komputerze wyłączony, a $distro uruchamia się i bez niego. Jeśli kiedyś go włączysz, przy następnym uruchomieniu raz pojawi się „Verification failed”: naciśnij Enter, wybierz „Enroll key from disk” i plik $file, a potem „Continue” i „Yes”.';
+  }
+
+  @override
+  String get shutDownNow => 'Wyłącz teraz';
 
   @override
   String get keepExploring => 'Odkrywaj dalej';

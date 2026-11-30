@@ -19,7 +19,7 @@ Early. The table says what exists and how far it has been verified.
 | Boot test (`scripts/test-qemu.sh`) | Passes on UEFI and legacy BIOS, as DVD and as USB stick; checks session, sound, dock, pinned apps, Chromium and the applied scroll scale |
 | GDX Dock and scroll shim (`overlay/`) | Preinstalled and checked by the boot test. The shim is loaded through GNOME Shell's `LD_PRELOAD`, which programs started from the desktop inherit, so it is loaded into those too |
 | Scroll settings (`scroll/`) | Works in a VM with a mouse wheel: a slider moved in the window changes the scale the shim applies to the next wheel step. The touchpad and pointing stick sliders have never been tried with such a device. See below |
-| Installer (`installer/`) | Our own, written in Flutter, in 17 languages. Unit, widget and translation tests pass; **the ISO with it and its VM tests have not been run yet** (the Calamares installer before it installed on UEFI in three ways, each verified end to end in a VM). See below |
+| Installer (`installer/`) | Our own, written in Flutter, in 17 languages. Unit, widget and translation tests pass. The VM tests install with it unattended, talking to its helper the way the window does; the window itself is tested without a display. See below |
 | Installer on legacy BIOS | Layout and rules are written and unit-tested, never run |
 | Installer for `.deb` and `.rpm` files (`pkgtool/`) | Directly on the system: works in a VM for packages that fit; others are refused with the reason. See below |
 | The same in a compatibility environment (Ubuntu or Fedora container) | Written and unit-tested against a stand-in for podman; **not yet run in a VM** |
@@ -27,6 +27,7 @@ Early. The table says what exists and how far it has been verified.
 | Updater (`updater/`) | Works in a VM: finds and installs updates, resumes after a power cut, restore points can be started and kept. See below |
 | NVIDIA driver and media formats from the medium | Install and are checked in a VM; the driver has never driven a real card |
 | Secure Boot | Stays on: the ISO and installed systems start through shim, signed by Microsoft. In VMs with Secure Boot on and Microsoft's keys: the live system and an installation in each of the three ways start, and the firmware's keys stay unchanged. See below |
+| Encryption and the TPM | LUKS2, its password asked for by the initramfs. With Secure Boot and a TPM 2.0 the disk opens without the password, since 0.21 only for the system's own signed kernel images. 0.2 bound the key to PCR 7 alone, and an edited `/boot` got a shell on the opened disk; a VM test shows both. See below |
 
 Everything has only been run in virtual machines, never on real hardware.
 
@@ -44,6 +45,7 @@ scripts/test-qemu.sh --bios --usb   # legacy BIOS, ISO presented as a USB stick
 scripts/test-install.sh isolated     # install unattended and verify (also: whole-disk, alongside)
 scripts/test-qemu.sh --secure-boot   # Secure Boot on, Microsoft's keys: the ISO's key is enrolled first
 scripts/test-install.sh isolated --secure-boot   # the same for each way of installing
+scripts/test-install.sh whole-disk --secure-boot --encrypt <password> --tpm   # opened by the TPM, and an edited /boot
 scripts/make-windows-vm.sh ~/Downloads/<Windows 11 ISO>   # a real Windows with BitLocker, once
 scripts/test-dualboot.sh             # Oboro OS next to it, Secure Boot on; Windows must start unasked
 scripts/try-installer.sh     # try the installer by hand against simulated disks
@@ -103,7 +105,9 @@ this repository writes to a physical disk.
   Gentoo has marked stable, or a series like `6.18` to stay on it. The choice
   is written to `/etc/portage`, so an installed system's updates keep to it.
 - **Desktop:** GNOME on Wayland with [GDX Dock](https://github.com/zerox80/gdx-dock)
-  enabled for every user by default. It can be turned off in Extensions. The
+  enabled for every user by default. It stays out of the way of a window in
+  full screen (its settings can show it there), and it can be turned off in
+  Extensions. The
   power mode (balanced, performance, power saver) is in the quick settings:
   power-profiles-daemon runs, which GNOME needs for it and Gentoo's GNOME
   does not bring along.
@@ -164,8 +168,9 @@ supports can be installed; the window is then shown in English.
 Its pages: language, keyboard layout (applied to the live session at once,
 with a field to try it, so that the password is typed with the keys the
 installed system will use), time zone (the live clock follows), disk and how
-to use it, with encryption if wanted, optional software, the account, and a summary with the
-confirmations the choice needs. Nothing is written before the last page. The
+to use it, encryption (none, a password at every start, or this computer's
+TPM; a page of its own, so that nothing of it is below the disks), optional
+software, the account, and a summary with the confirmations the choice needs. Nothing is written before the last page. The
 disk page shows each disk as it is and as it will be after the installation;
 every partition that stays has a lock on it.
 
@@ -251,7 +256,7 @@ and `@home`, zstd compression) with GRUB as boot loader.
 
 ### Encryption
 
-"Encrypt the system" on the disk page puts the system and the user's files
+"With a password at every start" on the encryption page puts the system and the user's files
 into a LUKS2 volume (cryptsetup's own choice of cipher and key derivation,
 measured on the computer). Its password is asked for at every start, before
 anything else.
@@ -261,12 +266,12 @@ anything else.
   and initramfs are on a small `/boot` partition of their own (2 GiB, ext4)
   beside the encrypted one, and the initramfs asks, with the console keymap of
   the layout the system was installed with (`rd.vconsole.keymap`; the
-  initramfs carries them all). The password is typed on the disk page with
-  that same layout. A layout that does not type Latin letters starts the
+  initramfs carries them all). The password is typed on the encryption page
+  with that same layout. A layout that does not type Latin letters starts the
   console in its Latin half, so there the password is plain ASCII.
 - **What it needs.** Room for `/boot` as well: 2 GiB more than an unencrypted
   installation. In place of a partition, the partition is replaced by the two
-  (on GPT). The disk page says where there is no room.
+  (on GPT). The encryption page says where there is no room.
 - **The password** goes to `cryptsetup` on its standard input, and is in no
   file, no log and no command line. Without it the files cannot be read
   again; the page says so.
@@ -274,36 +279,79 @@ anything else.
   and the boot menu open it, and the initramfs can (systemd-cryptsetup, which
   Gentoo's binary systemd does not have, so the ISO build compiles systemd).
 - **Restore points** keep working: on an encrypted system each one keeps a
-  copy of its kernel on `/boot`, and keeping one puts that kernel back.
+  copy of its kernel on `/boot` (with the TPM: a kernel image of its own),
+  and keeping one puts that kernel back.
 - **Opened by the TPM, if wanted.** On a computer with a TPM 2.0 and Secure
-  Boot on, a switch below the password ("Open with this computer's TPM", on by
-  default) lets the system start without the password, the way BitLocker does.
-  The key is sealed to PCR 7: the Secure Boot state, the firmware's keys and
-  the certificates that let shim, GRUB and the kernel start. A kernel update
-  changes none of it. Another system started from a stick, Secure Boot off, or
-  the disk in another computer: the TPM gives nothing out, and the password is
-  asked for as before. The password stays the way back in.
-  - **How.** The installer adds a second, random key to the volume and keeps
-    it inside the encrypted system, readable by root only
-    (`/etc/oboro/luks/tpm-enrol.key`). The first start asks for the password
-    once; then `oboro-tpm-seal.service` binds the volume to the TPM with that
-    key (`systemd-cryptenroll --tpm2-pcrs=7`). At every later start it checks
-    that the TPM still gives the key out, and binds it anew when it does not
-    (the firmware's keys changed, say, so the password was asked for again),
-    but only while Secure Boot is on. The initramfs asks the TPM first
-    (`rd.luks.options=tpm2-device=auto`, crypttab likewise) and falls back to
-    the password.
-  - **The boot menu is locked.** Whoever could edit an entry could add
-    `init=/bin/sh` and get a shell on the opened disk, so GRUB gets a
-    superuser whose password nobody knows (`GRUB_USERS`). Every entry still
-    starts without it (`GRUB_UNRESTRICTED_ACCESS_LEVEL=0`; the restore points
-    are `--unrestricted`), only editing them and GRUB's command line are
-    closed. GRUB's own BootNext entries know no access levels, so Windows next
-    to BitLocker is offered by `/etc/grub.d/32_oboro_bootnext` instead.
+  Boot on, the encryption page offers a third way beside none and the
+  password, "Open with this computer's TPM": the system starts without the
+  password, the way BitLocker does.
+  The TPM gives the key out only to the system's own signed kernel images,
+  while their initramfs runs, and to nothing else: another system started from
+  a stick, Secure Boot off, the disk in another computer, an edited boot menu
+  or initramfs on `/boot`, a shell after the start. Then the password is asked
+  for as before; it stays the way back in. A kernel update changes nothing.
+  - **Why kernel images.** `/boot` cannot be encrypted (GRUB reads it first),
+    so whoever has the switched-off computer can change what is on it. Up to
+    0.2 the key was bound to PCR 7 alone, the Secure Boot state and the
+    certificates that let shim, GRUB and the kernel start; `init=/bin/sh`
+    added in `grub.cfg`, or a changed initramfs, left PCR 7 as it was, and the
+    TPM opened the disk to a shell. Now the kernel, its initramfs and its
+    command line are one file, a unified kernel image (UKI, made with `ukify`
+    and systemd-stub), signed as a whole with the computer's key; under Secure
+    Boot systemd-stub takes no command line from outside.
+  - **What the TPM checks** (sha256 PCRs; `systemd-cryptenroll`):
+    PCR 11 by signature: the value systemd-stub measures for one of the
+    computer's own images, while its initramfs runs (`--phases=enter-initrd`).
+    Every image carries that signature, made with a key of the computer's own
+    (`/etc/oboro/secureboot/tpm2-pcr-private.pem`), so kernel updates need no
+    new binding; once the initramfs hands over, PCR 11 moves on and the TPM
+    refuses the running system. A second key (`tpm2-pcr-system-*.pem`) signs
+    every phase of the start; the images name it as the key systemd seals its
+    own secrets to (its NvPCR anchor), which it opens later in the start. The
+    disk is never bound to it. PCR 7 by value: Secure Boot on, the firmware's
+    keys, the certificates of shim, GRUB and the image. PCR 12 and 13 by value:
+    what systemd-stub would measure from outside the image (a command line
+    from SMBIOS, credentials, add-ons, system extensions); a clean start has
+    only systemd's separator there. PCR 15 = 0: systemd-cryptsetup measures
+    the key of every volume it opens (`tpm2-measure-pcr=yes`), so a disk put
+    in place of this one and opened with someone else's password leaves the
+    TPM refusing this one.
+  - **Nothing else starts with the computer's key.** GRUB is built without its
+    `linux` command (it could hand a signed image an initramfs of anyone's,
+    which systemd-stub would take in) and starts the images with
+    `chainloader` ([`09_oboro_uki`](build/rootfs-overlay/etc/grub.d/09_oboro_uki));
+    GRUB's `10_linux` is removed and kept out (`INSTALL_MASK`). No bare
+    kernel is signed, not even the one inside an image: shim 16 lets a signed
+    image start its unsigned kernel, and a signed bare kernel could be started
+    with any command line. The initramfs never opens a shell (`rd.shell=0
+    rd.emergency=reboot`): one would run while the TPM still gives out the key.
+  - **How.** The installer writes the command line (`/etc/kernel/cmdline`) and
+    has [`secureboot install --uki`](build/rootfs-overlay/usr/libexec/distro/secureboot)
+    make the images, under `/boot/oboro-uki`; a `kernel-install` plugin and
+    the updater make them anew for every kernel or initramfs. It adds a
+    second, random key to the volume and keeps it inside the encrypted
+    system, readable by root only (`/etc/oboro/luks/tpm-enrol.key`). The first
+    start asks for the password once; then `oboro-tpm-seal.service` binds the
+    volume to the TPM with that key. At later starts it binds anew only when
+    PCR 7 changed (the firmware's keys, an update of the revocation list), and
+    only from a start through one of the images; a binding of the old kind is
+    removed.
+  - **The boot menu is locked** as well: GRUB gets a superuser whose password
+    nobody knows (`GRUB_USERS`). Every entry still starts without it
+    (`GRUB_UNRESTRICTED_ACCESS_LEVEL=0`; the restore points are
+    `--unrestricted`), only editing them and GRUB's command line are closed.
+    GRUB's own BootNext entries know no access levels, so Windows next to
+    BitLocker is offered by `/etc/grub.d/32_oboro_bootnext` instead.
+  - **Restore points** get an image of their own, made for their subvolume
+    when they are taken; keeping one unpacks its kernel and initramfs again
+    and has the system's images made anew.
   - **What it means.** Whoever has the computer gets as far as the login
     screen, so the account's password matters; the switch says so. Not offered
-    without Secure Boot (PCR 7 would then be the same for any system started),
-    and not for an external disk.
+    without Secure Boot, and not for an external disk. Not covered: whoever
+    becomes root on the running system can read the computer's signing keys
+    and the enrolment key, and so open the disk later; attacks on the
+    hardware itself (the TPM's bus, the memory, the firmware); a TPM PIN is not
+    offered yet.
 
 ### Secure Boot
 
@@ -316,7 +364,8 @@ never changes a firmware setting or the firmware's own keys.
 - **The chain.** The firmware starts shim, which Microsoft signed (Fedora's
   build, `sys-boot/shim`; it carries Microsoft's 2011 and 2023 signatures).
   shim starts GRUB only if it is signed by a key in its own list, the Machine
-  Owner Keys (MOK), and GRUB has shim check the kernel the same way. GRUB is
+  Owner Keys (MOK), and GRUB has shim check the kernel the same way (on a
+  system the TPM opens: the signed kernel image, see Encryption). GRUB is
   built with every module it needs, since with Secure Boot on it may load none
   from disk, and with SBAT data that says which generation of GRUB's security
   fixes it carries ([`usr/share/oboro-secureboot`](build/rootfs-overlay/usr/share/oboro-secureboot)).
@@ -393,7 +442,11 @@ them out.
     boot entries must be unchanged. On UEFI the boot chain is read back too:
     shim is the one Microsoft signed, GRUB and every kernel verify against the
     installed system's key, there is no fallback loader (it would write boot
-    entries), and with Secure Boot on the key waits for its enrolment.
+    entries), and with Secure Boot on the key waits for its enrolment. For a
+    system the TPM opens: every kernel has a signed kernel image, no bare
+    kernel carries a signature, GRUB has no `linux` command, the boot menu
+    starts images only, and the command line keeps the initramfs from opening
+    a shell.
 11. **Secure Boot is never switched off, and the firmware's keys are never
     changed.** Only shim's own list gains a key, and only at the next start,
     by the person at the computer.
@@ -438,6 +491,27 @@ self-test checks that Secure Boot is still on, that PK, KEK, db and dbx are
 byte for byte what they were before, that its key is in shim's list, that
 the kernel that runs is signed with it, and that the NVIDIA module is
 accepted. All three ways pass, as does the live system.
+
+With `--secure-boot --encrypt <password> --tpm` the VM also gets a TPM 2.0
+(swtpm) and the system is installed to be opened with it, without automatic
+login (the installer refuses that with the TPM). The first start is given the
+password and must bind the disk; the second gets no password and must reach
+the login screen, opened by the TPM, with nobody logged in; its self-test
+leaves the checks of a user's session to the other tests and checks that it
+started from one of its signed kernel images with the command line signed
+into it, that the binding is PCR 7+12+13+15 by value and PCR 11 by signature,
+that the opened volume's key went into PCR 15, that GRUB has no `linux`
+command and no bare kernel is signed, and that the TPM refuses the running
+system even with the image's own PCR signature at hand. A third start comes
+after [`tamper-boot-menu.py`](scripts/tamper-boot-menu.py) has added
+`init=/bin/sh` to every entry of `grub.cfg` on the unencrypted `/boot`, as
+anyone with the switched-off computer could: it must be the ordinary start,
+with nothing of that in the kernel's command line. On the whole second disk
+all of it passes with 0.21; with 0.2 (the key bound to PCR 7 alone) the third
+start ends in a root shell on the opened disk, without the password. Next to
+Windows (`alongside`) an encrypted installation adds two partitions, `/boot`
+and the encrypted one, and the comparison of the Windows disk, which expects
+one, still fails there.
 
 `scripts/test-dualboot.sh` goes one step further, against a real Windows 11
 that `scripts/make-windows-vm.sh` installs from Microsoft's evaluation ISO:
@@ -485,7 +559,7 @@ Japanese and Arabic, light and dark, are made with
 
 - **Screen readers** (Orca, through GTK's accessibility bridge) hear every page
   as it is drawn: page titles are headings, the steps on the side say "Step 4
-  of 8: Disk, done", each picture of a disk is read from its start to its end
+  of 9: Disk, done", each picture of a disk is read from its start to its end
   with what stays and what is new, choices say which one is recommended, and
   the progress of an installation is announced as it changes.
 - **The keyboard alone** does everything: Tab and Shift+Tab move between the
@@ -578,7 +652,9 @@ closing the window, logging out or restarting does not lose an update.
   early leaves none behind. `/home` is a separate subvolume and is never
   rolled back. On an encrypted system, where the kernels are on a `/boot`
   partition of their own, each restore point keeps a copy of its kernel
-  there (`/boot/oboro-restore`), and keeping it puts that kernel back.
+  there (`/boot/oboro-restore`), and keeping it puts that kernel back; on one
+  the TPM opens, that copy is a signed kernel image made for the restore
+  point's subvolume.
 - **The NVIDIA driver keeps to the card.** Before an update moves the NVIDIA
   driver to a new series, the list of supported cards that NVIDIA ships with
   that series is read from its `.run` file, which Portage downloads and checks
@@ -872,6 +948,7 @@ scroll/gui/             the "Scrolling" window (GTK 4)
 scroll/tests/           unit tests
 scripts/test-qemu.sh    boot test
 scripts/test-install.sh installation tests against a simulated Windows disk
+scripts/tamper-boot-menu.py  edits /boot of an installed disk image, as the TPM test's attacker
 scripts/make-windows-vm.sh  a real Windows 11 with BitLocker, TPM and Secure Boot, for:
 scripts/test-dualboot.sh    Oboro OS next to it; Windows must start without its recovery key
 scripts/windows/        unattended Windows setup and its reports on the serial port

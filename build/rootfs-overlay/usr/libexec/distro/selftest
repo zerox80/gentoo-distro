@@ -26,23 +26,53 @@ wait_for() { # <seconds> <command...>
     for ((i = 0; i < limit; i += 2)); do "$@" && return 0; sleep 2; done
     return 1
 }
+finish() {
+    if [ "$failed" = 0 ]; then
+        say "PASS all checks"
+    else
+        say "FAIL at least one check failed"
+    fi
+    exit "$failed"
+}
 
 say "START $(. /etc/os-release && echo "$PRETTY_NAME") kernel $(uname -r)"
 
 # --- desktop ----------------------------------------------------------------
-if ! wait_for 300 pgrep -u "$user" -x gnome-shell >/dev/null 2>&1; then
-    say "INFO failed units: $(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)"
-    say "FAIL no gnome-shell for user $user after 300 s"
-    exit 1
+# A system the TPM opens logs nobody in by itself (the installer refuses
+# that), so its tests start it to the login screen (credential distro.greeter):
+# it must get there, with nobody logged in. The checks of a user's session
+# below are then left to the other tests.
+greeter=$(cat /run/credentials/@system/distro.greeter 2>/dev/null)
+# GDM runs its login screen as a user of its own: gdm, or since GDM 49 a
+# dynamic gdm-greeter-N.
+greeter_up() { ps -C gnome-shell -o user= 2>/dev/null | grep -q '^gdm'; }
+if [ -n "$greeter" ]; then
+    if ! wait_for 300 greeter_up; then
+        say "INFO failed units: $(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)"
+        say "FAIL no login screen after 300 s"
+        exit 1
+    fi
+    logged_in=$(pgrep -u "$user" -x gnome-shell >/dev/null && echo yes || echo no)
+    check "login screen" "$([ "$logged_in" = no ] && echo ok || echo fail)" \
+        "GDM asks for the password; $user is $([ "$logged_in" = no ] && echo "not ")logged in"
+else
+    if ! wait_for 300 pgrep -u "$user" -x gnome-shell >/dev/null 2>&1; then
+        say "INFO failed units: $(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)"
+        say "FAIL no gnome-shell for user $user after 300 s"
+        exit 1
+    fi
+    uid=$(id -u "$user")
+    shell_pid=$(pgrep -u "$user" -x gnome-shell | head -n1)
+    session=$(loginctl show-user "$user" -p Display --value 2>/dev/null)
+    session_type=$(loginctl show-session "$session" -p Type --value 2>/dev/null)
+    check "session" "$([ "$session_type" = wayland ] && echo ok || echo fail)" "type ${session_type:-unknown}"
 fi
-uid=$(id -u "$user")
-shell_pid=$(pgrep -u "$user" -x gnome-shell | head -n1)
-session=$(loginctl show-user "$user" -p Display --value 2>/dev/null)
-session_type=$(loginctl show-session "$session" -p Type --value 2>/dev/null)
-check "session" "$([ "$session_type" = wayland ] && echo ok || echo fail)" "type ${session_type:-unknown}"
 
 units=$(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)
 check "system units" "$([ -z "$units" ] && echo ok || echo fail)" "failed: ${units:-none}"
+for unit in $units; do
+    say "INFO $unit: $(journalctl -b -o cat --no-pager -u "$unit" 2>/dev/null | tail -n 15 | xargs)"
+done
 
 # --- network ----------------------------------------------------------------
 # Not "is the internet reachable", which depends on where the test runs, but
@@ -63,8 +93,10 @@ fi
 outputs() { as_user pactl list short sinks 2>/dev/null | awk '$2 != "auto_null" { print $2 }' | xargs; }
 has_output() { [ -n "$(outputs)" ]; }
 cards=$(grep -c '^ *[0-9]' /proc/asound/cards 2>/dev/null)
-server=$(as_user pactl info 2>/dev/null | sed -n 's/^Server Name: //p')
-if [ "${cards:-0}" -gt 0 ]; then
+server=$([ -n "$greeter" ] || as_user pactl info 2>/dev/null | sed -n 's/^Server Name: //p')
+if [ -n "$greeter" ]; then
+    say "INFO sound: not checked at the login screen"
+elif [ "${cards:-0}" -gt 0 ]; then
     wait_for 60 has_output
     found=$(outputs)
     check "sound" "$([ -n "$found" ] && echo ok || echo fail)" \
@@ -97,7 +129,11 @@ fi
 # "bound" for the first start, which was given the password and must have
 # bound the volume to the TPM (oboro-tpm-seal.service); "opened" for a later
 # start, which was given no password at all, so that reaching this point
-# means the TPM opened the volume.
+# means the TPM opened the volume. Either way the system must have started
+# from one of its signed kernel images, and the TPM must now refuse: once the
+# initramfs has handed over, nothing may get the key again.
+# With distro.attack=cmdline the harness has added "init=/bin/sh
+# oboro.attack=1" to every entry of the boot menu: it must not have arrived.
 expect_tpm=$(cat /run/credentials/@system/distro.tpm 2>/dev/null)
 if [ -n "$expect_tpm" ]; then
     for _ in $(seq 1 60); do
@@ -107,19 +143,105 @@ if [ -n "$expect_tpm" ]; then
     result=$(systemctl show -p Result --value oboro-tpm-seal.service)
     say "INFO tpm-seal: $(journalctl -b -o cat --no-pager -u oboro-tpm-seal.service 2>/dev/null | tail -n1)"
     check "tpm binding service" "$([ "$result" = success ] && echo ok || echo fail)" "oboro-tpm-seal ended with ${result:-nothing}"
-    uuid=$(awk '$1 == "oboro-root" { sub(/^UUID=/, "", $2); print $2 }' /etc/crypttab)
-    tokens=$(cryptsetup luksDump "/dev/disk/by-uuid/$uuid" 2>/dev/null | grep -c 'systemd-tpm2' || true)
-    check "tpm binding" "$([ "$tokens" -ge 1 ] && echo ok || echo fail)" \
-        "the volume has $tokens TPM binding(s)$(grep -q 'tpm2-device=auto' /etc/crypttab && echo ', crypttab asks the TPM')"
-    if cryptsetup open --test-passphrase --token-only --token-type systemd-tpm2 "/dev/disk/by-uuid/$uuid" 2>/dev/null; then
-        check "tpm gives the key" ok "the TPM gives out the key with this start's PCR 7"
+
+    # Started from a signed unified kernel image, with its own command line.
+    stub=/sys/firmware/efi/efivars/StubPcrKernelImage-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+    words() { tr -s '[:space:]' ' ' | tr -d '\0' | sed 's/^ //; s/ $//'; }
+    running=$(words < /proc/cmdline)
+    image=/boot/oboro-uki/oboro-$(uname -r).efi
+    case "$(findmnt -n -o SOURCE / | sed -n 's/.*\[\(.*\)\]/\1/p')" in
+        /@snapshots/*|@snapshots/*) image=$(ls /boot/oboro-restore/"$(findmnt -n -o SOURCE / | sed -n 's/.*\[\/*@snapshots\/\(.*\)\]/\1/p')"/oboro-*.efi 2>/dev/null | head -n1) ;;
+    esac
+    inside=$(python3 -I - "$image" <<'PY2' 2>/dev/null
+import sys, pefile
+pe = pefile.PE(sys.argv[1], fast_load=True)
+for s in pe.sections:
+    if s.Name.rstrip(b"\0") == b".cmdline":
+        print(s.get_data()[:s.Misc_VirtualSize].rstrip(b"\0\n").decode())
+PY2
+)
+    inside=$(words <<<"$inside")
+    # systemd-stub appends console= for the consoles it finds when the image
+    # names none (unmeasured, from the hardware); nothing else may be added.
+    case " $inside " in
+        *" console="*) ;;
+        *) running=$(sed -E 's/( console=[^ ]+)+$//' <<<"$running") ;;
+    esac
+    if [ -e "$stub" ] && [ -n "$inside" ] && [ "$running" = "$inside" ]; then
+        check "kernel image" ok "started from $image, with the command line signed into it"
     else
-        check "tpm gives the key" fail "the TPM does not give out the key with this start's PCR 7"
+        check "kernel image" fail "stub measured: $([ -e "$stub" ] && echo yes || echo no); running \"$running\"; image ${image:-none} says \"$inside\""
     fi
-    say "INFO initramfs: $(journalctl -b -o cat --no-pager 2>/dev/null | grep -i 'tpm2' | grep -iv 'tpm-seal' | head -n2 | xargs)"
-    menu_lock=$(grep -c 'set superusers="oboro"' /boot/grub/grub.cfg 2>/dev/null || true)
+    for option in tpm2-device=auto tpm2-measure-pcr=yes rd.shell=0; do
+        case " $running " in
+            *"$option"*) ;;
+            *) check "kernel command line" fail "it lacks $option: $running" ;;
+        esac
+    done
+    if [ "$(cat /run/credentials/@system/distro.attack 2>/dev/null)" = cmdline ]; then
+        case " $running " in
+            *oboro.attack=1*|*init=/bin/sh*) check "command line from the menu" fail "what the boot menu added reached the kernel: $running" ;;
+            *) check "command line from the menu" ok "\"init=/bin/sh oboro.attack=1\" in every menu entry did not reach the kernel" ;;
+        esac
+    fi
+
+    # The binding: PCR 7, 12, 13 and 15 by value, PCR 11 by signature.
+    uuid=$(awk '$1 == "oboro-root" { sub(/^UUID=/, "", $2); print $2 }' /etc/crypttab)
+    binding=$(cryptsetup luksDump --dump-json-metadata "/dev/disk/by-uuid/$uuid" 2>/dev/null | python3 -I -c '
+import json, sys
+tokens = [t for t in json.load(sys.stdin).get("tokens", {}).values() if t.get("type") == "systemd-tpm2"]
+print(" / ".join("pcrs %s, signed %s, bank %s" % ("+".join(map(str, t.get("tpm2-pcrs", []))),
+      "+".join(map(str, t.get("tpm2_pubkey_pcrs", []))) or "none", t.get("tpm2-pcr-bank")) for t in tokens) or "none")')
+    check "tpm binding" "$([ "$binding" = "pcrs 7+12+13+15, signed 11, bank sha256" ] && echo ok || echo fail)" \
+        "the volume's TPM binding(s): $binding"
+    pcr15=$(tr -d '[:space:]' < /sys/class/tpm/tpm0/pcr-sha256/15 2>/dev/null)
+    check "volume key measured" "$([ -n "$pcr15" ] && [ "$pcr15" != 0000000000000000000000000000000000000000000000000000000000000000 ] && echo ok || echo fail)" \
+        "PCR 15 is ${pcr15:-unreadable}"
+
+    # Now, after the initramfs: the TPM must refuse, even with the image's own
+    # PCR signature at hand. systemd keeps a copy of it there; only if it does
+    # not is one put there for the try, and taken away again.
+    signature=/run/systemd/tpm2-pcr-signature.json
+    placed=""
+    [ -s "$signature" ] || { placed=1; python3 -I - "$image" "$signature" <<'PY2' 2>/dev/null; }
+import sys, pefile
+pe = pefile.PE(sys.argv[1], fast_load=True)
+for s in pe.sections:
+    if s.Name.rstrip(b"\0") == b".pcrsig":
+        open(sys.argv[2], "wb").write(s.get_data()[:s.Misc_VirtualSize].rstrip(b"\0"))
+PY2
+    if cryptsetup open --test-passphrase --token-only --token-type systemd-tpm2 "/dev/disk/by-uuid/$uuid" 2>/dev/null; then
+        check "tpm refuses after the initramfs" fail "the TPM still gives the key out to the running system"
+    else
+        check "tpm refuses after the initramfs" ok "the running system cannot get the key from the TPM$([ -s "$signature" ] || echo ' (no PCR signature found to try with)')"
+    fi
+    [ -z "$placed" ] || rm -f "$signature"
+    say "INFO initramfs: $(journalctl -b -o cat --no-pager -u 'systemd-cryptsetup@*' 2>/dev/null | grep -i 'tpm2\|passphrase\|unlock' | head -n2 | xargs)"
+
+    # The boot menu: locked, and nothing in it that starts a bare kernel.
+    menu=/boot/grub/grub.cfg
+    menu_lock=$(grep -c 'set superusers="oboro"' "$menu" 2>/dev/null || true)
     check "boot menu locked" "$([ "$menu_lock" -ge 1 ] && echo ok || echo fail)" \
         "GRUB $([ "$menu_lock" -ge 1 ] || echo "does NOT ")lock its entries against editing"
+    # Other systems os-prober found are left aside: GRUB cannot start them.
+    bare=$(sed '/^### BEGIN \/etc\/grub.d\/30_os-prober ###$/,/^### END \/etc\/grub.d\/30_os-prober ###$/d' \
+               "$menu" /boot/grub/custom.cfg 2>/dev/null | grep -c -E '^\s*(linux|initrd)\s' || true)
+    images=$(grep -c -E '^\s*chainloader\s+\S*/oboro-(uki|restore)/' "$menu" 2>/dev/null || true)
+    check "menu starts images only" "$([ "$bare" = 0 ] && [ "$images" -ge 1 ] && [ ! -e /etc/grub.d/10_linux ] && echo ok || echo fail)" \
+        "$images kernel image entries, $bare bare kernel lines, 10_linux $([ -e /etc/grub.d/10_linux ] && echo present || echo gone)"
+    . /etc/oboro/secureboot/config 2>/dev/null
+    if [ -n "${LOADER:-}" ] && grep -a -q 'Load Linux\.' "$(dirname "$LOADER")/grubx64.efi" 2>/dev/null; then
+        check "grub without linux" fail "GRUB on the ESP can start bare kernels"
+    else
+        check "grub without linux" ok "GRUB on the ESP has no linux command"
+    fi
+    signed_bare=""
+    for kernel in /boot/kernel-* /boot/vmlinuz-* /boot/oboro-restore/*/kernel-*; do
+        [ -f "$kernel" ] || continue
+        sbverify --list "$kernel" 2>/dev/null | grep -q '^signature [0-9]' && signed_bare="$signed_bare $kernel"
+    done
+    check "no signed bare kernel" "$([ -z "$signed_bare" ] && echo ok || echo fail)" "signed:${signed_bare:- none}"
+
     if [ "$expect_tpm" = opened ]; then
         check "opened by the tpm" ok "started without a password: the TPM opened the volume"
     fi
@@ -150,6 +272,9 @@ if [ -n "$expect_sb" ]; then
         check "machine key" "$(echo "$status" | grep -q 'enrolled=yes' && echo ok || echo fail)" \
             "this computer's key is $(echo "$status" | grep -q 'enrolled=yes' || echo "NOT ")in shim's list"
         kernel=/boot/kernel-$(uname -r)
+        # With unified kernel images the image is what is signed, never the
+        # bare kernel.
+        echo "$status" | grep -q 'uki=yes' && kernel=/boot/oboro-uki/oboro-$(uname -r).efi
         if sbverify --cert /etc/oboro/secureboot/MOK.crt "$kernel" >/dev/null 2>&1; then
             check "signed kernel" ok "$kernel is signed with this computer's key"
         else
@@ -174,6 +299,9 @@ if [ -n "$expect_sb" ]; then
         fi
     fi
 fi
+
+# What follows looks into the user's session; at the login screen there is none.
+[ -z "$greeter" ] || finish
 
 # --- power mode ---------------------------------------------------------------
 # GNOME's switch between balanced, performance and power saver is only there
@@ -200,6 +328,10 @@ case "$favorites" in
     *org.chromium.Chromium.desktop*) check "pinned apps" ok "$favorites" ;;
     *) check "pinned apps" fail "${favorites:-unreadable}" ;;
 esac
+# Out of the way of a window in full screen, unless the user turns it on.
+fullscreen=$(as_user gsettings get org.gnome.shell.extensions.gdx-dock show-in-fullscreen 2>/dev/null)
+check "dock in full screen" "$([ "$fullscreen" = false ] && echo ok || echo fail)" \
+    "show-in-fullscreen is ${fullscreen:-unreadable}"
 
 # --- language and keyboard layout ---------------------------------------------
 # The desktop session has to run in the language of /etc/locale.conf. It is
@@ -432,9 +564,4 @@ if [ -n "$bootnext" ]; then
     fi
 fi
 
-if [ "$failed" = 0 ]; then
-    say "PASS all checks"
-else
-    say "FAIL at least one check failed"
-fi
-exit "$failed"
+finish

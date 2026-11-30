@@ -38,6 +38,13 @@ class AppLocalizationsFr extends AppLocalizations {
   String get stepDisk => 'Disque';
 
   @override
+  String get stepEncryption => 'Chiffrement';
+
+  @override
+  String get encryptionSubtitle =>
+      'Choisissez si vos fichiers sont chiffrés, et comment le système est ouvert à chaque démarrage.';
+
+  @override
   String get stepSoftware => 'Logiciels';
 
   @override
@@ -272,6 +279,17 @@ class AppLocalizationsFr extends AppLocalizations {
       'Vos fichiers ne peuvent alors être lus qu’avec un mot de passe, demandé à chaque démarrage. Ils restent protégés si l’ordinateur est perdu ou volé.';
 
   @override
+  String get encryptionNoneTitle => 'Ne pas chiffrer';
+
+  @override
+  String get encryptionNoneBody =>
+      'Quiconque a le disque peut lire vos fichiers, par exemple après l’avoir retiré de l’ordinateur.';
+
+  @override
+  String get encryptionPasswordTitle =>
+      'Avec un mot de passe à chaque démarrage';
+
+  @override
   String get encryptNoRoom =>
       'Il n’y a pas de place ici pour un système chiffré : il lui faut 2 Gio de plus, pour une partition de démarrage à part.';
 
@@ -284,6 +302,16 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get encryptWarning =>
       'Sans ce mot de passe, personne ne pourra plus lire les fichiers, pas même vous. Notez-le et gardez-le en lieu sûr.';
+
+  @override
+  String get tpmUnlockTitle => 'Déverrouiller avec le TPM de cet ordinateur';
+
+  @override
+  String get tpmUnlockBody =>
+      'Le système démarre alors sans le mot de passe, tant que Secure Boot reste activé et que rien ne change au démarrage. Le mot de passe est de nouveau demandé si le disque passe dans un autre ordinateur ou si quelque chose change au démarrage. Qui a l’ordinateur arrive jusqu’à la connexion : donnez un bon mot de passe à votre compte.';
+
+  @override
+  String get tpmUnlockAutologin => 'La connexion automatique reste désactivée.';
 
   @override
   String get errorPassphraseEmpty =>
@@ -312,6 +340,10 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get summaryEncryptionOn =>
       'Activé : le mot de passe du disque est demandé à chaque démarrage';
+
+  @override
+  String get summaryEncryptionTpm =>
+      'Activé : déverrouillé par le TPM de cet ordinateur ; le mot de passe n’est demandé qu’une fois, au premier démarrage';
 
   @override
   String get recommended => 'Recommandé';
@@ -563,6 +595,10 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get autologinHelp =>
       'Ouvre le bureau sans demander le mot de passe. Toute personne ayant accès à cet ordinateur pourra alors l’utiliser.';
+
+  @override
+  String get autologinTpmOff =>
+      'Désactivée tant que le TPM déverrouille le disque : sinon, quiconque allume l’ordinateur accéderait à vos fichiers.';
 
   @override
   String get errorUsernameEmpty => 'Saisissez un nom d’utilisateur.';
@@ -856,11 +892,15 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get doneBody =>
-      'Redémarrez l’ordinateur et retirez le support d’installation pour lancer votre nouveau système.';
+      'Éteignez l’ordinateur. Une fois éteint, retirez le support d’installation (clé USB ou DVD). Rallumez-le ensuite : votre nouveau système démarre.';
+
+  @override
+  String get doneTpm =>
+      'Au premier démarrage, le mot de passe du disque est demandé une dernière fois. Ensuite, le TPM de cet ordinateur déverrouille le système tout seul.';
 
   @override
   String get doneIsolatedBody =>
-      'Pour l’utiliser, démarrez un ordinateur à partir de ce disque en le choisissant dans le menu de démarrage de l’ordinateur. Les disques internes de cet ordinateur n’ont pas été modifiés.';
+      'Éteignez l’ordinateur. Une fois éteint, retirez le support d’installation à partir duquel vous avez démarré (clé USB ou DVD), mais pas ce disque. Pour utiliser le nouveau système, démarrez un ordinateur à partir de ce disque en le choisissant dans le menu de démarrage de l’ordinateur. Les disques internes de cet ordinateur n’ont pas été modifiés.';
 
   @override
   String get doneVerified =>
@@ -872,6 +912,11 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String summarySecureBootOn(String distro) {
     return 'Reste activé. Au premier démarrage, vous autorisez $distro une fois, avec un code affiché à la fin.';
+  }
+
+  @override
+  String summarySecureBootOff(String distro) {
+    return 'Désactivé. $distro démarre sans. La dernière page indique quoi faire si vous l’activez un jour.';
   }
 
   @override
@@ -898,7 +943,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get secureBootWriteDown =>
-      'Notez le code avant de redémarrer. Il n’est affiché qu’ici.';
+      'Notez le code avant d’éteindre. Il n’est affiché qu’ici.';
 
   @override
   String get secureBootMissed =>
@@ -923,7 +968,12 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get restartNow => 'Redémarrer maintenant';
+  String secureBootOff(String distro, String file) {
+    return 'Secure Boot est désactivé sur cet ordinateur, et $distro démarre sans. Si vous l’activez un jour, le démarrage suivant affiche une fois « Verification failed » : appuyez sur Entrée, choisissez « Enroll key from disk » et le fichier $file, puis « Continue » et « Yes ».';
+  }
+
+  @override
+  String get shutDownNow => 'Éteindre maintenant';
 
   @override
   String get keepExploring => 'Continuer à explorer';

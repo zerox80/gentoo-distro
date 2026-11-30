@@ -163,7 +163,7 @@ class HelperBackend implements Backend {
   }
 
   @override
-  Future<void> reboot() => _call('reboot');
+  Future<void> powerOff() => _call('poweroff');
 
   @override
   Future<void> close() async {

@@ -36,6 +36,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get stepDisk => '디스크';
 
   @override
+  String get stepEncryption => '암호화';
+
+  @override
+  String get encryptionSubtitle => '파일을 암호화할지, 그리고 시작할 때마다 시스템을 어떻게 열지 선택하십시오.';
+
+  @override
   String get stepSoftware => '소프트웨어';
 
   @override
@@ -261,6 +267,16 @@ class AppLocalizationsKo extends AppLocalizations {
       '이제 파일은 시작할 때마다 묻는 비밀번호가 있어야만 읽을 수 있습니다. 컴퓨터를 잃어버리거나 도난당해도 파일은 보호됩니다.';
 
   @override
+  String get encryptionNoneTitle => '암호화하지 않음';
+
+  @override
+  String get encryptionNoneBody =>
+      '디스크를 가진 사람은 예를 들어 컴퓨터에서 떼어 낸 뒤 파일을 읽을 수 있습니다.';
+
+  @override
+  String get encryptionPasswordTitle => '시작할 때마다 비밀번호';
+
+  @override
   String get encryptNoRoom =>
       '여기에는 암호화된 시스템을 위한 공간이 없습니다. 별도의 시작 파티션을 위해 2 GiB가 더 필요합니다.';
 
@@ -273,6 +289,16 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get encryptWarning =>
       '이 비밀번호가 없으면 본인을 포함해 누구도 파일을 다시 읽을 수 없습니다. 적어서 안전한 곳에 보관하세요.';
+
+  @override
+  String get tpmUnlockTitle => '이 컴퓨터의 TPM으로 잠금 해제';
+
+  @override
+  String get tpmUnlockBody =>
+      '보안 부팅이 켜져 있고 시작 과정에 변화가 없는 한, 시스템은 비밀번호 없이 시작됩니다. 디스크를 다른 컴퓨터에 넣거나 시작 과정이 바뀌면 다시 비밀번호를 묻습니다. 컴퓨터를 가진 사람은 로그인 화면까지 갈 수 있으므로 계정에 좋은 비밀번호를 정하세요.';
+
+  @override
+  String get tpmUnlockAutologin => '자동 로그인은 꺼진 채로 둡니다.';
 
   @override
   String get errorPassphraseEmpty => '디스크 비밀번호를 입력하세요.';
@@ -297,6 +323,10 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get summaryEncryptionOn => '켜짐: 시작할 때마다 디스크 비밀번호를 묻습니다';
+
+  @override
+  String get summaryEncryptionTpm =>
+      '켜짐: 이 컴퓨터의 TPM이 잠금을 해제합니다. 비밀번호는 처음 시작할 때 한 번만 묻습니다';
 
   @override
   String get recommended => '권장';
@@ -544,6 +574,10 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get autologinHelp =>
       '암호를 묻지 않고 데스크톱을 시작합니다. 이 컴퓨터에 접근할 수 있는 누구나 사용할 수 있게 됩니다.';
+
+  @override
+  String get autologinTpmOff =>
+      'TPM이 디스크 잠금을 해제하는 동안에는 꺼집니다. 그렇지 않으면 컴퓨터를 켜는 누구나 파일에 접근할 수 있습니다.';
 
   @override
   String get errorUsernameEmpty => '사용자 이름을 입력하십시오.';
@@ -819,11 +853,16 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get doneBody => '컴퓨터를 다시 시작하고 설치 미디어를 제거하면 새 시스템이 시작됩니다.';
+  String get doneBody =>
+      '컴퓨터의 전원을 끄십시오. 전원이 꺼지면 설치 미디어(USB 메모리 또는 DVD)를 제거한 다음 다시 켜면 새 시스템이 시작됩니다.';
+
+  @override
+  String get doneTpm =>
+      '처음 시작할 때 디스크 비밀번호를 한 번 더 묻습니다. 그다음부터는 이 컴퓨터의 TPM이 스스로 시스템 잠금을 해제합니다.';
 
   @override
   String get doneIsolatedBody =>
-      '사용하려면 컴퓨터의 부팅 메뉴에서 이 디스크를 선택해 부팅하십시오. 이 컴퓨터의 내장 디스크는 바뀌지 않았습니다.';
+      '컴퓨터의 전원을 끄십시오. 전원이 꺼지면 부팅에 사용한 설치 미디어(USB 메모리 또는 DVD)를 제거하되 이 디스크는 그대로 두십시오. 새 시스템을 사용하려면 컴퓨터의 부팅 메뉴에서 이 디스크를 선택해 부팅하십시오. 이 컴퓨터의 내장 디스크는 바뀌지 않았습니다.';
 
   @override
   String get doneVerified => '모든 설정을 확인했으며, 다른 디스크는 모두 이전과 똑같습니다.';
@@ -834,6 +873,11 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String summarySecureBootOn(String distro) {
     return '켜진 채로 유지됩니다. 처음 시작할 때 마지막에 표시되는 코드로 $distro을(를) 한 번 허용합니다.';
+  }
+
+  @override
+  String summarySecureBootOff(String distro) {
+    return '꺼져 있습니다. $distro은(는) 없이도 시작됩니다. 나중에 켤 경우 할 일은 마지막 페이지에 나옵니다.';
   }
 
   @override
@@ -859,7 +903,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get secureBootStepReboot => '‘Reboot’를 선택하세요.';
 
   @override
-  String get secureBootWriteDown => '다시 시작하기 전에 코드를 적어 두세요. 코드는 여기에서만 표시됩니다.';
+  String get secureBootWriteDown => '전원을 끄기 전에 코드를 적어 두세요. 코드는 여기에서만 표시됩니다.';
 
   @override
   String get secureBootMissed =>
@@ -884,7 +928,12 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get restartNow => '지금 다시 시작';
+  String secureBootOff(String distro, String file) {
+    return '이 컴퓨터에서는 보안 부팅이 꺼져 있으며 $distro은(는) 없이도 시작됩니다. 나중에 켜면 다음 시작 때 ‘Verification failed’가 한 번 나타납니다. Enter 키를 누르고 ‘Enroll key from disk’와 파일 $file을(를) 선택한 다음 ‘Continue’와 ‘Yes’를 선택하세요.';
+  }
+
+  @override
+  String get shutDownNow => '지금 전원 끄기';
 
   @override
   String get keepExploring => '계속 둘러보기';

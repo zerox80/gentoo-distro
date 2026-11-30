@@ -10,7 +10,7 @@ import 'account.dart';
 
 enum Phase { starting, alreadyRunning, helperFailed, wizard, installing, finished, failed }
 
-enum WizardStep { language, keyboard, timezone, disk, software, account, summary }
+enum WizardStep { language, keyboard, timezone, disk, encryption, software, account, summary }
 
 /// The languages the installer's own window is translated into. Every other
 /// language can still be installed; the window is then shown in English.
@@ -175,6 +175,9 @@ class InstallerState extends ChangeNotifier {
         WizardStep.keyboard,
         WizardStep.timezone,
         WizardStep.disk,
+        // A page of its own: with the TPM, the password and its repetition it
+        // does not fit below the disks and the ways of installing.
+        WizardStep.encryption,
         if (scan != null && scan!.extras.isNotEmpty) WizardStep.software,
         WizardStep.account,
         WizardStep.summary,
@@ -194,9 +197,9 @@ class InstallerState extends ChangeNotifier {
       case WizardStep.timezone:
         return catalog?.zone(timezone) != null;
       case WizardStep.disk:
-        return selectedDisk?.selectable == true &&
-            selectedChoice != null &&
-            (!encrypting || (passphraseProblem == null && passphraseMatches));
+        return selectedDisk?.selectable == true && selectedChoice != null;
+      case WizardStep.encryption:
+        return !encrypting || (passphraseProblem == null && passphraseMatches);
       case WizardStep.software:
         return true;
       case WizardStep.account:
@@ -441,7 +444,7 @@ class InstallerState extends ChangeNotifier {
 
   bool get tpmUnlocking => encrypting && tpmUnlock && tpmAvailable;
 
-  /// The way the system is encrypted, as the disk page offers it: 'none',
+  /// The way the system is encrypted, as the encryption page offers it: 'none',
   /// 'password' (asked for at every start) or 'tpm' (opened by the TPM, the
   /// password kept for when it does not).
   String get encryptionMode => !encrypt ? 'none' : (tpmUnlock && tpmAvailable ? 'tpm' : 'password');
@@ -613,7 +616,7 @@ class InstallerState extends ChangeNotifier {
     return (elapsed / p.fraction * (1 - p.fraction)).round();
   }
 
-  Future<void> reboot() => backend.reboot();
+  Future<void> powerOff() => backend.powerOff();
 
   @override
   void dispose() {

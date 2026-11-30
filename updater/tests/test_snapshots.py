@@ -170,3 +170,68 @@ def test_without_a_boot_partition_nothing_is_copied(btrfs, paths, monkeypatch):
     snapshots.Snapshots(btrfs).create("update-20261201-100000")
     assert not (paths / "no-boot-partition").exists()
     assert "@snapshots/update-20261201-100000/boot/kernel-" in btrfs.read("@/boot/grub/custom.cfg")
+
+
+# --- a system the TPM opens: signed kernel images, one per restore point ---------
+
+@pytest.fixture
+def ukis(encrypted, paths, monkeypatch):
+    config = paths / "etc/oboro/secureboot/config"
+    config.parent.mkdir(parents=True)
+    config.write_text("ESP=/boot/efi\nID=oboro\nUKI=yes\n")
+    monkeypatch.setattr(snapshots, "SECUREBOOT_CONFIG", config)
+    return encrypted
+
+
+def test_the_tool_says_whether_the_system_starts_from_kernel_images(tmp_path):
+    config = tmp_path / "config"
+    assert not snapshots.uki_mode(config)
+    config.write_text("ESP=/boot/efi\nUKI=no\n")
+    assert not snapshots.uki_mode(config)
+    config.write_text("ESP=/boot/efi\nUKI=yes\n")
+    assert snapshots.uki_mode(config)
+    assert snapshots.uki_file(["kernel-6.18.9", "oboro-6.18.9.efi", "notes"]) == "oboro-6.18.9.efi"
+    assert snapshots.uki_file(["kernel-6.18.9"]) is None
+
+
+def test_a_kernel_image_entry_is_chainloaded_with_nothing_passed_to_it():
+    entries = [{"name": "update-20261128-140355", "uki": "oboro-6.18.65.efi"}]
+    cfg = snapshots.custom_cfg(UUID, entries, ["quiet", "init=/bin/sh"], boot_uuid=BOOT_UUID)
+    assert "    chainloader /oboro-restore/update-20261128-140355/oboro-6.18.65.efi\n" in cfg
+    # The image carries its own command line, the subvolume included.
+    assert "linux " not in cfg and "initrd " not in cfg and "init=/bin/sh" not in cfg
+    assert cfg.count("{") == cfg.count("}")
+
+
+def test_a_restore_point_gets_a_kernel_image_of_its_own(btrfs, ukis):
+    snapshots.Snapshots(btrfs).create("update-20261201-100000")
+    assert btrfs.ran(f"{snapshots.SECUREBOOT_TOOL} restore-uki update-20261201-100000 "
+                     "@snapshots/update-20261201-100000")
+    kept = ukis / "oboro-restore/update-20261201-100000"
+    assert [p.name for p in kept.iterdir()] == [f"oboro-{KERNEL}.efi"]      # no bare kernel
+    cfg = (ukis / "grub/custom.cfg").read_text()
+    assert f"chainloader /oboro-restore/update-20261201-100000/oboro-{KERNEL}.efi" in cfg
+    assert "linux " not in cfg
+
+
+def test_a_bare_kernel_kept_from_before_is_no_boot_entry_any_more(btrfs, ukis):
+    old = ukis / "oboro-restore/update-20261101-100000"
+    old.mkdir(parents=True)
+    (old / f"kernel-{KERNEL}").write_text("kernel")
+    btrfs.restore_point("update-20261101-100000")
+    snapshots.Snapshots(btrfs).create("update-20261201-100000")
+    cfg = (ukis / "grub/custom.cfg").read_text()
+    assert "update-20261101-100000" not in cfg and "update-20261201-100000" in cfg
+
+
+def test_keeping_a_restore_point_unpacks_its_image_and_makes_the_system_images_anew(btrfs, ukis):
+    snaps = snapshots.Snapshots(btrfs)
+    snaps.create("update-20261201-100000")
+    (ukis / f"kernel-{KERNEL}").unlink()
+    (ukis / f"initramfs-{KERNEL}.img").unlink()
+    snaps.keep("update-20261201-100000")
+    image = ukis / f"oboro-restore/update-20261201-100000/oboro-{KERNEL}.efi"
+    assert btrfs.ran(f"{snapshots.SECUREBOOT_TOOL} unpack-uki {image}")
+    assert (ukis / f"kernel-{KERNEL}").read_text() == "kernel from the image"
+    refresh = btrfs.calls.index(f"{snapshots.SECUREBOOT_TOOL} refresh")
+    assert refresh < btrfs.calls.index(f"grub-mkconfig -o {ukis}/grub/grub.cfg")

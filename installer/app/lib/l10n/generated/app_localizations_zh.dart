@@ -36,6 +36,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get stepDisk => '磁盘';
 
   @override
+  String get stepEncryption => '加密';
+
+  @override
+  String get encryptionSubtitle => '请选择是否加密您的文件，以及每次启动时如何打开系统。';
+
+  @override
   String get stepSoftware => '软件';
 
   @override
@@ -259,6 +265,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get encryptBody => '这样你的文件只能凭密码读取，每次启动时都会询问该密码。即使电脑丢失或被盗，文件也受到保护。';
 
   @override
+  String get encryptionNoneTitle => '不加密';
+
+  @override
+  String get encryptionNoneBody => '拿到磁盘的人可以读取你的文件，例如把它从电脑上拆下来之后。';
+
+  @override
+  String get encryptionPasswordTitle => '每次启动时输入密码';
+
+  @override
   String get encryptNoRoom => '这里没有空间放置加密的系统：它还需要 2 GiB 用于单独的启动分区。';
 
   @override
@@ -269,6 +284,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get encryptWarning => '没有这个密码，任何人都无法再读取这些文件，你自己也不能。请把它记下来并妥善保管。';
+
+  @override
+  String get tpmUnlockTitle => '用这台电脑的 TPM 解锁';
+
+  @override
+  String get tpmUnlockBody =>
+      '只要安全启动保持开启且启动过程没有变化，系统启动时就不再需要密码。如果磁盘被放进另一台电脑，或启动过程有所变化，就会再次询问密码。拿到电脑的人可以一直进到登录界面，所以请为你的账户设置一个好密码。';
+
+  @override
+  String get tpmUnlockAutologin => '自动登录保持关闭。';
 
   @override
   String get errorPassphraseEmpty => '请输入磁盘密码。';
@@ -292,6 +317,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get summaryEncryptionOn => '开启：每次启动时询问磁盘密码';
+
+  @override
+  String get summaryEncryptionTpm => '开启：由这台电脑的 TPM 解锁；只在首次启动时询问一次密码';
 
   @override
   String get recommended => '推荐';
@@ -535,6 +563,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get autologinHelp => '不询问密码直接启动桌面。这样，任何能接触到这台电脑的人都可以使用它。';
+
+  @override
+  String get autologinTpmOff => '在 TPM 解锁磁盘期间保持关闭：否则任何打开电脑的人都能访问你的文件。';
 
   @override
   String get errorUsernameEmpty => '请输入用户名。';
@@ -801,10 +832,14 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get doneBody => '请重新启动电脑并移除安装介质，以启动您的新系统。';
+  String get doneBody => '请关闭电脑。关机后，移除安装介质（U 盘或 DVD），然后重新开机，您的新系统就会启动。';
 
   @override
-  String get doneIsolatedBody => '要使用它，请在电脑的启动菜单中选择这块磁盘来启动。这台电脑的内置磁盘没有任何改动。';
+  String get doneTpm => '首次启动时会再询问一次磁盘密码。之后，这台电脑的 TPM 会自动解锁系统。';
+
+  @override
+  String get doneIsolatedBody =>
+      '请关闭电脑。关机后，移除您用来启动的安装介质（U 盘或 DVD），但不要移除这块磁盘。要使用新系统，请在电脑的启动菜单中选择这块磁盘来启动。这台电脑的内置磁盘没有任何改动。';
 
   @override
   String get doneVerified => '每项设置都已检查，其他所有磁盘与之前完全一样。';
@@ -815,6 +850,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String summarySecureBootOn(String distro) {
     return '保持开启。首次启动时，用安装结束时显示的代码允许 $distro 一次。';
+  }
+
+  @override
+  String summarySecureBootOff(String distro) {
+    return '已关闭。$distro 不需要它也能启动。若以后开启，最后一页会说明该怎么做。';
   }
 
   @override
@@ -839,7 +879,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get secureBootStepReboot => '选择“Reboot”。';
 
   @override
-  String get secureBootWriteDown => '重启前请记下此代码。它只在这里显示。';
+  String get secureBootWriteDown => '关机前请记下此代码。它只在这里显示。';
 
   @override
   String get secureBootMissed =>
@@ -863,7 +903,12 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get restartNow => '立即重新启动';
+  String secureBootOff(String distro, String file) {
+    return '此电脑的安全启动已关闭，$distro 不需要它也能启动。若以后开启，下次启动时会出现一次“Verification failed”：按回车键，选择“Enroll key from disk”和文件 $file，然后选择“Continue”和“Yes”。';
+  }
+
+  @override
+  String get shutDownNow => '立即关机';
 
   @override
   String get keepExploring => '继续体验';
@@ -959,6 +1004,12 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get stepDisk => '磁碟';
+
+  @override
+  String get stepEncryption => '加密';
+
+  @override
+  String get encryptionSubtitle => '請選擇是否加密您的檔案，以及每次開機時如何開啟系統。';
 
   @override
   String get stepSoftware => '軟體';
@@ -1184,6 +1235,15 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get encryptBody => '這樣你的檔案只能憑密碼讀取，每次開機時都會詢問該密碼。即使電腦遺失或被竊，檔案也受到保護。';
 
   @override
+  String get encryptionNoneTitle => '不加密';
+
+  @override
+  String get encryptionNoneBody => '拿到磁碟的人可以讀取你的檔案，例如把它從電腦上拆下來之後。';
+
+  @override
+  String get encryptionPasswordTitle => '每次開機時輸入密碼';
+
+  @override
   String get encryptNoRoom => '這裡沒有空間放置加密的系統：它還需要 2 GiB 用於獨立的開機分割區。';
 
   @override
@@ -1194,6 +1254,16 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get encryptWarning => '沒有這個密碼，任何人都無法再讀取這些檔案，你自己也不能。請把它記下來並妥善保管。';
+
+  @override
+  String get tpmUnlockTitle => '用這台電腦的 TPM 解鎖';
+
+  @override
+  String get tpmUnlockBody =>
+      '只要安全開機保持開啟且開機過程沒有變化，系統開機時就不再需要密碼。如果磁碟被放進另一台電腦，或開機過程有所變化，就會再次詢問密碼。拿到電腦的人可以一直進到登入畫面，所以請為你的帳戶設定一個好密碼。';
+
+  @override
+  String get tpmUnlockAutologin => '自動登入保持關閉。';
 
   @override
   String get errorPassphraseEmpty => '請輸入磁碟密碼。';
@@ -1217,6 +1287,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get summaryEncryptionOn => '開啟：每次開機時詢問磁碟密碼';
+
+  @override
+  String get summaryEncryptionTpm => '開啟：由這台電腦的 TPM 解鎖；只在首次開機時詢問一次密碼';
 
   @override
   String get recommended => '建議';
@@ -1460,6 +1533,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get autologinHelp => '不詢問密碼直接啟動桌面。這樣一來，任何能接觸這台電腦的人都能使用它。';
+
+  @override
+  String get autologinTpmOff => '在 TPM 解鎖磁碟期間保持關閉：否則任何打開電腦的人都能存取你的檔案。';
 
   @override
   String get errorUsernameEmpty => '請輸入使用者名稱。';
@@ -1726,10 +1802,14 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get doneBody => '請重新啟動電腦並取出安裝媒體，以啟動您的新系統。';
+  String get doneBody => '請將電腦關機。關機後，取出安裝媒體（USB 隨身碟或 DVD），然後再開機，您的新系統就會啟動。';
 
   @override
-  String get doneIsolatedBody => '若要使用它，請在電腦的開機選單中選擇這顆磁碟來開機。這台電腦的內建磁碟沒有任何變更。';
+  String get doneTpm => '首次開機時會再詢問一次磁碟密碼。之後，這台電腦的 TPM 會自動解鎖系統。';
+
+  @override
+  String get doneIsolatedBody =>
+      '請將電腦關機。關機後，取出您用來開機的安裝媒體（USB 隨身碟或 DVD），但不要取出這顆磁碟。若要使用新系統，請在電腦的開機選單中選擇這顆磁碟來開機。這台電腦的內建磁碟沒有任何變更。';
 
   @override
   String get doneVerified => '每項設定都已檢查，其他所有磁碟與之前完全一樣。';
@@ -1740,6 +1820,11 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   @override
   String summarySecureBootOn(String distro) {
     return '保持開啟。首次開機時，以安裝結束時顯示的代碼允許 $distro 一次。';
+  }
+
+  @override
+  String summarySecureBootOff(String distro) {
+    return '已關閉。$distro 不需要它也能開機。若日後開啟，最後一頁會說明該怎麼做。';
   }
 
   @override
@@ -1764,7 +1849,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get secureBootStepReboot => '選擇「Reboot」。';
 
   @override
-  String get secureBootWriteDown => '重新開機前請記下此代碼。它只在這裡顯示。';
+  String get secureBootWriteDown => '關機前請記下此代碼。它只在這裡顯示。';
 
   @override
   String get secureBootMissed =>
@@ -1788,7 +1873,12 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get restartNow => '立即重新啟動';
+  String secureBootOff(String distro, String file) {
+    return '此電腦的安全開機已關閉，$distro 不需要它也能開機。若日後開啟，下次開機時會出現一次「Verification failed」：按 Enter 鍵，選擇「Enroll key from disk」以及檔案 $file，然後選擇「Continue」和「Yes」。';
+  }
+
+  @override
+  String get shutDownNow => '立即關機';
 
   @override
   String get keepExploring => '繼續體驗';

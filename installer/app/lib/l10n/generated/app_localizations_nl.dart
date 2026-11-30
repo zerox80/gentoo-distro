@@ -38,6 +38,13 @@ class AppLocalizationsNl extends AppLocalizations {
   String get stepDisk => 'Schijf';
 
   @override
+  String get stepEncryption => 'Versleuteling';
+
+  @override
+  String get encryptionSubtitle =>
+      'Kies of uw bestanden worden versleuteld en hoe het systeem bij elke start wordt geopend.';
+
+  @override
   String get stepSoftware => 'Software';
 
   @override
@@ -269,6 +276,16 @@ class AppLocalizationsNl extends AppLocalizations {
       'Je bestanden zijn dan alleen te lezen met een wachtwoord dat bij elke start wordt gevraagd. Ze blijven beschermd als de computer kwijtraakt of wordt gestolen.';
 
   @override
+  String get encryptionNoneTitle => 'Niet versleutelen';
+
+  @override
+  String get encryptionNoneBody =>
+      'Wie de schijf heeft, kan je bestanden lezen, bijvoorbeeld na het uitbouwen ervan.';
+
+  @override
+  String get encryptionPasswordTitle => 'Met een wachtwoord bij elke start';
+
+  @override
   String get encryptNoRoom =>
       'Hier is geen ruimte voor een versleuteld systeem: het heeft 2 GiB meer nodig, voor een eigen startpartitie.';
 
@@ -281,6 +298,16 @@ class AppLocalizationsNl extends AppLocalizations {
   @override
   String get encryptWarning =>
       'Zonder dit wachtwoord kan niemand de bestanden ooit nog lezen, ook jij niet. Schrijf het op en bewaar het op een veilige plek.';
+
+  @override
+  String get tpmUnlockTitle => 'Ontgrendelen met de TPM van deze computer';
+
+  @override
+  String get tpmUnlockBody =>
+      'Het systeem start dan zonder het wachtwoord, zolang Secure Boot aan blijft en er niets aan het starten verandert. Het wachtwoord wordt opnieuw gevraagd als de schijf in een andere computer komt of als er iets aan het starten verandert. Wie de computer heeft, komt tot aan het aanmelden: geef je account een goed wachtwoord.';
+
+  @override
+  String get tpmUnlockAutologin => 'Automatisch aanmelden blijft uit.';
 
   @override
   String get errorPassphraseEmpty => 'Voer een wachtwoord voor de schijf in.';
@@ -308,6 +335,10 @@ class AppLocalizationsNl extends AppLocalizations {
   @override
   String get summaryEncryptionOn =>
       'Aan: het wachtwoord van de schijf wordt bij elke start gevraagd';
+
+  @override
+  String get summaryEncryptionTpm =>
+      'Aan: de TPM van deze computer ontgrendelt; het wachtwoord wordt alleen bij de eerste start één keer gevraagd';
 
   @override
   String get recommended => 'Aanbevolen';
@@ -559,6 +590,10 @@ class AppLocalizationsNl extends AppLocalizations {
   @override
   String get autologinHelp =>
       'Start het bureaublad zonder om het wachtwoord te vragen. Iedereen met toegang tot deze computer kan hem dan gebruiken.';
+
+  @override
+  String get autologinTpmOff =>
+      'Uit zolang de TPM de schijf ontgrendelt: anders zou iedereen die de computer aanzet bij je bestanden kunnen.';
 
   @override
   String get errorUsernameEmpty => 'Voer een gebruikersnaam in.';
@@ -853,11 +888,15 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get doneBody =>
-      'Start de computer opnieuw op en verwijder het installatiemedium om uw nieuwe systeem te starten.';
+      'Schakel de computer uit. Verwijder het installatiemedium (USB-stick of dvd) zodra hij uit is. Zet hem daarna weer aan: uw nieuwe systeem start.';
+
+  @override
+  String get doneTpm =>
+      'Bij de eerste start wordt het wachtwoord van de schijf nog één keer gevraagd. Daarna ontgrendelt de TPM van deze computer het systeem zelf.';
 
   @override
   String get doneIsolatedBody =>
-      'Start een computer vanaf deze schijf om haar te gebruiken: kies haar in het opstartmenu van de computer. De schijven in deze computer zijn niet veranderd.';
+      'Schakel de computer uit. Verwijder het installatiemedium waarvan u hebt opgestart (USB-stick of dvd) zodra hij uit is, maar niet deze schijf. Start een computer vanaf deze schijf om het nieuwe systeem te gebruiken: kies haar in het opstartmenu van de computer. De schijven in deze computer zijn niet veranderd.';
 
   @override
   String get doneVerified =>
@@ -869,6 +908,11 @@ class AppLocalizationsNl extends AppLocalizations {
   @override
   String summarySecureBootOn(String distro) {
     return 'Blijft aan. Bij de eerste start laat je $distro één keer toe, met een code die aan het eind wordt getoond.';
+  }
+
+  @override
+  String summarySecureBootOff(String distro) {
+    return 'Uit. $distro start ook zonder. Op de laatste pagina staat wat je moet doen als je het ooit aanzet.';
   }
 
   @override
@@ -895,7 +939,7 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get secureBootWriteDown =>
-      'Schrijf de code op voordat je herstart. Hij wordt alleen hier getoond.';
+      'Schrijf de code op voordat je uitschakelt. Hij wordt alleen hier getoond.';
 
   @override
   String get secureBootMissed =>
@@ -920,7 +964,12 @@ class AppLocalizationsNl extends AppLocalizations {
   }
 
   @override
-  String get restartNow => 'Nu herstarten';
+  String secureBootOff(String distro, String file) {
+    return 'Secure Boot staat uit op deze computer, en $distro start ook zonder. Zet je het ooit aan, dan meldt de volgende start één keer ‘Verification failed’: druk op Enter, kies ‘Enroll key from disk’ en het bestand $file, daarna ‘Continue’ en ‘Yes’.';
+  }
+
+  @override
+  String get shutDownNow => 'Nu uitschakelen';
 
   @override
   String get keepExploring => 'Verder verkennen';

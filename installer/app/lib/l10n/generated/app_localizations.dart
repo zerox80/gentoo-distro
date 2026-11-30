@@ -174,6 +174,18 @@ abstract class AppLocalizations {
   /// **'Disk'**
   String get stepDisk;
 
+  /// No description provided for @stepEncryption.
+  ///
+  /// In en, this message translates to:
+  /// **'Encryption'**
+  String get stepEncryption;
+
+  /// No description provided for @encryptionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose whether your files are encrypted, and how the system is opened at every start.'**
+  String get encryptionSubtitle;
+
   /// No description provided for @stepSoftware.
   ///
   /// In en, this message translates to:
@@ -564,6 +576,24 @@ abstract class AppLocalizations {
   /// **'Your files can then only be read with a password, which is asked for at every start. They stay safe if the computer is lost or stolen.'**
   String get encryptBody;
 
+  /// Encryption choice on the disk page: no encryption.
+  ///
+  /// In en, this message translates to:
+  /// **'Do not encrypt'**
+  String get encryptionNoneTitle;
+
+  /// What no encryption means.
+  ///
+  /// In en, this message translates to:
+  /// **'Whoever has the disk can read your files, for example after taking it out of the computer.'**
+  String get encryptionNoneBody;
+
+  /// Encryption choice: LUKS, the password typed at every start (the body is encryptBody).
+  ///
+  /// In en, this message translates to:
+  /// **'With a password at every start'**
+  String get encryptionPasswordTitle;
+
   /// No description provided for @encryptNoRoom.
   ///
   /// In en, this message translates to:
@@ -587,6 +617,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Without this password nobody can read the files again, not even you. Write it down and keep it in a safe place.'**
   String get encryptWarning;
+
+  /// Switch under the disk encryption: open the encrypted system with the computer's TPM chip instead of typing the password at every start.
+  ///
+  /// In en, this message translates to:
+  /// **'Open with this computer’s TPM'**
+  String get tpmUnlockTitle;
+
+  /// Explains the TPM switch: when the password is still needed, and that whoever has the computer reaches the login screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The system then starts without the password, as long as Secure Boot stays on and nothing about the start changes. The password is asked for again if the disk goes into another computer or something about the start changes. Whoever has the computer gets as far as the login, so give your account a good password.'**
+  String get tpmUnlockBody;
+
+  /// Added to the TPM choice: automatic login cannot be combined with it.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic login stays off.'**
+  String get tpmUnlockAutologin;
 
   /// No description provided for @errorPassphraseEmpty.
   ///
@@ -629,6 +677,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'On: the disk’s password is asked for at every start'**
   String get summaryEncryptionOn;
+
+  /// Summary row value for encryption opened by the TPM.
+  ///
+  /// In en, this message translates to:
+  /// **'On: opened by this computer’s TPM; the password is asked for once, at the first start'**
+  String get summaryEncryptionTpm;
 
   /// No description provided for @recommended.
   ///
@@ -1025,6 +1079,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Starts the desktop without asking for the password. Anyone with access to this computer can then use it.'**
   String get autologinHelp;
+
+  /// Account page: why the automatic login switch is off and cannot be turned on.
+  ///
+  /// In en, this message translates to:
+  /// **'Off while the TPM opens the disk: otherwise anyone who switches the computer on would reach your files.'**
+  String get autologinTpmOff;
 
   /// No description provided for @errorUsernameEmpty.
   ///
@@ -1497,13 +1557,19 @@ abstract class AppLocalizations {
   /// No description provided for @doneBody.
   ///
   /// In en, this message translates to:
-  /// **'Restart the computer and remove the installation medium to start your new system.'**
+  /// **'Shut the computer down. Once it is off, remove the installation medium (USB stick or DVD). Then switch it on: your new system starts.'**
   String get doneBody;
+
+  /// Last page, for a system opened by the TPM: the first start asks for the password once.
+  ///
+  /// In en, this message translates to:
+  /// **'At the first start, the disk’s password is asked for once more. After that, this computer’s TPM opens the system by itself.'**
+  String get doneTpm;
 
   /// No description provided for @doneIsolatedBody.
   ///
   /// In en, this message translates to:
-  /// **'To use it, start a computer from this disk: choose it in the computer’s boot menu. The disks inside this computer were not changed.'**
+  /// **'Shut the computer down. Once it is off, remove the installation medium you started from (USB stick or DVD), but not this disk. To use the new system, start a computer from this disk: choose it in the computer’s boot menu. The disks inside this computer were not changed.'**
   String get doneIsolatedBody;
 
   /// No description provided for @doneVerified.
@@ -1523,6 +1589,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stays on. At the first start you let {distro} in once, with a code shown at the end.'**
   String summarySecureBootOn(String distro);
+
+  /// Summary row when the computer runs with Secure Boot off (UEFI).
+  ///
+  /// In en, this message translates to:
+  /// **'Off. {distro} starts without it. The last page says what to do should you switch it on one day.'**
+  String summarySecureBootOff(String distro);
 
   /// No description provided for @secureBootTitle.
   ///
@@ -1563,7 +1635,7 @@ abstract class AppLocalizations {
   /// No description provided for @secureBootWriteDown.
   ///
   /// In en, this message translates to:
-  /// **'Write the code down before you restart. It is shown only here.'**
+  /// **'Write the code down before you shut down. It is shown only here.'**
   String get secureBootWriteDown;
 
   /// No description provided for @secureBootMissed.
@@ -1596,11 +1668,17 @@ abstract class AppLocalizations {
   /// **'On a computer with Secure Boot, this disk asks once at its first start to enrol its key: after “Verification failed”, press Enter, choose “Enroll key from disk” and the file {file} at the top of the disk.'**
   String secureBootIsolated(String file);
 
-  /// No description provided for @restartNow.
+  /// Last page when Secure Boot was off during the installation: what happens should it be switched on later. The menu entries are shim's MokManager's and stay in English.
   ///
   /// In en, this message translates to:
-  /// **'Restart Now'**
-  String get restartNow;
+  /// **'Secure Boot is off on this computer, and {distro} starts without it. Should you switch it on one day, the next start says “Verification failed” once: press Enter, choose “Enroll key from disk” and the file {file}, then “Continue” and “Yes”.'**
+  String secureBootOff(String distro, String file);
+
+  /// No description provided for @shutDownNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Shut Down Now'**
+  String get shutDownNow;
 
   /// No description provided for @keepExploring.
   ///

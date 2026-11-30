@@ -1,0 +1,49 @@
+#! /bin/sh
+set -e
+# Oboro OS: the boot entries of a system that starts from unified kernel
+# images (UKIs: kernel, initramfs and command line in one signed file, made by
+# /usr/libexec/distro/secureboot under /boot/oboro-uki), for a system the TPM
+# opens: the tool was set up with --uki, and 10_linux is gone there. It goes
+# by the tool's configuration, not by a variable in /etc/default/grub:
+# grub-mkconfig hands the scripts only the GRUB_* variables it knows, and a
+# system with no other entries must never get an empty menu.
+#
+# GRUB starts a UKI with "chainloader": shim checks its signature, and
+# systemd-stub inside it ignores a command line given from outside while
+# Secure Boot is on. The newest kernel comes first and is the default.
+grep -qx 'UKI=yes' /etc/oboro/secureboot/config 2>/dev/null || exit 0
+
+prefix="/usr"
+exec_prefix="/usr"
+datarootdir="/usr/share"
+. "$pkgdatadir/grub-mkconfig_lib"
+
+dir=/boot/oboro-uki
+ukis=$(ls "$dir"/oboro-*.efi 2>/dev/null | version_sort -r) || true
+[ -n "$ukis" ] || exit 0
+
+device=$(${grub_probe} --target=device "$dir")
+path=$(make_system_path_relative_to_its_root "$dir")
+access=$(prepare_grub_to_access_device "$device" | grub_add_tab)
+name=${GRUB_DISTRIBUTOR:-Oboro OS}
+first=true
+for uki in $ukis; do
+    file=${uki##*/}
+    version=${file#oboro-}
+    version=${version%.efi}
+    if [ "$first" = true ]; then
+        title=$name
+        id=oboro-uki
+        first=false
+    else
+        title="$name (Linux $version)"
+        id=oboro-uki-$version
+    fi
+    echo "Found kernel image: $uki" >&2
+    cat << ENTRY
+menuentry '$(echo "$title" | grub_quote)' --class oboro --class gnu-linux --class os --unrestricted \$menuentry_id_option '$id' {
+$access
+	chainloader $path/$file
+}
+ENTRY
+done

@@ -44,13 +44,16 @@ Future<void> loadFonts() async {
 }
 
 class _Shot {
-  _Shot(this.name, this.locale, this.prepare, {this.dark = false, this.size = const ui.Size(1280, 800)});
+  _Shot(this.name, this.locale, this.prepare,
+      {this.dark = false, this.size = const ui.Size(1280, 800), this.tpm2 = false});
 
   final String name;
   final String locale;
   final Future<void> Function(InstallerState state, FakeBackend backend, FakeClock clock) prepare;
   final bool dark;
   final ui.Size size;
+  // A computer with a TPM 2.0, where the encryption page offers it.
+  final bool tpm2;
 }
 
 Future<void> toStep(InstallerState state, FakeClock clock, WizardStep step) async {
@@ -87,6 +90,11 @@ void main() {
         s.selectDisk('/dev/nvme0n1');
         s.selectChoice('free-space');
       }),
+      _Shot('$tag-4b-encryption', locale, (s, b, c) async {
+        await toStep(s, c, WizardStep.encryption);
+        s.setEncryptionMode('tpm');
+        s.updatePassphrase(value: 'Mond-Licht-42', repeat: 'Mond-Licht-42');
+      }, tpm2: true),
       _Shot('$tag-5-software', locale, (s, b, c) => toStep(s, c, WizardStep.software)),
       _Shot('$tag-6-account', locale, (s, b, c) => toStep(s, c, WizardStep.account)),
       _Shot('$tag-7-summary', locale, (s, b, c) async {
@@ -116,10 +124,19 @@ void main() {
       s.selectDisk('/dev/nvme0n1');
       s.selectChoice('free-space');
     }, size: const ui.Size(1920, 1080)),
+    _Shot('full-hd-de-4b-encryption', 'de_DE.UTF-8', (s, b, c) async {
+      await toStep(s, c, WizardStep.encryption);
+      s.setEncryptionMode('tpm');
+      s.updatePassphrase(value: 'Mond-Licht-42', repeat: 'Mond-Licht-42');
+    }, size: const ui.Size(1920, 1080), tpm2: true),
     _Shot('full-hd-de-7-summary', 'de_DE.UTF-8', (s, b, c) => toStep(s, c, WizardStep.summary),
         size: const ui.Size(1920, 1080)),
     _Shot('small-de-6-account', 'de_DE.UTF-8', (s, b, c) => toStep(s, c, WizardStep.account),
         size: const ui.Size(1024, 768)),
+    _Shot('small-de-4b-encryption', 'de_DE.UTF-8', (s, b, c) async {
+      await toStep(s, c, WizardStep.encryption);
+      s.setEncryptionMode('tpm');
+    }, size: const ui.Size(1024, 768), tpm2: true),
     _Shot('small-de-4-disk', 'de_DE.UTF-8', (s, b, c) async {
       await toStep(s, c, WizardStep.disk);
       s.selectDisk('/dev/nvme0n1');
@@ -161,7 +178,7 @@ void main() {
 
       late InstallerState state;
       await tester.runAsync(() async {
-        final backend = fakeBackend();
+        final backend = fakeBackend(tpm2: shot.tpm2);
         final clock = FakeClock();
         state = InstallerState(backend, initialLocale: shot.locale, clock: clock.call);
         await state.start();

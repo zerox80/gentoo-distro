@@ -38,6 +38,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get stepDisk => 'Диск';
 
   @override
+  String get stepEncryption => 'Шифрование';
+
+  @override
+  String get encryptionSubtitle =>
+      'Выберите, будут ли ваши файлы зашифрованы и как система будет открываться при каждом запуске.';
+
+  @override
   String get stepSoftware => 'Программы';
 
   @override
@@ -269,6 +276,16 @@ class AppLocalizationsRu extends AppLocalizations {
       'Тогда ваши файлы можно будет прочитать только с паролем, который запрашивается при каждом запуске. Они останутся защищены, если компьютер потеряют или украдут.';
 
   @override
+  String get encryptionNoneTitle => 'Не шифровать';
+
+  @override
+  String get encryptionNoneBody =>
+      'Тот, у кого окажется диск, сможет прочитать ваши файлы, например вынув его из компьютера.';
+
+  @override
+  String get encryptionPasswordTitle => 'С паролем при каждом запуске';
+
+  @override
   String get encryptNoRoom =>
       'Здесь нет места для зашифрованной системы: ей нужно ещё 2 ГиБ для отдельного загрузочного раздела.';
 
@@ -281,6 +298,16 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get encryptWarning =>
       'Без этого пароля никто больше не сможет прочитать файлы, даже вы. Запишите его и храните в надёжном месте.';
+
+  @override
+  String get tpmUnlockTitle => 'Разблокировать с помощью TPM этого компьютера';
+
+  @override
+  String get tpmUnlockBody =>
+      'Тогда система будет запускаться без пароля, пока Secure Boot включён и при запуске ничего не меняется. Пароль снова запрашивается, если диск окажется в другом компьютере или при запуске что-то изменится. Тот, у кого компьютер, дойдёт до входа в систему, поэтому задайте для учётной записи хороший пароль.';
+
+  @override
+  String get tpmUnlockAutologin => 'Автоматический вход остаётся выключенным.';
 
   @override
   String get errorPassphraseEmpty => 'Введите пароль для диска.';
@@ -307,6 +334,10 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get summaryEncryptionOn =>
       'Включено: пароль диска запрашивается при каждом запуске';
+
+  @override
+  String get summaryEncryptionTpm =>
+      'Включено: разблокирует TPM этого компьютера; пароль запрашивается один раз, при первом запуске';
 
   @override
   String get recommended => 'Рекомендуется';
@@ -556,6 +587,10 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get autologinHelp =>
       'Рабочий стол запускается без запроса пароля. Тогда этим компьютером сможет пользоваться любой, у кого есть к нему доступ.';
+
+  @override
+  String get autologinTpmOff =>
+      'Выключено, пока TPM разблокирует диск: иначе любой, кто включит компьютер, получил бы доступ к вашим файлам.';
 
   @override
   String get errorUsernameEmpty => 'Введите имя пользователя.';
@@ -848,11 +883,15 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get doneBody =>
-      'Перезагрузите компьютер и извлеките установочный носитель, чтобы запустить новую систему.';
+      'Выключите компьютер. Когда он выключится, извлеките установочный носитель (USB-накопитель или DVD). Затем включите его: запустится ваша новая система.';
+
+  @override
+  String get doneTpm =>
+      'При первом запуске пароль диска будет запрошен ещё один раз. После этого TPM этого компьютера сам разблокирует систему.';
 
   @override
   String get doneIsolatedBody =>
-      'Чтобы пользоваться ею, загрузите компьютер с этого диска, выбрав его в меню загрузки компьютера. Внутренние диски этого компьютера не изменены.';
+      'Выключите компьютер. Когда он выключится, извлеките установочный носитель, с которого вы загрузились (USB-накопитель или DVD), но не этот диск. Чтобы пользоваться новой системой, загрузите компьютер с этого диска, выбрав его в меню загрузки компьютера. Внутренние диски этого компьютера не изменены.';
 
   @override
   String get doneVerified =>
@@ -864,6 +903,11 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String summarySecureBootOn(String distro) {
     return 'Остаётся включённым. При первом запуске вы один раз разрешаете $distro с помощью кода, который будет показан в конце.';
+  }
+
+  @override
+  String summarySecureBootOff(String distro) {
+    return 'Выключен. $distro запускается и без него. Что делать, если вы когда-нибудь его включите, сказано на последней странице.';
   }
 
   @override
@@ -890,7 +934,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get secureBootWriteDown =>
-      'Запишите код перед перезагрузкой. Он показывается только здесь.';
+      'Запишите код перед выключением. Он показывается только здесь.';
 
   @override
   String get secureBootMissed =>
@@ -915,7 +959,12 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get restartNow => 'Перезагрузить сейчас';
+  String secureBootOff(String distro, String file) {
+    return 'Secure Boot на этом компьютере выключен, и $distro запускается без него. Если вы когда-нибудь его включите, при следующем запуске один раз появится «Verification failed»: нажмите Enter, выберите «Enroll key from disk» и файл $file, затем «Continue» и «Yes».';
+  }
+
+  @override
+  String get shutDownNow => 'Выключить сейчас';
 
   @override
   String get keepExploring => 'Продолжить знакомство';
