@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+
 import 'backend.dart';
 import 'model.dart';
 
@@ -76,16 +78,36 @@ class HelperBackend implements Backend {
     _events.add(FinishedEvent.failure('helper', 'helper-gone'));
   }
 
+  /// Requests are written one after the other: two writes, or two flushes,
+  /// on a process's input at the same time are an error ("StreamSink is
+  /// bound to a stream"), and the window asks for several things at once.
+  Future<void> _writing = Future.value();
+
   Future<Json> _call(String method, [Json params = const {}]) async {
     if (_gone) throw BackendError('helper-gone');
     final id = _nextId++;
     final completer = Completer<Object?>();
     _pending[id] = completer;
-    _process.stdin.writeln(jsonEncode({'id': id, 'method': method, 'params': params}));
-    await _process.stdin.flush();
+    final line = jsonEncode({'id': id, 'method': method, 'params': params});
+    final written = _writing.then((_) async {
+      _process.stdin.writeln(line);
+      await _process.stdin.flush();
+    });
+    // A failed write must not stop the ones after it; it fails this call.
+    _writing = written.catchError((Object _) {});
+    try {
+      await written;
+    } catch (error) {
+      _pending.remove(id);
+      throw BackendError('helper-gone', '$error');
+    }
     final result = await completer.future;
     return result is Map ? result.cast<String, Object?>() : const {};
   }
+
+  /// Any method by name, for the tests.
+  @visibleForTesting
+  Future<Json> callForTest(String method) => _call(method);
 
   @override
   Future<Hello> hello() async => Hello.fromJson(await _call('hello'));
