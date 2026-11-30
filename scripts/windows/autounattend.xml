@@ -129,6 +129,17 @@
       <ComputerName>WINTEST</ComputerName>
       <TimeZone>W. Europe Standard Time</TimeZone>
     </component>
+    <!-- Windows 11 would encrypt C: by itself ("device encryption") with a
+         clear key and protection off, and then refuse a TPM protector.
+         oboro-setup.ps1 turns BitLocker on itself, sealed to the TPM. -->
+    <component name="Microsoft-Windows-Deployment" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <RunSynchronous>
+        <RunSynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <Path>reg add HKLM\SYSTEM\CurrentControlSet\Control\BitLocker /v PreventDeviceEncryption /t REG_DWORD /d 1 /f</Path>
+        </RunSynchronousCommand>
+      </RunSynchronous>
+    </component>
   </settings>
   <settings pass="oobeSystem">
     <component name="Microsoft-Windows-International-Core" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">

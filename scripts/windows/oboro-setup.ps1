@@ -44,29 +44,43 @@ if (-not $secureBoot -or -not $tpm.TpmReady) {
     exit 1
 }
 
-# Windows 11 turns "device encryption" on by itself during setup: C: is
-# encrypted with a clear key, and protection stays off until a recovery key
-# is backed up. Whichever it did, the end is BitLocker as on a PC whose owner
-# backed the key up: sealed to the TPM, a recovery password, protection on.
+# BitLocker as on a PC whose owner backed the recovery key up: sealed to the
+# TPM, a recovery password, protection on. autounattend.xml keeps Windows'
+# own "device encryption" off; should it have started anyway, the TPM
+# protector is added to what it made. Every step says what went wrong.
+function Step([string]$name, [scriptblock]$block) {
+    try {
+        & $block | Out-Null
+        Say "$name ok"
+    } catch {
+        Say "$name failed: $($_.Exception.Message)"
+    }
+}
 $volume = Get-BitLockerVolume -MountPoint 'C:'
 Say "bitlocker found $($volume.VolumeStatus) protection=$($volume.ProtectionStatus)"
 if ($volume.VolumeStatus -eq 'FullyDecrypted') {
-    Enable-BitLocker -MountPoint 'C:' -EncryptionMethod XtsAes128 -UsedSpaceOnly -SkipHardwareTest `
-        -TpmProtector | Out-Null
+    Step 'enable with the TPM' {
+        Enable-BitLocker -MountPoint 'C:' -EncryptionMethod XtsAes128 -UsedSpaceOnly -SkipHardwareTest `
+            -TpmProtector -ErrorAction Stop
+    }
 }
 $volume = Get-BitLockerVolume -MountPoint 'C:'
 if (-not ($volume.KeyProtector | Where-Object KeyProtectorType -eq 'Tpm')) {
-    Add-BitLockerKeyProtector -MountPoint 'C:' -TpmProtector | Out-Null
+    Step 'TPM protector' { Add-BitLockerKeyProtector -MountPoint 'C:' -TpmProtector -ErrorAction Stop }
+}
+$volume = Get-BitLockerVolume -MountPoint 'C:'
+if (-not ($volume.KeyProtector | Where-Object KeyProtectorType -eq 'Tpm')) {
+    foreach ($line in (manage-bde -protectors -add C: -tpm 2>&1)) { if ("$line".Trim()) { Say "manage-bde $line" } }
 }
 if (-not ($volume.KeyProtector | Where-Object KeyProtectorType -eq 'RecoveryPassword')) {
-    Add-BitLockerKeyProtector -MountPoint 'C:' -RecoveryPasswordProtector | Out-Null
+    Step 'recovery password' { Add-BitLockerKeyProtector -MountPoint 'C:' -RecoveryPasswordProtector -ErrorAction Stop }
 }
 do {
     Start-Sleep -Seconds 15
     $volume = Get-BitLockerVolume -MountPoint 'C:'
     Say "bitlocker $($volume.VolumeStatus) $($volume.EncryptionPercentage)%"
 } while ($volume.VolumeStatus -ne 'FullyEncrypted')
-Resume-BitLocker -MountPoint 'C:' | Out-Null
+Step 'protection on' { Resume-BitLocker -MountPoint 'C:' -ErrorAction Stop }
 $volume = Get-BitLockerVolume -MountPoint 'C:'
 $types = ($volume.KeyProtector | ForEach-Object { $_.KeyProtectorType }) -join ','
 Say "bitlocker protection=$($volume.ProtectionStatus) protectors=$types"
