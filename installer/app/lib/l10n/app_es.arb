@@ -8,6 +8,8 @@
   "stepKeyboard": "Teclado",
   "stepTimezone": "Zona horaria",
   "stepDisk": "Disco",
+  "stepEncryption": "Cifrado",
+  "encryptionSubtitle": "Elija si sus archivos se cifran y cómo se abre el sistema en cada arranque.",
   "stepSoftware": "Software",
   "stepAccount": "Cuenta",
   "stepSummary": "Resumen",

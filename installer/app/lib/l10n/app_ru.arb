@@ -8,6 +8,8 @@
   "stepKeyboard": "Клавиатура",
   "stepTimezone": "Часовой пояс",
   "stepDisk": "Диск",
+  "stepEncryption": "Шифрование",
+  "encryptionSubtitle": "Выберите, будут ли ваши файлы зашифрованы и как система будет открываться при каждом запуске.",
   "stepSoftware": "Программы",
   "stepAccount": "Учётная запись",
   "stepSummary": "Сводка",

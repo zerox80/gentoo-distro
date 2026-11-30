@@ -8,6 +8,8 @@
   "stepKeyboard": "키보드",
   "stepTimezone": "시간대",
   "stepDisk": "디스크",
+  "stepEncryption": "암호화",
+  "encryptionSubtitle": "파일을 암호화할지, 그리고 시작할 때마다 시스템을 어떻게 열지 선택하십시오.",
   "stepSoftware": "소프트웨어",
   "stepAccount": "계정",
   "stepSummary": "요약",

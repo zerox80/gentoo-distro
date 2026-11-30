@@ -137,7 +137,13 @@ void main() {
     await tester.pump();
     expect(state.choiceKey, 'isolated');
     await tapNext(tester, clock);
+    expect(state.step, WizardStep.encryption);
+    await tapNext(tester, clock);
     expect(state.step, WizardStep.software);
+    clock.pass();
+    await tester.tap(find.text('Back'));
+    await tester.pump();
+    expect(state.step, WizardStep.encryption);
     clock.pass();
     await tester.tap(find.text('Back'));
     await tester.pump();
@@ -270,15 +276,14 @@ void main() {
     await tester.runAsync(() => toSummary(state, clock, disk: '/dev/nvme0n1', choice: 'free-space'));
     clock.pass();
     state.back();
-    while (state.step != WizardStep.disk) {
+    while (state.step != WizardStep.encryption) {
       clock.pass();
       state.back();
     }
     await tester.pump();
+    // A page of its own: all three ways are in view at once, above the buttons.
     final tpmCard = find.byKey(const ValueKey('encryption-tpm'));
-    await tester.scrollUntilVisible(tpmCard, 300, scrollable: find.byType(Scrollable).last);
-    await tester.drag(find.byType(Scrollable).last, const Offset(0, -250));
-    await tester.pump();
+    expect(tester.getRect(tpmCard).bottom, lessThan(tester.getRect(find.byKey(const ValueKey('next'))).top));
     expect(find.byKey(const ValueKey('encryption-none')), findsOneWidget);
     expect(find.byKey(const ValueKey('encryption-password')), findsOneWidget);
     expect(find.text('Open with this computer’s TPM'), findsOneWidget);
@@ -295,8 +300,10 @@ void main() {
       state.next();
     }
     await tester.pump();
-    expect(find.text('On: opened by this computer’s TPM; the password is asked for once, at the first start'),
-        findsOneWidget);
+    // Encryption has a section of its own on the summary, below the disk.
+    final said = find.text('On: opened by this computer’s TPM; the password is asked for once, at the first start');
+    await tester.scrollUntilVisible(said, 200, scrollable: find.byType(Scrollable).last);
+    expect(said, findsOneWidget);
     await tester.runAsync(() async {
       for (final c in state.confirmations) {
         state.setTicked(c.key, true);
@@ -312,6 +319,31 @@ void main() {
     expect(find.byKey(const ValueKey('done-tpm')), findsOneWidget);
     await unmount(tester);
   });
+
+  for (final locale in ['en_US.UTF-8', 'de_DE.UTF-8', 'fr_FR.UTF-8', 'ru_RU.UTF-8', 'ja_JP.UTF-8', 'ar_EG.UTF-8']) {
+    testWidgets('the encryption page needs no scrolling at 1920x1080 in $locale', (tester) async {
+      final (state, _, clock, _) = await pumpApp(tester, size: const ui.Size(1920, 1080), tpm2: true);
+      await tester.runAsync(() => state.selectLocale(locale));
+      while (state.step != WizardStep.disk) {
+        clock.pass();
+        state.next();
+      }
+      state.selectDisk('/dev/nvme0n1');
+      state.selectChoice('whole-disk');
+      clock.pass();
+      state.next();
+      // At its fullest: the TPM chosen, the password and its repetition.
+      state.setEncryptionMode('tpm');
+      state.updatePassphrase(value: 'Platte-geheim-1', repeat: 'Platte-geheim-1');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(state.step, WizardStep.encryption);
+      final page = tester.state<ScrollableState>(
+          find.descendant(of: find.byKey(const ValueKey('encryption')), matching: find.byType(Scrollable)).first);
+      expect(page.position.maxScrollExtent, 0);
+      await unmount(tester);
+    });
+  }
 
   testWidgets('an external disk says how it is let in on a computer with Secure Boot', (tester) async {
     final (state, _, clock, _) = await pumpApp(tester);
@@ -335,14 +367,12 @@ void main() {
       state.next();
     }
     state.selectDisk('/dev/sdb');
+    clock.pass();
+    state.next();
     await tester.pump();
+    expect(state.step, WizardStep.encryption);
     expect(find.byKey(const ValueKey('passphrase')), findsNothing);
-    // The card is below the methods: scrolled well into view, away from the
-    // buttons at the bottom of the window.
     final password = find.byKey(const ValueKey('encryption-password'));
-    await tester.scrollUntilVisible(password, 300, scrollable: find.byType(Scrollable).last);
-    await tester.drag(find.byType(Scrollable).last, const Offset(0, -250));
-    await tester.pump();
     await tester.tap(password);
     await tester.pump();
     expect(find.byKey(const ValueKey('passphrase')), findsOneWidget);
@@ -351,7 +381,7 @@ void main() {
     clock.pass();
     await tester.tap(find.byKey(const ValueKey('next')));
     await tester.pump();
-    expect(state.step, WizardStep.disk);
+    expect(state.step, WizardStep.encryption);
     expect(find.text('Enter a password for the disk.'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('passphrase')), 'Platte-geheim-1');
     await tester.enterText(find.byKey(const ValueKey('passphrase-repeat')), 'Platte-geheim-1');
@@ -359,7 +389,7 @@ void main() {
     clock.pass();
     await tester.tap(find.byKey(const ValueKey('next')));
     await tester.pump();
-    expect(state.step, isNot(WizardStep.disk));
+    expect(state.step, isNot(WizardStep.encryption));
     await unmount(tester);
   });
 
@@ -465,6 +495,8 @@ void main() {
           if (step == WizardStep.disk) {
             state.selectDisk('/dev/nvme0n1');
             state.selectChoice('whole-disk');
+          }
+          if (step == WizardStep.encryption) {
             state.setEncrypt(true);
             state.updatePassphrase(value: 'Platte-geheim-1', repeat: 'Platte-geheim-1');
           }
@@ -535,7 +567,7 @@ void main() {
   ]) {
     for (final size in const [ui.Size(1024, 768), ui.Size(1920, 1080)]) {
       testWidgets('every page fits in $locale at ${size.width.toInt()}x${size.height.toInt()}', (tester) async {
-        final (state, _, clock, _) = await pumpApp(tester, size: size);
+        final (state, _, clock, _) = await pumpApp(tester, size: size, tpm2: true);
         await tester.runAsync(() => state.selectLocale(locale));
         await tester.pump();
         // A text or row that does not fit raises an overflow error, which
@@ -544,8 +576,10 @@ void main() {
           if (step == WizardStep.disk) {
             state.selectDisk('/dev/nvme0n1');
             state.selectChoice('whole-disk');
-            // The encryption card at its fullest: switched on, with its fields.
-            state.setEncrypt(true);
+          }
+          if (step == WizardStep.encryption) {
+            // The encryption page at its fullest: the TPM, with the fields.
+            state.setEncryptionMode('tpm');
             state.updatePassphrase(value: 'Platte-geheim-1', repeat: 'Platte-geheim-1');
           }
           if (step == WizardStep.account) {

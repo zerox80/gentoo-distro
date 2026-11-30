@@ -8,6 +8,8 @@
   "stepKeyboard": "Klawiatura",
   "stepTimezone": "Strefa czasowa",
   "stepDisk": "Dysk",
+  "stepEncryption": "Szyfrowanie",
+  "encryptionSubtitle": "Wybierz, czy twoje pliki mają być zaszyfrowane i jak system ma być otwierany przy każdym uruchomieniu.",
   "stepSoftware": "Oprogramowanie",
   "stepAccount": "Konto",
   "stepSummary": "Podsumowanie",

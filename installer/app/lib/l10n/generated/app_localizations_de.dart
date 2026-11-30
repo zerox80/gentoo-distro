@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -15,15 +14,13 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get sidebarSafe =>
-      'Auf Ihren Datenträgern ändert sich nichts, bevor Sie auf der letzten Seite bestätigen.';
+  String get sidebarSafe => 'Auf Ihren Datenträgern ändert sich nichts, bevor Sie auf der letzten Seite bestätigen.';
 
   @override
   String get tryLive => 'Live-System ausprobieren';
 
   @override
-  String get tryLiveHint =>
-      'Alle bisherigen Angaben bleiben erhalten. Der Installer im Dock bringt Sie zurück.';
+  String get tryLiveHint => 'Alle bisherigen Angaben bleiben erhalten. Der Installer im Dock bringt Sie zurück.';
 
   @override
   String get stepLanguage => 'Sprache';
@@ -36,6 +33,12 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get stepDisk => 'Datenträger';
+
+  @override
+  String get stepEncryption => 'Verschlüsselung';
+
+  @override
+  String get encryptionSubtitle => 'Wählen Sie, ob Ihre Dateien verschlüsselt werden und wie das System bei jedem Start geöffnet wird.';
 
   @override
   String get stepSoftware => 'Software';
@@ -68,23 +71,19 @@ class AppLocalizationsDe extends AppLocalizations {
   String get loadingTitle => 'Wird vorbereitet …';
 
   @override
-  String get loadingBody =>
-      'Die Datenträger dieses Computers werden angesehen.';
+  String get loadingBody => 'Die Datenträger dieses Computers werden angesehen.';
 
   @override
   String get alreadyRunningTitle => 'Das Installationsprogramm läuft bereits';
 
   @override
-  String get alreadyRunningBody =>
-      'In einem anderen Fenster läuft bereits eine Installation. Ein zweites Installationsprogramm würde sie stören, deshalb wurde keines gestartet. Wenn Sie das Fenster nicht finden, warten Sie ein paar Minuten; ändert sich nichts, starten Sie den Computer neu.';
+  String get alreadyRunningBody => 'In einem anderen Fenster läuft bereits eine Installation. Ein zweites Installationsprogramm würde sie stören, deshalb wurde keines gestartet. Wenn Sie das Fenster nicht finden, warten Sie ein paar Minuten; ändert sich nichts, starten Sie den Computer neu.';
 
   @override
-  String get helperFailedTitle =>
-      'Das Installationsprogramm konnte nicht starten';
+  String get helperFailedTitle => 'Das Installationsprogramm konnte nicht starten';
 
   @override
-  String get helperFailedBody =>
-      'Der Teil des Installationsprogramms, der mit den Datenträgern arbeitet, hat nicht geantwortet. An diesem Computer wurde nichts verändert.';
+  String get helperFailedBody => 'Der Teil des Installationsprogramms, der mit den Datenträgern arbeitet, hat nicht geantwortet. An diesem Computer wurde nichts verändert.';
 
   @override
   String welcomeTitle(String distro) {
@@ -92,8 +91,7 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get welcomeSubtitle =>
-      'Wählen Sie Ihre Sprache. Sie gilt für dieses Installationsprogramm und für das installierte System.';
+  String get welcomeSubtitle => 'Wählen Sie Ihre Sprache. Sie gilt für dieses Installationsprogramm und für das installierte System.';
 
   @override
   String get languageSearchHint => 'Sprachen durchsuchen';
@@ -112,8 +110,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get keyboardTitle => 'Tastaturbelegung';
 
   @override
-  String get keyboardSubtitle =>
-      'Wählen Sie die Belegung Ihrer Tastatur. Sie gilt sofort, Sie können sie unten ausprobieren.';
+  String get keyboardSubtitle => 'Wählen Sie die Belegung Ihrer Tastatur. Sie gilt sofort, Sie können sie unten ausprobieren.';
 
   @override
   String get keyboardSearchHint => 'Tastaturbelegungen durchsuchen';
@@ -128,8 +125,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get keyboardTestLabel => 'Tastatur ausprobieren';
 
   @override
-  String get keyboardTestHint =>
-      'Tippen Sie ein paar Buchstaben, Ziffern und Sonderzeichen';
+  String get keyboardTestHint => 'Tippen Sie ein paar Buchstaben, Ziffern und Sonderzeichen';
 
   @override
   String keyboardLatinCompanion(String layout) {
@@ -145,8 +141,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get timezoneTitle => 'Zeitzone';
 
   @override
-  String get timezoneSubtitle =>
-      'Wählen Sie, wo Sie sind, damit die Uhr die richtige Zeit zeigt.';
+  String get timezoneSubtitle => 'Wählen Sie, wo Sie sind, damit die Uhr die richtige Zeit zeigt.';
 
   @override
   String get timezoneSearchHint => 'Städte und Länder durchsuchen';
@@ -195,12 +190,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get diskReadOnly => 'Schreibgeschützt';
 
   @override
-  String get diskMbr =>
-      'MBR-Partitionstabelle: Ihr freier Platz kann nicht genutzt werden';
+  String get diskMbr => 'MBR-Partitionstabelle: Ihr freier Platz kann nicht genutzt werden';
 
   @override
-  String get diskMounted =>
-      'Auf dem Schreibtisch geöffnet; wird vor der Installation geschlossen';
+  String get diskMounted => 'Auf dem Schreibtisch geöffnet; wird vor der Installation geschlossen';
 
   @override
   String get diskNoneTitle => 'Kein geeigneter Datenträger gefunden';
@@ -220,8 +213,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get choiceIsolatedTitle => 'Diesen externen Datenträger verwenden';
 
   @override
-  String get choiceIsolatedDetail =>
-      'Das System und sein Bootloader kommen nur auf diesen Datenträger. Die Datenträger in diesem Computer und seine Firmware-Einstellungen werden nicht verändert, und der Datenträger startet auch an anderen Computern.';
+  String get choiceIsolatedDetail => 'Das System und sein Bootloader kommen nur auf diesen Datenträger. Die Datenträger in diesem Computer und seine Firmware-Einstellungen werden nicht verändert, und der Datenträger startet auch an anderen Computern.';
 
   @override
   String get choiceFreeSpaceTitle => 'Neben dem Vorhandenen installieren';
@@ -256,8 +248,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get choiceUseTitle => 'Den ganzen Datenträger verwenden';
 
   @override
-  String get choiceUseDetail =>
-      'Der Datenträger ist leer und wird vollständig verwendet.';
+  String get choiceUseDetail => 'Der Datenträger ist leer und wird vollständig verwendet.';
 
   @override
   String makeRoomHint(String size) {
@@ -268,12 +259,19 @@ class AppLocalizationsDe extends AppLocalizations {
   String get encryptTitle => 'System verschlüsseln';
 
   @override
-  String get encryptBody =>
-      'Ihre Dateien lassen sich dann nur mit einem Passwort lesen, das bei jedem Start abgefragt wird. Sie bleiben geschützt, wenn der Computer verloren geht oder gestohlen wird.';
+  String get encryptBody => 'Ihre Dateien lassen sich dann nur mit einem Passwort lesen, das bei jedem Start abgefragt wird. Sie bleiben geschützt, wenn der Computer verloren geht oder gestohlen wird.';
 
   @override
-  String get encryptNoRoom =>
-      'Hier ist kein Platz für ein verschlüsseltes System: Es braucht 2 GiB mehr für eine eigene Startpartition.';
+  String get encryptionNoneTitle => 'Nicht verschlüsseln';
+
+  @override
+  String get encryptionNoneBody => 'Wer den Datenträger hat, kann Ihre Dateien lesen, zum Beispiel nachdem er ihn ausgebaut hat.';
+
+  @override
+  String get encryptionPasswordTitle => 'Mit Passwort bei jedem Start';
+
+  @override
+  String get encryptNoRoom => 'Hier ist kein Platz für ein verschlüsseltes System: Es braucht 2 GiB mehr für eine eigene Startpartition.';
 
   @override
   String get encryptPassword => 'Passwort für den Datenträger';
@@ -282,12 +280,19 @@ class AppLocalizationsDe extends AppLocalizations {
   String get encryptRepeat => 'Passwort für den Datenträger wiederholen';
 
   @override
-  String get encryptWarning =>
-      'Ohne dieses Passwort kann niemand die Dateien wieder lesen, auch Sie nicht. Schreiben Sie es auf und bewahren Sie es sicher auf.';
+  String get encryptWarning => 'Ohne dieses Passwort kann niemand die Dateien wieder lesen, auch Sie nicht. Schreiben Sie es auf und bewahren Sie es sicher auf.';
 
   @override
-  String get errorPassphraseEmpty =>
-      'Geben Sie ein Passwort für den Datenträger ein.';
+  String get tpmUnlockTitle => 'Mit dem TPM dieses Computers entsperren';
+
+  @override
+  String get tpmUnlockBody => 'Das System startet dann ohne das Passwort, solange Secure Boot an bleibt und sich am Start nichts ändert. Kommt der Datenträger in einen anderen Computer oder ändert sich etwas am Start, wird wieder nach dem Passwort gefragt. Wer den Computer hat, kommt bis zur Anmeldung: Geben Sie Ihrem Konto ein gutes Passwort.';
+
+  @override
+  String get tpmUnlockAutologin => 'Die automatische Anmeldung bleibt dabei aus.';
+
+  @override
+  String get errorPassphraseEmpty => 'Geben Sie ein Passwort für den Datenträger ein.';
 
   @override
   String errorPassphraseShort(int count) {
@@ -295,23 +300,22 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get errorPassphraseNotLatin =>
-      'Verwenden Sie nur lateinische Buchstaben, Ziffern und Zeichen: Beim Start tippt die Tastatur lateinische Buchstaben.';
+  String get errorPassphraseNotLatin => 'Verwenden Sie nur lateinische Buchstaben, Ziffern und Zeichen: Beim Start tippt die Tastatur lateinische Buchstaben.';
 
   @override
-  String get errorPassphraseInvalid =>
-      'Das Passwort enthält Zeichen, die sich nicht tippen lassen.';
+  String get errorPassphraseInvalid => 'Das Passwort enthält Zeichen, die sich nicht tippen lassen.';
 
   @override
-  String get errorPassphraseMismatch =>
-      'Die beiden Passwörter stimmen nicht überein.';
+  String get errorPassphraseMismatch => 'Die beiden Passwörter stimmen nicht überein.';
 
   @override
   String get summaryEncryption => 'Verschlüsselung';
 
   @override
-  String get summaryEncryptionOn =>
-      'Ein: Das Passwort des Datenträgers wird bei jedem Start abgefragt';
+  String get summaryEncryptionOn => 'Ein: Das Passwort des Datenträgers wird bei jedem Start abgefragt';
+
+  @override
+  String get summaryEncryptionTpm => 'Ein: Das TPM dieses Computers entsperrt; das Passwort wird nur beim ersten Start einmal abgefragt';
 
   @override
   String get recommended => 'Empfohlen';
@@ -453,29 +457,25 @@ class AppLocalizationsDe extends AppLocalizations {
   String get softwareTitle => 'Zusätzliche Software';
 
   @override
-  String get softwareSubtitle =>
-      'Wird von diesem Medium installiert, ohne Internetverbindung. Diese Bestandteile sind nicht quelloffen oder durch Patente geschützt.';
+  String get softwareSubtitle => 'Wird von diesem Medium installiert, ohne Internetverbindung. Diese Bestandteile sind nicht quelloffen oder durch Patente geschützt.';
 
   @override
   String get extraMultimediaTitle => 'Zusätzliche Medienformate';
 
   @override
-  String get extraMultimediaBody =>
-      'Spielt H.264, H.265 und andere patentbelastete Videoformate im eingebauten Videoplayer ab und öffnet RAR-Archive. Ob diese Formate ohne Lizenz genutzt werden dürfen, hängt davon ab, wo Sie leben.';
+  String get extraMultimediaBody => 'Spielt H.264, H.265 und andere patentbelastete Videoformate im eingebauten Videoplayer ab und öffnet RAR-Archive. Ob diese Formate ohne Lizenz genutzt werden dürfen, hängt davon ab, wo Sie leben.';
 
   @override
   String get extraNvidiaCurrentTitle => 'NVIDIA-Grafiktreiber';
 
   @override
-  String get extraNvidiaCurrentBody =>
-      'Der eigene Treiber von NVIDIA. Er ist nicht quelloffen.';
+  String get extraNvidiaCurrentBody => 'Der eigene Treiber von NVIDIA. Er ist nicht quelloffen.';
 
   @override
   String get extraNvidia580Title => 'NVIDIA-Grafiktreiber (Serie 580)';
 
   @override
-  String get extraNvidia580Body =>
-      'Der eigene Treiber von NVIDIA in der letzten Serie, die diese ältere Grafikkarte unterstützt. Er ist nicht quelloffen.';
+  String get extraNvidia580Body => 'Der eigene Treiber von NVIDIA in der letzten Serie, die diese ältere Grafikkarte unterstützt. Er ist nicht quelloffen.';
 
   @override
   String driverDetected(String device) {
@@ -501,8 +501,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get accountTitle => 'Ihr Konto';
 
   @override
-  String get accountSubtitle =>
-      'Dieses Konto ist ein Administrator: Es kann Software installieren und Einstellungen ändern, bestätigt mit seinem Passwort.';
+  String get accountSubtitle => 'Dieses Konto ist ein Administrator: Es kann Software installieren und Einstellungen ändern, bestätigt mit seinem Passwort.';
 
   @override
   String get fullNameLabel => 'Vollständiger Name';
@@ -517,8 +516,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get hostnameLabel => 'Gerätename';
 
   @override
-  String get hostnameHelp =>
-      'So erscheint dieser Computer für andere im Netzwerk.';
+  String get hostnameHelp => 'So erscheint dieser Computer für andere im Netzwerk.';
 
   @override
   String get passwordLabel => 'Passwort';
@@ -545,8 +543,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get passwordStrong => 'Stark';
 
   @override
-  String get passwordWeakHint =>
-      'Ein längeres Passwort oder eines mit Ziffern und Sonderzeichen ist schwerer zu erraten.';
+  String get passwordWeakHint => 'Ein längeres Passwort oder eines mit Ziffern und Sonderzeichen ist schwerer zu erraten.';
 
   @override
   String get capsLockOn => 'Die Feststelltaste ist aktiv.';
@@ -560,27 +557,25 @@ class AppLocalizationsDe extends AppLocalizations {
   String get autologinLabel => 'Automatisch anmelden';
 
   @override
-  String get autologinHelp =>
-      'Startet den Schreibtisch, ohne nach dem Passwort zu fragen. Dann kann jeder, der an diesen Computer kommt, ihn benutzen.';
+  String get autologinHelp => 'Startet den Schreibtisch, ohne nach dem Passwort zu fragen. Dann kann jeder, der an diesen Computer kommt, ihn benutzen.';
+
+  @override
+  String get autologinTpmOff => 'Aus, solange das TPM den Datenträger entsperrt: Sonst käme jeder, der den Computer einschaltet, an Ihre Dateien.';
 
   @override
   String get errorUsernameEmpty => 'Geben Sie einen Benutzernamen ein.';
 
   @override
-  String get errorUsernameInvalid =>
-      'Beginnen Sie mit einem Kleinbuchstaben und verwenden Sie nur Kleinbuchstaben, Ziffern, „-“ und „_“ – höchstens 32.';
+  String get errorUsernameInvalid => 'Beginnen Sie mit einem Kleinbuchstaben und verwenden Sie nur Kleinbuchstaben, Ziffern, „-“ und „_“ – höchstens 32.';
 
   @override
-  String get errorUsernameTaken =>
-      'Dieser Name wird bereits vom System verwendet. Wählen Sie einen anderen.';
+  String get errorUsernameTaken => 'Dieser Name wird bereits vom System verwendet. Wählen Sie einen anderen.';
 
   @override
-  String get errorHostnameInvalid =>
-      'Verwenden Sie Kleinbuchstaben, Ziffern und „-“ – höchstens 63, und „-“ nicht am Anfang oder Ende.';
+  String get errorHostnameInvalid => 'Verwenden Sie Kleinbuchstaben, Ziffern und „-“ – höchstens 63, und „-“ nicht am Anfang oder Ende.';
 
   @override
-  String get errorFullnameInvalid =>
-      'Der vollständige Name darf weder „:“ noch „,“ enthalten.';
+  String get errorFullnameInvalid => 'Der vollständige Name darf weder „:“ noch „,“ enthalten.';
 
   @override
   String get errorPasswordEmpty => 'Geben Sie ein Passwort ein.';
@@ -592,8 +587,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get summaryTitle => 'Bereit zur Installation';
 
   @override
-  String get summarySubtitle =>
-      'Prüfen Sie alles noch einmal. Bisher wurde nichts verändert.';
+  String get summarySubtitle => 'Prüfen Sie alles noch einmal. Bisher wurde nichts verändert.';
 
   @override
   String get summaryRegion => 'Sprache und Region';
@@ -646,8 +640,7 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get untouchedFirmware =>
-      'Die Starteinträge in der Firmware dieses Computers: nicht verändert';
+  String get untouchedFirmware => 'Die Starteinträge in der Firmware dieses Computers: nicht verändert';
 
   @override
   String untouchedPartitions(String partitions) {
@@ -655,8 +648,7 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get untouchedNothing =>
-      'In diesem Computer gibt es keinen anderen Datenträger.';
+  String get untouchedNothing => 'In diesem Computer gibt es keinen anderen Datenträger.';
 
   @override
   String get confirmTitle => 'Bitte bestätigen';
@@ -667,12 +659,10 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get confirmWindowsThisDisk =>
-      'Dadurch wird die Windows-Installation auf diesem Datenträger gelöscht';
+  String get confirmWindowsThisDisk => 'Dadurch wird die Windows-Installation auf diesem Datenträger gelöscht';
 
   @override
-  String get confirmWindowsBootFiles =>
-      'Dieser Datenträger enthält eine EFI-Systempartition, von der ein Windows auf einem anderen Datenträger starten kann. Wird sie gelöscht, startet dieses Windows möglicherweise nicht mehr';
+  String get confirmWindowsBootFiles => 'Dieser Datenträger enthält eine EFI-Systempartition, von der ein Windows auf einem anderen Datenträger starten kann. Wird sie gelöscht, startet dieses Windows möglicherweise nicht mehr';
 
   @override
   String confirmPartition(String partition) {
@@ -680,15 +670,13 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get confirmRecoveryKey =>
-      'Ich habe den BitLocker-Wiederherstellungsschlüssel für Windows zur Hand';
+  String get confirmRecoveryKey => 'Ich habe den BitLocker-Wiederherstellungsschlüssel für Windows zur Hand';
 
   @override
   String get notesTitle => 'Gut zu wissen';
 
   @override
-  String get noteBitlockerPresent =>
-      'Halten Sie Ihren BitLocker-Wiederherstellungsschlüssel bereit. Windows fragt danach, wenn Firmware-Einstellungen wie Secure Boot geändert werden.';
+  String get noteBitlockerPresent => 'Halten Sie Ihren BitLocker-Wiederherstellungsschlüssel bereit. Windows fragt danach, wenn Firmware-Einstellungen wie Secure Boot geändert werden.';
 
   @override
   String noteBitlockerNoChainload(String distro) {
@@ -696,32 +684,25 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get noteBitlockerKeyUnconfirmed =>
-      'Bestätigen Sie, dass Sie den BitLocker-Wiederherstellungsschlüssel haben.';
+  String get noteBitlockerKeyUnconfirmed => 'Bestätigen Sie, dass Sie den BitLocker-Wiederherstellungsschlüssel haben.';
 
   @override
-  String get noteEraseNotConfirmed =>
-      'Bestätigen Sie, dass dieser Datenträger gelöscht werden darf.';
+  String get noteEraseNotConfirmed => 'Bestätigen Sie, dass dieser Datenträger gelöscht werden darf.';
 
   @override
-  String get noteWindowsWouldBeDestroyed =>
-      'Bestätigen Sie, dass Windows auf diesem Datenträger gelöscht werden darf.';
+  String get noteWindowsWouldBeDestroyed => 'Bestätigen Sie, dass Windows auf diesem Datenträger gelöscht werden darf.';
 
   @override
-  String get noteWindowsBootAtRisk =>
-      'Ein Windows auf einem anderen Datenträger startet möglicherweise von der EFI-Systempartition dieses Datenträgers. Wird dieser Datenträger gelöscht, startet dieses Windows vielleicht nicht mehr; bestätigen Sie, dass das in Ordnung ist.';
+  String get noteWindowsBootAtRisk => 'Ein Windows auf einem anderen Datenträger startet möglicherweise von der EFI-Systempartition dieses Datenträgers. Wird dieser Datenträger gelöscht, startet dieses Windows vielleicht nicht mehr; bestätigen Sie, dass das in Ordnung ist.';
 
   @override
-  String get noteTargetMounted =>
-      'Der Schreibtisch hat diesen Datenträger geöffnet. Er wird geschlossen, bevor etwas geschrieben wird.';
+  String get noteTargetMounted => 'Der Schreibtisch hat diesen Datenträger geöffnet. Er wird geschlossen, bevor etwas geschrieben wird.';
 
   @override
-  String get noteBiosDualboot =>
-      'Neben Windows zu installieren ist mit dem herkömmlichen BIOS dieses Computers nicht möglich.';
+  String get noteBiosDualboot => 'Neben Windows zu installieren ist mit dem herkömmlichen BIOS dieses Computers nicht möglich.';
 
   @override
-  String get noteTargetChanged =>
-      'Der Datenträger ist nicht mehr der gewählte: Ein anderes Laufwerk trägt jetzt seinen Namen. Sehen Sie sich die Datenträger erneut an.';
+  String get noteTargetChanged => 'Der Datenträger ist nicht mehr der gewählte: Ein anderes Laufwerk trägt jetzt seinen Namen. Sehen Sie sich die Datenträger erneut an.';
 
   @override
   String noteTargetTooSmall(String distro) {
@@ -729,16 +710,13 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get noteTableNotGpt =>
-      'Dieser Datenträger verwendet eine MBR-Partitionstabelle. Neben dem Vorhandenen zu installieren erfordert GPT.';
+  String get noteTableNotGpt => 'Dieser Datenträger verwendet eine MBR-Partitionstabelle. Neben dem Vorhandenen zu installieren erfordert GPT.';
 
   @override
-  String get noteExternalIsolated =>
-      'Auf einen externen Datenträger kann nur eigenständig installiert werden, ohne diesen Computer zu verändern.';
+  String get noteExternalIsolated => 'Auf einen externen Datenträger kann nur eigenständig installiert werden, ohne diesen Computer zu verändern.';
 
   @override
-  String get noteTargetInUse =>
-      'Dieser Datenträger wird vom laufenden System verwendet.';
+  String get noteTargetInUse => 'Dieser Datenträger wird vom laufenden System verwendet.';
 
   @override
   String noteOther(String detail) {
@@ -762,8 +740,7 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get installingSubtitle =>
-      'Das dauert eine Weile. Sie können den Computer weiter benutzen, schalten Sie ihn aber nicht aus.';
+  String get installingSubtitle => 'Das dauert eine Weile. Sie können den Computer weiter benutzen, schalten Sie ihn aber nicht aus.';
 
   @override
   String get phasePrepare => 'Datenträger wird vorbereitet';
@@ -775,8 +752,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get phaseMount => 'Kopiertes System wird vorbereitet';
 
   @override
-  String get phaseConfigure =>
-      'Sprache, Tastatur und Ihr Konto werden eingerichtet';
+  String get phaseConfigure => 'Sprache, Tastatur und Ihr Konto werden eingerichtet';
 
   @override
   String get phaseExtras => 'Zusätzliche Software wird installiert';
@@ -788,8 +764,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get phaseVerify => 'Installierte Einstellungen werden geprüft';
 
   @override
-  String get phaseFinish =>
-      'Es wird geprüft, dass andere Systeme unverändert sind';
+  String get phaseFinish => 'Es wird geprüft, dass andere Systeme unverändert sind';
 
   @override
   String get phaseHelper => 'Verbindung zu den Datenträgern';
@@ -812,44 +787,37 @@ class AppLocalizationsDe extends AppLocalizations {
   String get estimating => 'Die verbleibende Zeit wird geschätzt …';
 
   @override
-  String get cannotClose =>
-      'Das Installationsprogramm kann nicht geschlossen werden, während es installiert.';
+  String get cannotClose => 'Das Installationsprogramm kann nicht geschlossen werden, während es installiert.';
 
   @override
   String get slideDockTitle => 'Ein Dock, das Ihnen gehört';
 
   @override
-  String get slideDockBody =>
-      'GDX Dock hält Ihre Lieblingsanwendungen griffbereit. Anheften, umsortieren oder in „Erweiterungen“ ausschalten.';
+  String get slideDockBody => 'GDX Dock hält Ihre Lieblingsanwendungen griffbereit. Anheften, umsortieren oder in „Erweiterungen“ ausschalten.';
 
   @override
   String get slideFlathubTitle => 'Tausende Anwendungen von Flathub';
 
   @override
-  String get slideFlathubBody =>
-      'Die Anwendung „Software“ installiert von Flathub, und jede Anwendung läuft in ihrer eigenen Sandbox.';
+  String get slideFlathubBody => 'Die Anwendung „Software“ installiert von Flathub, und jede Anwendung läuft in ihrer eigenen Sandbox.';
 
   @override
   String get slidePackagesTitle => 'Software anderer Distributionen';
 
   @override
-  String get slidePackagesBody =>
-      'Öffnet .deb- und .rpm-Dateien. Was nicht zum System passt, läuft in einem eigenen Container.';
+  String get slidePackagesBody => 'Öffnet .deb- und .rpm-Dateien. Was nicht zum System passt, läuft in einem eigenen Container.';
 
   @override
-  String get slideUpdatesTitle =>
-      'Aktualisierungen, die sich rückgängig machen lassen';
+  String get slideUpdatesTitle => 'Aktualisierungen, die sich rückgängig machen lassen';
 
   @override
-  String get slideUpdatesBody =>
-      'Jede Aktualisierung beginnt mit einem Wiederherstellungspunkt, und eine durch einen Stromausfall unterbrochene Aktualisierung beendet sich von selbst.';
+  String get slideUpdatesBody => 'Jede Aktualisierung beginnt mit einem Wiederherstellungspunkt, und eine durch einen Stromausfall unterbrochene Aktualisierung beendet sich von selbst.';
 
   @override
   String get slideSafetyTitle => 'Sicher für das, was schon da ist';
 
   @override
-  String get slideSafetyBody =>
-      'Während der Installation ist jeder andere Datenträger schreibgeschützt, und danach prüft das Installationsprogramm, dass sie genau so sind wie vorher.';
+  String get slideSafetyBody => 'Während der Installation ist jeder andere Datenträger schreibgeschützt, und danach prüft das Installationsprogramm, dass sie genau so sind wie vorher.';
 
   @override
   String doneTitle(String distro) {
@@ -857,16 +825,16 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get doneBody =>
-      'Starten Sie den Computer neu und entfernen Sie das Installationsmedium, um Ihr neues System zu starten.';
+  String get doneBody => 'Starten Sie den Computer neu und entfernen Sie das Installationsmedium, um Ihr neues System zu starten.';
 
   @override
-  String get doneIsolatedBody =>
-      'Um es zu benutzen, starten Sie einen Computer von diesem Datenträger: Wählen Sie ihn im Startmenü des Computers. Die Datenträger in diesem Computer wurden nicht verändert.';
+  String get doneTpm => 'Beim ersten Start wird das Passwort des Datenträgers noch einmal abgefragt. Danach entsperrt das TPM dieses Computers das System von selbst.';
 
   @override
-  String get doneVerified =>
-      'Jede Einstellung wurde geprüft, und jeder andere Datenträger ist genau so wie vorher.';
+  String get doneIsolatedBody => 'Um es zu benutzen, starten Sie einen Computer von diesem Datenträger: Wählen Sie ihn im Startmenü des Computers. Die Datenträger in diesem Computer wurden nicht verändert.';
+
+  @override
+  String get doneVerified => 'Jede Einstellung wurde geprüft, und jeder andere Datenträger ist genau so wie vorher.';
 
   @override
   String get summarySecureBoot => 'Secure Boot';
@@ -874,6 +842,11 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String summarySecureBootOn(String distro) {
     return 'Bleibt eingeschaltet. Beim ersten Start lassen Sie $distro einmal zu, mit einem Code, der am Ende angezeigt wird.';
+  }
+
+  @override
+  String summarySecureBootOff(String distro) {
+    return 'Aus. $distro startet auch ohne. Was zu tun ist, falls Sie es einmal einschalten, steht auf der letzten Seite.';
   }
 
   @override
@@ -885,31 +858,25 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get secureBootStepKey =>
-      'Wenn „Press any key to perform MOK management“ erscheint, drücken Sie eine Taste.';
+  String get secureBootStepKey => 'Wenn „Press any key to perform MOK management“ erscheint, drücken Sie eine Taste.';
 
   @override
-  String get secureBootStepEnroll =>
-      'Wählen Sie „Enroll MOK“, dann „Continue“ und „Yes“.';
+  String get secureBootStepEnroll => 'Wählen Sie „Enroll MOK“, dann „Continue“ und „Yes“.';
 
   @override
-  String get secureBootStepCode =>
-      'Geben Sie diesen Code ein und drücken Sie die Eingabetaste:';
+  String get secureBootStepCode => 'Geben Sie diesen Code ein und drücken Sie die Eingabetaste:';
 
   @override
   String get secureBootStepReboot => 'Wählen Sie „Reboot“.';
 
   @override
-  String get secureBootWriteDown =>
-      'Schreiben Sie den Code vor dem Neustart auf. Er wird nur hier angezeigt.';
+  String get secureBootWriteDown => 'Schreiben Sie den Code vor dem Neustart auf. Er wird nur hier angezeigt.';
 
   @override
-  String get secureBootMissed =>
-      'Zeigt der Computer stattdessen „Verification failed“, drücken Sie die Eingabetaste und machen Sie bei „Enroll MOK“ weiter.';
+  String get secureBootMissed => 'Zeigt der Computer stattdessen „Verification failed“, drücken Sie die Eingabetaste und machen Sie bei „Enroll MOK“ weiter.';
 
   @override
-  String get secureBootFromDisk =>
-      'Secure Boot ist eingeschaltet. Beim ersten Start meldet der Computer „Verification failed“. Drücken Sie die Eingabetaste, dann:';
+  String get secureBootFromDisk => 'Secure Boot ist eingeschaltet. Beim ersten Start meldet der Computer „Verification failed“. Drücken Sie die Eingabetaste, dann:';
 
   @override
   String secureBootStepFromDisk(String file) {
@@ -917,12 +884,16 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get secureBootStepConfirm =>
-      'Wählen Sie „Continue“ und „Yes“, dann „Reboot“.';
+  String get secureBootStepConfirm => 'Wählen Sie „Continue“ und „Yes“, dann „Reboot“.';
 
   @override
   String secureBootIsolated(String file) {
     return 'Auf einem Computer mit Secure Boot fragt dieser Datenträger beim ersten Start einmal, ob sein Schlüssel aufgenommen werden soll: Drücken Sie nach „Verification failed“ die Eingabetaste, wählen Sie „Enroll key from disk“ und die Datei $file ganz oben auf dem Datenträger.';
+  }
+
+  @override
+  String secureBootOff(String distro, String file) {
+    return 'Secure Boot ist auf diesem Computer ausgeschaltet, und $distro startet auch ohne. Schalten Sie es einmal ein, meldet der nächste Start einmal „Verification failed“: Drücken Sie die Eingabetaste, wählen Sie „Enroll key from disk“ und die Datei $file, dann „Continue“ und „Yes“.';
   }
 
   @override
@@ -940,8 +911,7 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get failedHelperGone =>
-      'Der Teil des Installationsprogramms, der mit den Datenträgern arbeitet, wurde unerwartet beendet.';
+  String get failedHelperGone => 'Der Teil des Installationsprogramms, der mit den Datenträgern arbeitet, wurde unerwartet beendet.';
 
   @override
   String get failedDetails => 'Was passiert ist';

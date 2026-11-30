@@ -8,6 +8,8 @@
   "stepKeyboard": "Toetsenbord",
   "stepTimezone": "Tijdzone",
   "stepDisk": "Schijf",
+  "stepEncryption": "Versleuteling",
+  "encryptionSubtitle": "Kies of uw bestanden worden versleuteld en hoe het systeem bij elke start wordt geopend.",
   "stepSoftware": "Software",
   "stepAccount": "Account",
   "stepSummary": "Overzicht",

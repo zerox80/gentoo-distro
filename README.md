@@ -166,8 +166,9 @@ supports can be installed; the window is then shown in English.
 Its pages: language, keyboard layout (applied to the live session at once,
 with a field to try it, so that the password is typed with the keys the
 installed system will use), time zone (the live clock follows), disk and how
-to use it, with encryption if wanted, optional software, the account, and a summary with the
-confirmations the choice needs. Nothing is written before the last page. The
+to use it, encryption (none, a password at every start, or this computer's
+TPM; a page of its own, so that nothing of it is below the disks), optional
+software, the account, and a summary with the confirmations the choice needs. Nothing is written before the last page. The
 disk page shows each disk as it is and as it will be after the installation;
 every partition that stays has a lock on it.
 
@@ -253,7 +254,7 @@ and `@home`, zstd compression) with GRUB as boot loader.
 
 ### Encryption
 
-"Encrypt the system" on the disk page puts the system and the user's files
+"With a password at every start" on the encryption page puts the system and the user's files
 into a LUKS2 volume (cryptsetup's own choice of cipher and key derivation,
 measured on the computer). Its password is asked for at every start, before
 anything else.
@@ -263,12 +264,12 @@ anything else.
   and initramfs are on a small `/boot` partition of their own (2 GiB, ext4)
   beside the encrypted one, and the initramfs asks, with the console keymap of
   the layout the system was installed with (`rd.vconsole.keymap`; the
-  initramfs carries them all). The password is typed on the disk page with
-  that same layout. A layout that does not type Latin letters starts the
+  initramfs carries them all). The password is typed on the encryption page
+  with that same layout. A layout that does not type Latin letters starts the
   console in its Latin half, so there the password is plain ASCII.
 - **What it needs.** Room for `/boot` as well: 2 GiB more than an unencrypted
   installation. In place of a partition, the partition is replaced by the two
-  (on GPT). The disk page says where there is no room.
+  (on GPT). The encryption page says where there is no room.
 - **The password** goes to `cryptsetup` on its standard input, and is in no
   file, no log and no command line. Without it the files cannot be read
   again; the page says so.
@@ -279,8 +280,9 @@ anything else.
   copy of its kernel on `/boot` (with the TPM: a kernel image of its own),
   and keeping one puts that kernel back.
 - **Opened by the TPM, if wanted.** On a computer with a TPM 2.0 and Secure
-  Boot on, a switch below the password ("Open with this computer's TPM", on by
-  default) lets the system start without the password, the way BitLocker does.
+  Boot on, the encryption page offers a third way beside none and the
+  password, "Open with this computer's TPM": the system starts without the
+  password, the way BitLocker does.
   The TPM gives the key out only to the system's own signed kernel images,
   while their initramfs runs, and to nothing else: another system started from
   a stick, Secure Boot off, the disk in another computer, an edited boot menu
@@ -555,7 +557,7 @@ Japanese and Arabic, light and dark, are made with
 
 - **Screen readers** (Orca, through GTK's accessibility bridge) hear every page
   as it is drawn: page titles are headings, the steps on the side say "Step 4
-  of 8: Disk, done", each picture of a disk is read from its start to its end
+  of 9: Disk, done", each picture of a disk is read from its start to its end
   with what stays and what is new, choices say which one is recommended, and
   the progress of an installation is announced as it changes.
 - **The keyboard alone** does everything: Tab and Shift+Tab move between the

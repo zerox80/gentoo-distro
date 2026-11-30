@@ -220,7 +220,15 @@ void main() {
       expect(state.next(), isFalse);
       state.selectChoice('free-space');
       expect(state.next(), isTrue);
-      expect(state.step, WizardStep.software);
+      expect(state.step, WizardStep.encryption);
+    });
+
+    test('encryption has a page of its own, right after the disk', () async {
+      final (state, _, _) = await started();
+      final steps = state.steps;
+      expect(steps.indexOf(WizardStep.encryption), steps.indexOf(WizardStep.disk) + 1);
+      // Nothing to type there unless encryption is chosen.
+      expect(state.canLeave(WizardStep.encryption), isTrue);
     });
 
     test('an incomplete account page shows its problems when Next is pressed', () async {
@@ -340,7 +348,7 @@ void main() {
   });
 
   group('encryption', () {
-    test('the disk page needs a good password, typed twice, once encryption is on', () async {
+    test('the encryption page needs a good password, typed twice, once encryption is on', () async {
       final (state, _, clock) = await started();
       while (state.step != WizardStep.disk) {
         clock.pass();
@@ -348,17 +356,22 @@ void main() {
       }
       state.selectDisk('/dev/sdb');
       expect(state.canLeave(WizardStep.disk), isTrue);
+      clock.pass();
+      expect(state.next(), isTrue);
+      expect(state.step, WizardStep.encryption);
       state.setEncrypt(true);
       expect(state.encrypting, isTrue);
+      // The disk page is done; what is missing is on this one.
+      expect(state.canLeave(WizardStep.disk), isTrue);
       expect(state.passphraseProblem, 'passphrase-empty');
-      expect(state.canLeave(WizardStep.disk), isFalse);
+      expect(state.canLeave(WizardStep.encryption), isFalse);
       state.updatePassphrase(value: 'kurz');
       expect(state.passphraseProblem, 'passphrase-short');
       state.updatePassphrase(value: 'Grüße-aus-Köln');
       expect(state.passphraseProblem, isNull);
-      expect(state.canLeave(WizardStep.disk), isFalse);       // not repeated yet
+      expect(state.canLeave(WizardStep.encryption), isFalse);       // not repeated yet
       state.updatePassphrase(repeat: 'Grüße-aus-Köln');
-      expect(state.canLeave(WizardStep.disk), isTrue);
+      expect(state.canLeave(WizardStep.encryption), isTrue);
       expect(state.request['encrypt'], isTrue);
     });
 
@@ -376,7 +389,7 @@ void main() {
       await toSummary(state, clock);
       clock.pass();
       state.back();
-      while (state.step != WizardStep.disk) {
+      while (state.step != WizardStep.encryption) {
         clock.pass();
         state.back();
       }
@@ -401,7 +414,7 @@ void main() {
       await toSummary(state, clock, disk: '/dev/nvme0n1', choice: 'free-space');
       clock.pass();
       state.back();
-      while (state.step != WizardStep.disk) {
+      while (state.step != WizardStep.encryption) {
         clock.pass();
         state.back();
       }

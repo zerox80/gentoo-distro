@@ -8,6 +8,8 @@
   "stepKeyboard": "Klavye",
   "stepTimezone": "Saat Dilimi",
   "stepDisk": "Disk",
+  "stepEncryption": "Şifreleme",
+  "encryptionSubtitle": "Dosyalarınızın şifrelenip şifrelenmeyeceğini ve sistemin her açılışta nasıl açılacağını seçin.",
   "stepSoftware": "Yazılım",
   "stepAccount": "Hesap",
   "stepSummary": "Özet",

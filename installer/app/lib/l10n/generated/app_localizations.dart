@@ -75,8 +75,7 @@ import 'app_localizations_zh.dart';
 /// be consistent with the languages listed in the AppLocalizations.supportedLocales
 /// property.
 abstract class AppLocalizations {
-  AppLocalizations(String locale)
-    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+  AppLocalizations(String locale) : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -84,8 +83,7 @@ abstract class AppLocalizations {
     return Localizations.of<AppLocalizations>(context, AppLocalizations)!;
   }
 
-  static const LocalizationsDelegate<AppLocalizations> delegate =
-      _AppLocalizationsDelegate();
+  static const LocalizationsDelegate<AppLocalizations> delegate = _AppLocalizationsDelegate();
 
   /// A list of this localizations delegate along with the default localizations
   /// delegates.
@@ -97,13 +95,12 @@ abstract class AppLocalizations {
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
   /// of delegates is preferred or required.
-  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
-      <LocalizationsDelegate<dynamic>>[
-        delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-      ];
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates = <LocalizationsDelegate<dynamic>>[
+    delegate,
+    GlobalMaterialLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+  ];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
@@ -123,7 +120,7 @@ abstract class AppLocalizations {
     Locale('tr'),
     Locale('uk'),
     Locale('zh'),
-    Locale('zh', 'TW'),
+    Locale('zh', 'TW')
   ];
 
   /// No description provided for @appTitle.
@@ -173,6 +170,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Disk'**
   String get stepDisk;
+
+  /// No description provided for @stepEncryption.
+  ///
+  /// In en, this message translates to:
+  /// **'Encryption'**
+  String get stepEncryption;
+
+  /// No description provided for @encryptionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose whether your files are encrypted, and how the system is opened at every start.'**
+  String get encryptionSubtitle;
 
   /// No description provided for @stepSoftware.
   ///
@@ -564,6 +573,24 @@ abstract class AppLocalizations {
   /// **'Your files can then only be read with a password, which is asked for at every start. They stay safe if the computer is lost or stolen.'**
   String get encryptBody;
 
+  /// Encryption choice on the disk page: no encryption.
+  ///
+  /// In en, this message translates to:
+  /// **'Do not encrypt'**
+  String get encryptionNoneTitle;
+
+  /// What no encryption means.
+  ///
+  /// In en, this message translates to:
+  /// **'Whoever has the disk can read your files, for example after taking it out of the computer.'**
+  String get encryptionNoneBody;
+
+  /// Encryption choice: LUKS, the password typed at every start (the body is encryptBody).
+  ///
+  /// In en, this message translates to:
+  /// **'With a password at every start'**
+  String get encryptionPasswordTitle;
+
   /// No description provided for @encryptNoRoom.
   ///
   /// In en, this message translates to:
@@ -587,6 +614,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Without this password nobody can read the files again, not even you. Write it down and keep it in a safe place.'**
   String get encryptWarning;
+
+  /// Switch under the disk encryption: open the encrypted system with the computer's TPM chip instead of typing the password at every start.
+  ///
+  /// In en, this message translates to:
+  /// **'Open with this computer’s TPM'**
+  String get tpmUnlockTitle;
+
+  /// Explains the TPM switch: when the password is still needed, and that whoever has the computer reaches the login screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The system then starts without the password, as long as Secure Boot stays on and nothing about the start changes. The password is asked for again if the disk goes into another computer or something about the start changes. Whoever has the computer gets as far as the login, so give your account a good password.'**
+  String get tpmUnlockBody;
+
+  /// Added to the TPM choice: automatic login cannot be combined with it.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic login stays off.'**
+  String get tpmUnlockAutologin;
 
   /// No description provided for @errorPassphraseEmpty.
   ///
@@ -629,6 +674,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'On: the disk’s password is asked for at every start'**
   String get summaryEncryptionOn;
+
+  /// Summary row value for encryption opened by the TPM.
+  ///
+  /// In en, this message translates to:
+  /// **'On: opened by this computer’s TPM; the password is asked for once, at the first start'**
+  String get summaryEncryptionTpm;
 
   /// No description provided for @recommended.
   ///
@@ -1025,6 +1076,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Starts the desktop without asking for the password. Anyone with access to this computer can then use it.'**
   String get autologinHelp;
+
+  /// Account page: why the automatic login switch is off and cannot be turned on.
+  ///
+  /// In en, this message translates to:
+  /// **'Off while the TPM opens the disk: otherwise anyone who switches the computer on would reach your files.'**
+  String get autologinTpmOff;
 
   /// No description provided for @errorUsernameEmpty.
   ///
@@ -1500,6 +1557,12 @@ abstract class AppLocalizations {
   /// **'Restart the computer and remove the installation medium to start your new system.'**
   String get doneBody;
 
+  /// Last page, for a system opened by the TPM: the first start asks for the password once.
+  ///
+  /// In en, this message translates to:
+  /// **'At the first start, the disk’s password is asked for once more. After that, this computer’s TPM opens the system by itself.'**
+  String get doneTpm;
+
   /// No description provided for @doneIsolatedBody.
   ///
   /// In en, this message translates to:
@@ -1523,6 +1586,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stays on. At the first start you let {distro} in once, with a code shown at the end.'**
   String summarySecureBootOn(String distro);
+
+  /// Summary row when the computer runs with Secure Boot off (UEFI).
+  ///
+  /// In en, this message translates to:
+  /// **'Off. {distro} starts without it. The last page says what to do should you switch it on one day.'**
+  String summarySecureBootOff(String distro);
 
   /// No description provided for @secureBootTitle.
   ///
@@ -1595,6 +1664,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'On a computer with Secure Boot, this disk asks once at its first start to enrol its key: after “Verification failed”, press Enter, choose “Enroll key from disk” and the file {file} at the top of the disk.'**
   String secureBootIsolated(String file);
+
+  /// Last page when Secure Boot was off during the installation: what happens should it be switched on later. The menu entries are shim's MokManager's and stay in English.
+  ///
+  /// In en, this message translates to:
+  /// **'Secure Boot is off on this computer, and {distro} starts without it. Should you switch it on one day, the next start says “Verification failed” once: press Enter, choose “Enroll key from disk” and the file {file}, then “Continue” and “Yes”.'**
+  String secureBootOff(String distro, String file);
 
   /// No description provided for @restartNow.
   ///
@@ -1699,8 +1774,7 @@ abstract class AppLocalizations {
   String get diskUnnamed;
 }
 
-class _AppLocalizationsDelegate
-    extends LocalizationsDelegate<AppLocalizations> {
+class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
   const _AppLocalizationsDelegate();
 
   @override
@@ -1709,87 +1783,53 @@ class _AppLocalizationsDelegate
   }
 
   @override
-  bool isSupported(Locale locale) => <String>[
-    'ar',
-    'de',
-    'en',
-    'es',
-    'fr',
-    'it',
-    'ja',
-    'ko',
-    'nl',
-    'pl',
-    'pt',
-    'ru',
-    'tr',
-    'uk',
-    'zh',
-  ].contains(locale.languageCode);
+  bool isSupported(Locale locale) => <String>['ar', 'de', 'en', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'uk', 'zh'].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
 }
 
 AppLocalizations lookupAppLocalizations(Locale locale) {
+
   // Lookup logic when language+country codes are specified.
   switch (locale.languageCode) {
-    case 'pt':
-      {
-        switch (locale.countryCode) {
-          case 'BR':
-            return AppLocalizationsPtBr();
-        }
-        break;
-      }
-    case 'zh':
-      {
-        switch (locale.countryCode) {
-          case 'TW':
-            return AppLocalizationsZhTw();
-        }
-        break;
-      }
+    case 'pt': {
+  switch (locale.countryCode) {
+    case 'BR': return AppLocalizationsPtBr();
+   }
+  break;
+   }
+    case 'zh': {
+  switch (locale.countryCode) {
+    case 'TW': return AppLocalizationsZhTw();
+   }
+  break;
+   }
   }
 
   // Lookup logic when only language code is specified.
   switch (locale.languageCode) {
-    case 'ar':
-      return AppLocalizationsAr();
-    case 'de':
-      return AppLocalizationsDe();
-    case 'en':
-      return AppLocalizationsEn();
-    case 'es':
-      return AppLocalizationsEs();
-    case 'fr':
-      return AppLocalizationsFr();
-    case 'it':
-      return AppLocalizationsIt();
-    case 'ja':
-      return AppLocalizationsJa();
-    case 'ko':
-      return AppLocalizationsKo();
-    case 'nl':
-      return AppLocalizationsNl();
-    case 'pl':
-      return AppLocalizationsPl();
-    case 'pt':
-      return AppLocalizationsPt();
-    case 'ru':
-      return AppLocalizationsRu();
-    case 'tr':
-      return AppLocalizationsTr();
-    case 'uk':
-      return AppLocalizationsUk();
-    case 'zh':
-      return AppLocalizationsZh();
+    case 'ar': return AppLocalizationsAr();
+    case 'de': return AppLocalizationsDe();
+    case 'en': return AppLocalizationsEn();
+    case 'es': return AppLocalizationsEs();
+    case 'fr': return AppLocalizationsFr();
+    case 'it': return AppLocalizationsIt();
+    case 'ja': return AppLocalizationsJa();
+    case 'ko': return AppLocalizationsKo();
+    case 'nl': return AppLocalizationsNl();
+    case 'pl': return AppLocalizationsPl();
+    case 'pt': return AppLocalizationsPt();
+    case 'ru': return AppLocalizationsRu();
+    case 'tr': return AppLocalizationsTr();
+    case 'uk': return AppLocalizationsUk();
+    case 'zh': return AppLocalizationsZh();
   }
 
   throw FlutterError(
     'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
     'an issue with the localizations generation tool. Please file an issue '
     'on GitHub with a reproducible sample app and the gen-l10n configuration '
-    'that was used.',
+    'that was used.'
   );
 }

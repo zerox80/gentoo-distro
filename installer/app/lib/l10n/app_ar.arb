@@ -8,6 +8,8 @@
   "stepKeyboard": "لوحة المفاتيح",
   "stepTimezone": "المنطقة الزمنية",
   "stepDisk": "القرص",
+  "stepEncryption": "التشفير",
+  "encryptionSubtitle": "اختر ما إذا كانت ملفاتك ستُشفَّر، وكيف يُفتح النظام عند كل تشغيل.",
   "stepSoftware": "البرمجيات",
   "stepAccount": "الحساب",
   "stepSummary": "الملخّص",

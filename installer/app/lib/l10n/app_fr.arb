@@ -8,6 +8,8 @@
   "stepKeyboard": "Clavier",
   "stepTimezone": "Fuseau horaire",
   "stepDisk": "Disque",
+  "stepEncryption": "Chiffrement",
+  "encryptionSubtitle": "Choisissez si vos fichiers sont chiffrés, et comment le système est ouvert à chaque démarrage.",
   "stepSoftware": "Logiciels",
   "stepAccount": "Compte",
   "stepSummary": "Récapitulatif",

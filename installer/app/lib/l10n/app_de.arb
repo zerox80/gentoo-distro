@@ -8,6 +8,8 @@
   "stepKeyboard": "Tastatur",
   "stepTimezone": "Zeitzone",
   "stepDisk": "Datenträger",
+  "stepEncryption": "Verschlüsselung",
+  "encryptionSubtitle": "Wählen Sie, ob Ihre Dateien verschlüsselt werden und wie das System bei jedem Start geöffnet wird.",
   "stepSoftware": "Software",
   "stepAccount": "Konto",
   "stepSummary": "Zusammenfassung",

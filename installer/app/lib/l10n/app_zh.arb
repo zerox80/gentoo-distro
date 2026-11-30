@@ -8,6 +8,8 @@
   "stepKeyboard": "键盘",
   "stepTimezone": "时区",
   "stepDisk": "磁盘",
+  "stepEncryption": "加密",
+  "encryptionSubtitle": "请选择是否加密您的文件，以及每次启动时如何打开系统。",
   "stepSoftware": "软件",
   "stepAccount": "账户",
   "stepSummary": "摘要",

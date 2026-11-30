@@ -28,6 +28,7 @@ extension Texts on AppLocalizations {
         WizardStep.keyboard => stepKeyboard,
         WizardStep.timezone => stepTimezone,
         WizardStep.disk => stepDisk,
+        WizardStep.encryption => stepEncryption,
         WizardStep.software => stepSoftware,
         WizardStep.account => stepAccount,
         WizardStep.summary => stepSummary,
@@ -240,7 +241,7 @@ String ltr(String text) => '\u200E$text\u200E';
 
 /// The page that a settings problem from the helper belongs to.
 WizardStep stepOfProblem(String code) {
-  if (code.startsWith('passphrase')) return WizardStep.disk;
+  if (code.startsWith('passphrase')) return WizardStep.encryption;
   if (code.startsWith('locale')) return WizardStep.language;
   if (code.startsWith('layout')) return WizardStep.keyboard;
   if (code.startsWith('timezone')) return WizardStep.timezone;
