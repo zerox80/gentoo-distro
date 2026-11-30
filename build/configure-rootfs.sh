@@ -108,9 +108,12 @@ python3 -m compileall -q /usr/lib/oboro-scroll
 kver=$(basename "$(find /lib/modules -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)")
 initramfs=/boot/initramfs-$kver.img
 dracut --force --kver "$kver" "$initramfs"
-lsinitrd "$initramfs" | grep -q 'systemd-cryptsetup' ||
+# Read whole first: "lsinitrd | grep -q" stops lsinitrd with SIGPIPE at the
+# first match, and pipefail takes that for a failure.
+contents=$(lsinitrd "$initramfs")
+grep -q 'systemd-cryptsetup' <<<"$contents" ||
     { echo "$initramfs cannot open an encrypted system" >&2; exit 1; }
-lsinitrd "$initramfs" | grep -q 'keymaps/i386/qwertz/de' ||
+grep -q 'keymaps/i386/qwertz/de' <<<"$contents" ||
     { echo "$initramfs has no console keymaps" >&2; exit 1; }
 
 # --- live initramfs --------------------------------------------------------
