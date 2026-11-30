@@ -20,6 +20,7 @@ job. This module only refuses to continue when diskguard says no.
 from __future__ import annotations
 
 import json
+import os
 import re
 import secrets
 import shutil
@@ -885,6 +886,79 @@ def verify_boot_chain() -> list[str]:
     return problems
 
 
+def _namespace(pid_dir: Path) -> str:
+    try:
+        return os.readlink(pid_dir / "ns/mnt")
+    except OSError:
+        return pid_dir.name
+
+
+def _mounts_by_namespace(proc: Path = Path("/proc")):
+    """(process directory, its mountinfo lines) for one process in each mount
+    namespace other than this process's own."""
+    own = _namespace(proc / "self")
+    seen = {own}
+    for info in sorted(proc.glob("[0-9]*/mountinfo"), key=lambda p: int(p.parent.name)):
+        namespace = _namespace(info.parent)
+        if namespace in seen:
+            continue
+        try:
+            lines = info.read_text().splitlines()
+        except OSError:
+            continue
+        seen.add(namespace)
+        yield info.parent, lines
+
+
+def mounted_elsewhere(source: str, proc: Path = Path("/proc")) -> list[str]:
+    """The other mount namespaces in which ``source`` is still mounted, one
+    line each: the first process found in it and where it has the volume."""
+    names = {source, str(Path(source).resolve())}
+    found = []
+    for pid_dir, lines in _mounts_by_namespace(proc):
+        for line in lines:
+            head, _, tail = line.partition(" - ")
+            fields, info = tail.split(), head.split()
+            if len(fields) >= 2 and len(info) >= 5 and fields[1] in names:
+                try:
+                    comm = (pid_dir / "comm").read_text().strip()
+                except OSError:
+                    comm = "?"
+                found.append(f"{comm} ({pid_dir.name}) has it at {info[4]}")
+                break
+    return found
+
+
+def namespaces_with(mountpoint: Path, proc: Path = Path("/proc")) -> list[str]:
+    """One process (its pid) for each other mount namespace that still has
+    something mounted at or below ``mountpoint``."""
+    top = str(mountpoint).rstrip("/")
+    pids = []
+    for pid_dir, lines in _mounts_by_namespace(proc):
+        for line in lines:
+            info = line.partition(" - ")[0].split()
+            if len(info) >= 5 and (info[4] == top or info[4].startswith(top + "/")):
+                pids.append(pid_dir.name)
+                break
+    return pids
+
+
+def _unmount_copies() -> None:
+    """Detach the copies of the target that other mount namespaces still hold.
+
+    Services that run in a mount namespace of their own (udevd, logind,
+    NetworkManager, fwupd ...) get a copy of every mount made while they run,
+    the target included. Unmounting the target here reaches those copies,
+    except where /dev, /sys and /run were bound into it: they are made slaves
+    by mount_api(), so that unmounting them leaves the live system's own in
+    place, and a slave's unmount is not passed on. Their copies stay, keep the
+    copy of the target mounted, and with it the disk: an encrypted volume
+    could not be closed. Detached lazily, in each namespace that has one."""
+    for pid in namespaces_with(TARGET):
+        run(["nsenter", f"--mount=/proc/{pid}/ns/mnt", "umount", "--recursive", "--lazy", str(TARGET)],
+            check=False)
+
+
 def _release(state: dict) -> list[str]:
     """Unmount the target and remove the write blocks. Never raises."""
     problems: list[str] = []
@@ -894,6 +968,8 @@ def _release(state: dict) -> list[str]:
             run(["umount", "--recursive", TARGET])
         except InstallError as exc:
             problems.append(str(exc))
+        else:
+            _unmount_copies()
     if state.get("crypt_open"):
         # Closed again so that nothing is left open on the disk; a volume that
         # never got opened is nothing to close.
@@ -902,6 +978,8 @@ def _release(state: dict) -> list[str]:
                 run(["cryptsetup", "close", CRYPT_NAME])
             except InstallError as exc:
                 problems.append(str(exc))
+                for holder in mounted_elsewhere(f"/dev/mapper/{CRYPT_NAME}"):
+                    log(f"still mounted: {holder}")
         state["crypt_open"] = False
         save_state(state)
     if state.get("locked"):
