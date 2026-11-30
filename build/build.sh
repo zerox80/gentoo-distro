@@ -2,7 +2,10 @@
 # Builds the live ISO into ./out. Needs only podman; no root.
 #
 #   build/build.sh             build from the pinned snapshot in distro.conf
-#   build/build.sh --latest    build from today's Gentoo instead
+#   build/build.sh --latest    build from Gentoo's newest snapshot, and pin it:
+#                              distro.conf is set to it, so that the next
+#                              build without --latest gets the very same, and
+#                              from the same cache
 #   build/build.sh --image     stop after the rootfs image (no ISO)
 #
 # Environment: JOBS (parallel build jobs), OUT (output directory),
@@ -21,19 +24,33 @@ for arg in "$@"; do
         *) echo "unknown option: $arg" >&2; exit 2 ;;
     esac
 done
+# The newest tag of an image on Docker Hub that matches a pattern.
+newest_tag() { # <image> <extended regex>
+    local tags
+    if command -v skopeo >/dev/null; then
+        tags=$(skopeo list-tags "docker://$1" |
+            python3 -c 'import json, sys; print("\n".join(json.load(sys.stdin)["Tags"]))')
+    else
+        tags=$(podman search --list-tags --limit 10000 --format '{{.Tag}}' "$1")
+    fi
+    printf '%s\n' "$tags" | grep -E "$2" | sort | tail -n1
+}
+
 if [ "$latest" = 1 ]; then
-    STAGE3_TAG="amd64-desktop-systemd"
-    PORTAGE_TAG="latest"
-    # The rootfs, the extras and the ISO tools are three builds and the first
-    # takes about an hour. "latest" moves in the meantime, so the base images
-    # are pulled once and every stage starts from what was pulled: extras
-    # compiled against a newer Portage tree than the rootfs would not install.
-    podman pull "docker.io/gentoo/portage:$PORTAGE_TAG"
-    podman pull "docker.io/gentoo/stage3:$STAGE3_TAG"
-    pull="--pull=never"
-else
-    pull="--pull=missing"
+    # Gentoo's newest dated snapshot, not the moving "latest": a dated tag
+    # does not change during the hour the rootfs takes, so the rootfs, the
+    # extras and the ISO tools are all built from the same one. It is written
+    # into distro.conf: the next build without --latest is then made from
+    # exactly this snapshot, and from what this build left in the cache.
+    STAGE3_TAG=$(newest_tag docker.io/gentoo/stage3 '^amd64-desktop-systemd-[0-9]{8}$')
+    PORTAGE_TAG=$(newest_tag docker.io/gentoo/portage '^[0-9]{8}$')
+    [ -n "$STAGE3_TAG" ] && [ -n "$PORTAGE_TAG" ] ||
+        { echo "Gentoo's newest snapshot could not be found" >&2; exit 1; }
+    sed -i -e "s/^STAGE3_TAG=.*/STAGE3_TAG=\"$STAGE3_TAG\"/" \
+           -e "s/^PORTAGE_TAG=.*/PORTAGE_TAG=\"$PORTAGE_TAG\"/" distro.conf
+    echo ">>> newest Gentoo snapshot: stage3 $STAGE3_TAG, portage $PORTAGE_TAG (pinned in distro.conf)"
 fi
+pull="--pull=missing"
 
 KERNEL=${KERNEL:-stable}
 case "$KERNEL" in
