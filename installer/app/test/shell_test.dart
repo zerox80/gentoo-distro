@@ -35,6 +35,7 @@ Future<(InstallerState, FakeBackend, FakeClock, RecordingWindow)> pumpApp(
   WidgetTester tester, {
   String locale = 'en_US.UTF-8',
   ui.Size size = const ui.Size(1280, 800),
+  bool secureBoot = true,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -43,7 +44,7 @@ Future<(InstallerState, FakeBackend, FakeClock, RecordingWindow)> pumpApp(
   late FakeBackend backend;
   final clock = FakeClock();
   await tester.runAsync(() async {
-    backend = fakeBackend();
+    backend = fakeBackend(secureBoot: secureBoot);
     state = InstallerState(backend, initialLocale: locale, clock: clock.call);
     await state.start();
   });
@@ -218,11 +219,42 @@ void main() {
     expect(code.bottom, lessThan(restart.top));
     expect(code.top, greaterThanOrEqualTo(0));
     expect(code.bottom, lessThanOrEqualTo(720));
+    expect(find.byKey(const ValueKey('secure-boot-off')), findsNothing);
     // A screen reader spells the code.
     final semantics = tester.ensureSemantics();
     await tester.pump();
     expect(find.bySemanticsLabel('4 8 2 1 9 9 3 0'), findsOneWidget);
     semantics.dispose();
+    await unmount(tester);
+  });
+
+  testWidgets('with Secure Boot off, the summary and the last page say what to do should it be switched on',
+      (tester) async {
+    final (state, _, clock, _) = await pumpApp(tester, size: const ui.Size(1280, 720), secureBoot: false);
+    await tester.runAsync(() => toSummary(state, clock, disk: '/dev/nvme0n1', choice: 'free-space'));
+    await tester.pump();
+    expect(find.text('Off. Oboro OS starts without it. The last page says what to do should you switch it on one day.'),
+        findsOneWidget);
+    await tester.runAsync(() async {
+      for (final c in state.confirmations) {
+        state.setTicked(c.key, true);
+      }
+      await settle();
+    });
+    await tester.pump();
+    clock.pass();
+    await tester.tap(find.byKey(const ValueKey('next')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+    expect(state.phase, Phase.finished);
+    expect(find.byKey(const ValueKey('secure-boot-code')), findsNothing);
+    expect(find.byKey(const ValueKey('secure-boot-off')), findsOneWidget);
+    expect(find.textContaining('Enroll key from disk'), findsOneWidget);
+    expect(find.textContaining('EFI/oboro/ENROLL_THIS_KEY_IN_MOKMANAGER.cer'), findsOneWidget);
+    // On the screen, before "Restart Now".
+    final hint = tester.getRect(find.byKey(const ValueKey('secure-boot-off')));
+    expect(hint.bottom, lessThan(tester.getRect(find.text('Restart Now')).top));
+    expect(hint.bottom, lessThanOrEqualTo(720));
     await unmount(tester);
   });
 

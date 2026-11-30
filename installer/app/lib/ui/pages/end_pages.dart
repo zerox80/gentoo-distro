@@ -141,6 +141,16 @@ class DonePage extends StatelessWidget {
     final steps = secure != null && SecureBootSteps.needed(secure, isolated: isolated)
         ? SecureBootSteps(result: secure, isolated: isolated, distro: state.distroName)
         : null;
+    // Secure Boot off on UEFI: nothing to do now, but switched on one day, the
+    // next start stops at "Verification failed". What to do then is said here,
+    // or the person meets shim's blue screen with no idea what it wants.
+    final off = steps == null && secure != null && !secure.enabled && !isolated && state.hello?.firmware == 'uefi'
+        ? InfoBanner(
+            key: const ValueKey('secure-boot-off'),
+            text: l.secureBootOff(state.distroName, ltr(secure.keyFile)),
+            icon: Icons.key_rounded,
+          )
+        : null;
     return StatusPage(
       icon: Stack(alignment: Alignment.bottomRight, children: [
         // Smaller when the steps for the first start follow, so that they
@@ -157,7 +167,7 @@ class DonePage extends StatelessWidget {
       // The code for the first start comes before "Restart now": below it,
       // it was off the screen of a laptop, and whoever restarted at once
       // never saw it, then had no code for MokManager.
-      beforeActions: steps,
+      beforeActions: steps ?? off,
       actions: [
         FilledButton.icon(
           // With steps to read first, the keyboard and a screen reader start

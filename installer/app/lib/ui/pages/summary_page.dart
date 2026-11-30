@@ -89,6 +89,11 @@ class SummaryPage extends StatelessWidget {
         if (state.hello?.secureBoot == true && choice.scenario != 'isolated') ...[
           const SizedBox(height: 10),
           row(l.summarySecureBoot, l.summarySecureBootOn(state.distroName)),
+        ]
+        // Off, on UEFI: said too, so that nobody wonders where the code went.
+        else if (scan.firmware == 'uefi' && choice.scenario != 'isolated') ...[
+          const SizedBox(height: 10),
+          row(l.summarySecureBoot, l.summarySecureBootOff(state.distroName)),
         ],
       ]),
       if (scan.extras.isNotEmpty) ...[

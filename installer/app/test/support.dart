@@ -9,8 +9,8 @@ import 'package:oboro_installer/state/installer_state.dart';
 /// (see installer/tests and scripts/image-data.sh).
 final fixtures = Directory('test/fixtures');
 
-FakeBackend fakeBackend({bool alreadyRunning = false, String? failAt}) =>
-    FakeBackend(fixtures: fixtures, alreadyRunning: alreadyRunning, failAt: failAt);
+FakeBackend fakeBackend({bool alreadyRunning = false, String? failAt, bool secureBoot = true}) =>
+    FakeBackend(fixtures: fixtures, alreadyRunning: alreadyRunning, failAt: failAt, secureBoot: secureBoot);
 
 /// A clock the tests move by hand, so that the double-click guard can be
 /// tested without waiting.

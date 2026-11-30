@@ -429,6 +429,15 @@
       }
     }
   },
+  "summarySecureBootOff": "Off. {distro} starts without it. The last page says what to do should you switch it on one day.",
+  "@summarySecureBootOff": {
+    "description": "Summary row when the computer runs with Secure Boot off (UEFI).",
+    "placeholders": {
+      "distro": {
+        "type": "String"
+      }
+    }
+  },
   "secureBootTitle": "Once, at the first start",
   "secureBootQueued": "Secure Boot stays on, so Windows starts just as before. At the first start a blue screen asks once to enrol the key of {distro}:",
   "@secureBootQueued": {
@@ -457,6 +466,18 @@
   "secureBootIsolated": "On a computer with Secure Boot, this disk asks once at its first start to enrol its key: after “Verification failed”, press Enter, choose “Enroll key from disk” and the file {file} at the top of the disk.",
   "@secureBootIsolated": {
     "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "secureBootOff": "Secure Boot is off on this computer, and {distro} starts without it. Should you switch it on one day, the next start says “Verification failed” once: press Enter, choose “Enroll key from disk” and the file {file}, then “Continue” and “Yes”.",
+  "@secureBootOff": {
+    "description": "Last page when Secure Boot was off during the installation: what happens should it be switched on later. The menu entries are shim's MokManager's and stay in English.",
+    "placeholders": {
+      "distro": {
+        "type": "String"
+      },
       "file": {
         "type": "String"
       }
