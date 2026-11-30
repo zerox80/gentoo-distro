@@ -360,6 +360,42 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String a11yDisk(String parts) {
+    return '디스크 처음부터 끝까지: $parts';
+  }
+
+  @override
+  String a11yPart(String name, String size) {
+    return '$name, $size';
+  }
+
+  @override
+  String a11yPartKept(String name, String size) {
+    return '$name, $size, 그대로 유지';
+  }
+
+  @override
+  String a11yPartNew(String name, String size) {
+    return '$name, $size, 새로 만듦';
+  }
+
+  @override
+  String a11yStep(int number, int count, String title) {
+    return '$count단계 중 $number단계: $title';
+  }
+
+  @override
+  String a11yStepDone(int number, int count, String title) {
+    return '$count단계 중 $number단계: $title, 완료';
+  }
+
+  @override
+  String get slidesPause => '슬라이드 일시 정지';
+
+  @override
+  String get slidesPlay => '슬라이드 재생';
+
+  @override
   String get diskNow => '현재';
 
   @override

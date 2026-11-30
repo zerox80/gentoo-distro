@@ -161,15 +161,32 @@ class _SlidesState extends State<_Slides> {
   Timer? _timer;
   int _page = 0;
 
+  late bool _playing = widget.autoAdvance;
+
   @override
   void initState() {
     super.initState();
-    if (widget.autoAdvance) {
-      _timer = Timer.periodic(const Duration(seconds: 9), (_) {
-        if (!mounted || !_controller.hasClients) return;
-        _controller.animateToPage((_page + 1) % 5,
-            duration: const Duration(milliseconds: 600), curve: Curves.easeInOutCubic);
-      });
+    if (_playing) _start();
+  }
+
+  void _start() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 9), (_) {
+      if (!mounted || !_controller.hasClients) return;
+      _controller.animateToPage((_page + 1) % 5,
+          duration: const Duration(milliseconds: 600), curve: Curves.easeInOutCubic);
+    });
+  }
+
+  /// Slides that turn by themselves can be stopped: someone reading slowly,
+  /// or with a magnifier, keeps the one they are on.
+  void _toggle() {
+    setState(() => _playing = !_playing);
+    if (_playing) {
+      _start();
+    } else {
+      _timer?.cancel();
+      _timer = null;
     }
   }
 
@@ -236,8 +253,9 @@ class _SlidesState extends State<_Slides> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          padding: const EdgeInsetsDirectional.only(start: 12, end: 4, bottom: 2),
+          child: Row(children: [
+            const Spacer(),
             for (var i = 0; i < slides.length; i++)
               AnimatedContainer(
                 duration: const Duration(milliseconds: 250),
@@ -249,6 +267,19 @@ class _SlidesState extends State<_Slides> {
                   borderRadius: BorderRadius.circular(3),
                 ),
               ),
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: IconButton(
+                  key: const ValueKey('slides-pause'),
+                  visualDensity: VisualDensity.compact,
+                  iconSize: 18,
+                  tooltip: _playing ? l.slidesPause : l.slidesPlay,
+                  icon: Icon(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: palette.muted),
+                  onPressed: _toggle,
+                ),
+              ),
+            ),
           ]),
         ),
       ]),

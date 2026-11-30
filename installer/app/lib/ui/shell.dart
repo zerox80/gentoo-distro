@@ -42,7 +42,12 @@ class Shell extends StatelessWidget {
     final state = InstallerScope.of(context);
     final installing = state.phase == Phase.installing;
     final page = installing
-        ? ProgressPage(key: const ValueKey('progress'), autoAdvance: animate)
+        // With "less motion" asked for, or a screen reader running, the slides
+        // do not turn by themselves.
+        ? ProgressPage(
+            key: const ValueKey('progress'),
+            autoAdvance: animate && !MediaQuery.of(context).disableAnimations &&
+                !MediaQuery.of(context).accessibleNavigation)
         : KeyedSubtree(key: ValueKey(state.step), child: _page(state.step));
     return LayoutBuilder(builder: (context, constraints) {
           final wide = constraints.maxWidth >= 900;
@@ -57,7 +62,7 @@ class Shell extends StatelessWidget {
                   alignment: Alignment.topCenter,
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: Shell.pageWidth),
-                    child: animate
+                    child: animate && !MediaQuery.of(context).disableAnimations
                         ? AnimatedSwitcher(
                             duration: const Duration(milliseconds: 220),
                             switchInCurve: Curves.easeOutCubic,
@@ -134,6 +139,7 @@ class _Sidebar extends StatelessWidget {
                 for (final (i, step) in state.steps.indexed)
                   _StepTile(
                     number: i + 1,
+                    count: state.steps.length + 1,
                     title: l.stepTitle(step),
                     current: !installing && step == state.step,
                     done: installing || state.steps.indexOf(step) < state.stepIndex,
@@ -142,6 +148,7 @@ class _Sidebar extends StatelessWidget {
                   ),
                 _StepTile(
                   number: state.steps.length + 1,
+                  count: state.steps.length + 1,
                   title: l.stepInstall,
                   current: installing,
                   done: false,
@@ -171,6 +178,7 @@ class _Sidebar extends StatelessWidget {
 class _StepTile extends StatelessWidget {
   const _StepTile({
     required this.number,
+    required this.count,
     required this.title,
     required this.current,
     required this.done,
@@ -179,6 +187,7 @@ class _StepTile extends StatelessWidget {
   });
 
   final int number;
+  final int count;
   final String title;
   final bool current;
   final bool done;
@@ -195,7 +204,11 @@ class _StepTile extends StatelessWidget {
       child: Semantics(
         button: enabled,
         selected: current,
-        label: title,
+        // "Step 4 of 8: Disk, done": where the user is, as the circles show it.
+        label: done
+            ? AppLocalizations.of(context).a11yStepDone(number, count, title)
+            : AppLocalizations.of(context).a11yStep(number, count, title),
+        excludeSemantics: true,
         child: Material(
           color: current ? accent.withValues(alpha: 0.12) : Colors.transparent,
           borderRadius: BorderRadius.circular(10),

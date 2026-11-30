@@ -360,6 +360,42 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String a11yDisk(String parts) {
+    return 'ディスクの先頭から末尾まで: $parts';
+  }
+
+  @override
+  String a11yPart(String name, String size) {
+    return '$name、$size';
+  }
+
+  @override
+  String a11yPartKept(String name, String size) {
+    return '$name、$size、そのまま残ります';
+  }
+
+  @override
+  String a11yPartNew(String name, String size) {
+    return '$name、$size、新規';
+  }
+
+  @override
+  String a11yStep(int number, int count, String title) {
+    return 'ステップ $number/$count: $title';
+  }
+
+  @override
+  String a11yStepDone(int number, int count, String title) {
+    return 'ステップ $number/$count: $title、完了';
+  }
+
+  @override
+  String get slidesPause => 'スライドを一時停止';
+
+  @override
+  String get slidesPlay => 'スライドを再生';
+
+  @override
   String get diskNow => '現在';
 
   @override

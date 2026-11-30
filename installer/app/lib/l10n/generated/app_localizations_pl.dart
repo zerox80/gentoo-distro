@@ -369,6 +369,42 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
+  String a11yDisk(String parts) {
+    return 'Dysk od początku do końca: $parts';
+  }
+
+  @override
+  String a11yPart(String name, String size) {
+    return '$name, $size';
+  }
+
+  @override
+  String a11yPartKept(String name, String size) {
+    return '$name, $size, pozostaje bez zmian';
+  }
+
+  @override
+  String a11yPartNew(String name, String size) {
+    return '$name, $size, nowa';
+  }
+
+  @override
+  String a11yStep(int number, int count, String title) {
+    return 'Krok $number z $count: $title';
+  }
+
+  @override
+  String a11yStepDone(int number, int count, String title) {
+    return 'Krok $number z $count: $title, gotowe';
+  }
+
+  @override
+  String get slidesPause => 'Wstrzymaj obrazy';
+
+  @override
+  String get slidesPlay => 'Odtwarzaj obrazy';
+
+  @override
   String get diskNow => 'Teraz';
 
   @override

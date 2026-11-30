@@ -365,6 +365,42 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String a11yDisk(String parts) {
+    return 'القرص من بدايته إلى نهايته: $parts';
+  }
+
+  @override
+  String a11yPart(String name, String size) {
+    return '$name، $size';
+  }
+
+  @override
+  String a11yPartKept(String name, String size) {
+    return '$name، $size، يبقى كما هو';
+  }
+
+  @override
+  String a11yPartNew(String name, String size) {
+    return '$name، $size، جديد';
+  }
+
+  @override
+  String a11yStep(int number, int count, String title) {
+    return 'الخطوة $number من $count: $title';
+  }
+
+  @override
+  String a11yStepDone(int number, int count, String title) {
+    return 'الخطوة $number من $count: $title، مكتملة';
+  }
+
+  @override
+  String get slidesPause => 'إيقاف الصور مؤقتًا';
+
+  @override
+  String get slidesPlay => 'تشغيل الصور';
+
+  @override
   String get diskNow => 'الآن';
 
   @override

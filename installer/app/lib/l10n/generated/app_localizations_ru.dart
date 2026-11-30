@@ -370,6 +370,42 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String a11yDisk(String parts) {
+    return 'Диск от начала до конца: $parts';
+  }
+
+  @override
+  String a11yPart(String name, String size) {
+    return '$name, $size';
+  }
+
+  @override
+  String a11yPartKept(String name, String size) {
+    return '$name, $size, остаётся как есть';
+  }
+
+  @override
+  String a11yPartNew(String name, String size) {
+    return '$name, $size, новый';
+  }
+
+  @override
+  String a11yStep(int number, int count, String title) {
+    return 'Шаг $number из $count: $title';
+  }
+
+  @override
+  String a11yStepDone(int number, int count, String title) {
+    return 'Шаг $number из $count: $title, выполнен';
+  }
+
+  @override
+  String get slidesPause => 'Приостановить показ';
+
+  @override
+  String get slidesPlay => 'Продолжить показ';
+
+  @override
   String get diskNow => 'Сейчас';
 
   @override

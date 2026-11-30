@@ -371,6 +371,42 @@ class AppLocalizationsNl extends AppLocalizations {
   }
 
   @override
+  String a11yDisk(String parts) {
+    return 'De schijf van begin tot eind: $parts';
+  }
+
+  @override
+  String a11yPart(String name, String size) {
+    return '$name, $size';
+  }
+
+  @override
+  String a11yPartKept(String name, String size) {
+    return '$name, $size, blijft zoals het is';
+  }
+
+  @override
+  String a11yPartNew(String name, String size) {
+    return '$name, $size, nieuw';
+  }
+
+  @override
+  String a11yStep(int number, int count, String title) {
+    return 'Stap $number van $count: $title';
+  }
+
+  @override
+  String a11yStepDone(int number, int count, String title) {
+    return 'Stap $number van $count: $title, klaar';
+  }
+
+  @override
+  String get slidesPause => 'Afbeeldingen pauzeren';
+
+  @override
+  String get slidesPlay => 'Afbeeldingen afspelen';
+
+  @override
   String get diskNow => 'Nu';
 
   @override

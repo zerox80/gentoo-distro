@@ -124,6 +124,16 @@ class DiskBar extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final palette = Palette.of(context);
     final total = segments.fold<int>(0, (sum, s) => sum + s.size);
+    // What a screen reader says for the picture: every piece from the start
+    // of the disk to its end, and whether it stays or is new.
+    final description = l.a11yDisk([
+      for (final s in segments)
+        if (s.size > 0)
+          s.kept
+              ? l.a11yPartKept(_label(l, s), l.size(s.size))
+              : (s.kind.startsWith('new') ? l.a11yPartNew(_label(l, s), l.size(s.size)) : l.a11yPart(_label(l, s), l.size(s.size))),
+    ].join(l.listSeparator));
+    final motion = animate && !MediaQuery.of(context).disableAnimations;
     final bar = Directionality(
       textDirection: TextDirection.ltr,
       child: LayoutBuilder(builder: (context, constraints) {
@@ -138,7 +148,7 @@ class DiskBar extends StatelessWidget {
                   segment: segments[i],
                   width: widths[i],
                   last: i == segments.length - 1,
-                  animate: animate,
+                  animate: motion,
                   label: _label(l, segments[i]),
                 ),
             ]),
@@ -146,11 +156,13 @@ class DiskBar extends StatelessWidget {
         );
       }),
     );
-    if (!showLegend) return bar;
+    final described = Semantics(container: true, label: description, child: ExcludeSemantics(child: bar));
+    if (!showLegend) return described;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      bar,
+      described,
       const SizedBox(height: 10),
-      Wrap(spacing: 14, runSpacing: 6, children: [
+      // The legend says what the description already said.
+      ExcludeSemantics(child: Wrap(spacing: 14, runSpacing: 6, children: [
         for (final s in segments)
           if (s.size > 0)
             Row(mainAxisSize: MainAxisSize.min, children: [
@@ -173,7 +185,7 @@ class DiskBar extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.muted),
               ),
             ]),
-      ]),
+      ])),
     ]);
   }
 

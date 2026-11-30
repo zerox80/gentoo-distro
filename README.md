@@ -439,6 +439,30 @@ build, which stops if one fails. Pictures of every page in English, German,
 Japanese and Arabic, light and dark, are made with
 `scripts/flutter.sh test --update-goldens test_screens`.
 
+### Accessibility
+
+- **Screen readers** (Orca, through GTK's accessibility bridge) hear every page
+  as it is drawn: page titles are headings, the steps on the side say "Step 4
+  of 8: Disk, done", each picture of a disk is read from its start to its end
+  with what stays and what is new, choices say which one is recommended, and
+  the progress of an installation is announced as it changes.
+- **The keyboard alone** does everything: Tab and Shift+Tab move between the
+  fields and choices, Space or Enter picks, Alt+Left and Alt+Right go back and
+  on. A choice that has the focus has a ring around it that does not depend
+  on its colour.
+- **Large text**: the window follows GNOME's text size; every page fits at
+  1.5 times the text size in English, German, Japanese and Arabic on a
+  1920×1080 screen (tested).
+- **Less motion**: with animations switched off in GNOME the pages do not
+  slide and the slides during the installation do not turn by themselves;
+  they have a pause button either way.
+- **Contrast**: text meets WCAG AA (4.5:1) against its background in the light
+  and the dark theme, and warnings and errors stand out (3:1); a test checks
+  the colours.
+
+`scripts/l10n-review.py` makes one page per language for native speakers to
+read the translations against the English messages, with room for remarks.
+
 Known limits:
 
 - Whole-disk and external installations need a disk of at least 20 GiB.
@@ -464,7 +488,9 @@ Known limits:
 - An encrypted system is unlocked with its password only: not with the TPM
   and not with a security key.
 - The translations other than English and German have not been read by native
-  speakers yet.
+  speakers yet (`scripts/l10n-review.py` makes the sheets for it).
+- The window's accessibility is tested through its semantics tree, not yet
+  with Orca on the live system.
 - The NVIDIA driver is tested as far as a VM allows: it installs, its kernel
   module is built for the installed kernel, the open-source driver is kept
   from loading, and the system still boots. No NVIDIA card was involved. With
