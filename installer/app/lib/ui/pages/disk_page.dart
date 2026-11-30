@@ -321,6 +321,18 @@ class _EncryptionCardState extends State<_EncryptionCard> {
             ]),
             const SizedBox(height: 12),
             InfoBanner(text: l.encryptWarning, kind: BannerKind.warning, icon: Icons.edit_note_rounded),
+            if (state.tpmAvailable) ...[
+              const SizedBox(height: 8),
+              SwitchListTile(
+                key: const ValueKey('tpm-switch'),
+                contentPadding: EdgeInsets.zero,
+                secondary: Icon(Icons.memory_rounded, color: theme.colorScheme.primary),
+                value: state.tpmUnlock,
+                onChanged: state.setTpmUnlock,
+                title: Text(l.tpmUnlockTitle),
+                subtitle: Text(l.tpmUnlockBody),
+              ),
+            ],
           ],
         ]),
       ),

@@ -1,0 +1,44 @@
+#!/bin/bash
+# Binds the encrypted system to this computer's TPM, so that the initramfs
+# gets its key from the TPM and does not ask for the password
+# (crypttab and rd.luks.options: tpm2-device=auto).
+#
+# Runs at every start of a system installed with "open with the TPM" (the
+# installer leaves the key it uses here, /etc/oboro/luks/tpm-enrol.key,
+# readable by root only, inside the encrypted system). The first start asks
+# for the password once and binds the volume here; later starts only check
+# that the TPM still gives the key out. When it does not (the firmware's
+# Secure Boot keys changed, an update of the Windows revocation list for
+# example, so the password was asked for again), it binds the volume anew.
+#
+# The key is sealed to PCR 7: the Secure Boot state, the firmware's keys and
+# the certificates that let shim, GRUB and the kernel start. It is bound only
+# while Secure Boot is on: with it off, any system started from a stick would
+# see the same PCR 7 and get the key.
+set -euo pipefail
+
+key=/etc/oboro/luks/tpm-enrol.key
+[ -f "$key" ] || exit 0
+
+if [ "$(mokutil --sb-state 2>/dev/null | head -n1)" != "SecureBoot enabled" ]; then
+    echo "Secure Boot is off: the encrypted system is not bound to the TPM, the password stays needed"
+    exit 0
+fi
+if [ ! -e /dev/tpmrm0 ]; then
+    echo "no TPM 2.0: the password stays needed"
+    exit 0
+fi
+
+uuid=$(awk '$1 == "oboro-root" { sub(/^UUID=/, "", $2); print $2 }' /etc/crypttab)
+[ -n "$uuid" ] || { echo "/etc/crypttab names no oboro-root" >&2; exit 1; }
+device=/dev/disk/by-uuid/$uuid
+
+if cryptsetup open --test-passphrase --token-only --token-type systemd-tpm2 "$device" 2>/dev/null; then
+    echo "the TPM gives out the key of $device"
+    exit 0
+fi
+# A new binding first, then the old one goes (the new slot is kept).
+systemd-cryptenroll --unlock-key-file="$key" --wipe-slot=tpm2 \
+    --tpm2-device=auto --tpm2-pcrs=7 "$device"
+cryptsetup open --test-passphrase --token-only --token-type systemd-tpm2 "$device"
+echo "bound $device to the TPM (PCR 7): the next start opens it without the password"

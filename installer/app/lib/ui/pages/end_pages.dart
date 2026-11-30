@@ -179,7 +179,13 @@ class DonePage extends StatelessWidget {
         ),
         OutlinedButton(onPressed: onClose, child: Text(l.keepExploring)),
       ],
-      below: InfoBanner(text: l.doneVerified, kind: BannerKind.success, icon: Icons.verified_user_outlined),
+      below: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (state.tpmUnlocking) ...[
+          InfoBanner(key: const ValueKey('done-tpm'), text: l.doneTpm, icon: Icons.memory_rounded),
+          const SizedBox(height: 14),
+        ],
+        InfoBanner(text: l.doneVerified, kind: BannerKind.success, icon: Icons.verified_user_outlined),
+      ]),
     );
   }
 }

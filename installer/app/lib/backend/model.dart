@@ -20,6 +20,7 @@ class Hello {
         distroVersion = _s(j['distro_version']),
         firmware = _s(j['firmware']),
         secureBoot = _b(j['secure_boot']),
+        tpm2 = _b(j['tpm2']),
         ramBytes = _i(j['ram_bytes']),
         takenNames = _strings(j['taken_names']).toSet(),
         installing = _b(j['installing']);
@@ -31,6 +32,10 @@ class Hello {
 
   /// Whether this computer runs with Secure Boot on. It stays on.
   final bool secureBoot;
+
+  /// Whether a TPM 2.0 is there to open an encrypted system without its
+  /// password.
+  final bool tpm2;
   final int ramBytes;
   final Set<String> takenNames;
   final bool installing;

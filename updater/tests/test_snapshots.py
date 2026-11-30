@@ -67,7 +67,9 @@ def test_boot_menu_lists_restore_points_with_their_own_kernels():
                {"name": "update-20261120-090000", "kernel": "kernel-6.18.60", "initrds": []}]
     cfg = snapshots.custom_cfg(UUID, entries, ["quiet"])
     assert f'--id {snapshots.SUBMENU_ID}' in cfg
-    assert 'menuentry "Before the update of 2026-11-28 14:03" --id oboro-update-20261128-140355' in cfg
+    assert 'menuentry "Before the update of 2026-11-28 14:03" --unrestricted --id oboro-update-20261128-140355' in cfg
+    # A boot menu locked against editing (a system the TPM opens) still starts them.
+    assert 'submenu "Oboro OS restore points" --unrestricted' in cfg
     assert (f"linux /@snapshots/update-20261128-140355/boot/kernel-6.18.65 root=UUID={UUID} ro "
             "rootflags=subvol=@snapshots/update-20261128-140355 quiet") in cfg
     assert "initrd /@snapshots/update-20261128-140355/boot/initramfs-6.18.65.img" in cfg

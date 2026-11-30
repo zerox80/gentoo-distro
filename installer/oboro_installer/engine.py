@@ -19,6 +19,7 @@ job. This module only refuses to continue when diskguard says no.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -61,6 +62,16 @@ BTRFS_OPTIONS = "noatime,compress=zstd:1"
 # The opened LUKS volume of an encrypted system: /dev/mapper/oboro-root, at
 # installation and at every start (rd.luks.name, /etc/crypttab).
 CRYPT_NAME = "oboro-root"
+# Unlocking the encrypted system with the TPM ("tpm_unlock" in the request).
+# The TPM itself: a TPM 2.0 that the kernel offers through its resource manager.
+TPM_SYSFS = Path("/sys/class/tpm/tpm0")
+TPM_DEVICE = Path("/dev/tpmrm0")
+# A second key of the volume, kept inside the encrypted system, for the first
+# start to bind the volume to the TPM without the password (and to bind it
+# again after the firmware's keys change): /usr/libexec/distro/tpm-seal. It is
+# kept in memory until the target is there to hold it.
+TPM_KEY = Path("etc/oboro/luks/tpm-enrol.key")
+TPM_KEY_STAGE = STATE_DIR / "tpm-enrol.key"
 # Secure Boot. The firmware's own variables say whether it is on.
 EFIVARS = Path("/sys/firmware/efi/efivars")
 EFI_GLOBAL_VARIABLE = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
@@ -237,6 +248,22 @@ def secure_boot_enabled(efivars: Path | None = None) -> bool:
         return parse_efi_flag((efivars / f"SecureBoot-{EFI_GLOBAL_VARIABLE}").read_bytes())
     except OSError:
         return False
+
+
+def has_tpm2(sysfs: Path | None = None, device: Path | None = None) -> bool:
+    """Whether this computer has a TPM 2.0 that the system can use."""
+    sysfs, device = sysfs or TPM_SYSFS, device or TPM_DEVICE
+    try:
+        return (sysfs / "tpm_version_major").read_text().strip() == "2" and device.exists()
+    except OSError:
+        return False
+
+
+def grub_password_hash(password: str, salt: bytes | None = None, rounds: int = 10000) -> str:
+    """What grub-mkpasswd-pbkdf2 prints for ``password``."""
+    salt = salt if salt is not None else secrets.token_bytes(64)
+    digest = hashlib.pbkdf2_hmac("sha512", password.encode(), salt, rounds, 64)
+    return f"grub.pbkdf2.sha512.{rounds}.{salt.hex().upper()}.{digest.hex().upper()}"
 
 
 def new_enrol_code() -> str:
@@ -571,6 +598,9 @@ def prepare(request_file: Path = REQUEST_FILE, passphrase: str | None = None) ->
     encrypt = bool(raw.get("encrypt"))
     if encrypt and not passphrase:
         raise InstallError("an encrypted installation needs a password for the disk")
+    tpm_unlock = bool(raw.get("tpm_unlock"))
+    if tpm_unlock and not encrypt:
+        raise InstallError("only an encrypted system can be opened with the TPM")
 
     verdict = evaluate(inv, req)
     if not verdict.allowed:
@@ -640,6 +670,7 @@ def prepare(request_file: Path = REQUEST_FILE, passphrase: str | None = None) ->
         "target_root": str(TARGET),
         "backup_dir": str(run_dir),
         "encrypt": encrypt,
+        "tpm_unlock": tpm_unlock,
         # Partitions made smaller, as they must look afterwards.
         "shrunk": shrunk,
     }
@@ -698,6 +729,8 @@ def _write_target(state: dict, layout: Layout, labels: Labels, target_path: str,
         state["crypt_open"] = True
         save_state(state)
         run(["cryptsetup", "open", "--key-file=-", root, CRYPT_NAME], stdin=passphrase)
+        if state.get("tpm_unlock"):
+            _add_tpm_enrol_key(root, passphrase)
         filesystem = f"/dev/mapper/{CRYPT_NAME}"
         run(["wipefs", "--all", boot])
         run(["mkfs.ext4", "-F", "-q", "-L", "oboro-boot", boot])
@@ -796,12 +829,55 @@ def _request_from_state(state: dict) -> InstallRequest:
     return request_from_raw(state["request"], Firmware(state["firmware"]))
 
 
-def encryption_args(luks_uuid: str, console_keymap: str) -> list[str]:
+def encryption_args(luks_uuid: str, console_keymap: str, tpm: bool = False) -> list[str]:
     """What the initramfs needs to open the encrypted root: which volume, and
     the keyboard layout to ask for its password with. The initramfs carries
-    every console keymap; without this it would ask with the US layout."""
-    return [f"rd.luks.name={luks_uuid}={CRYPT_NAME}", "rd.luks.options=discard",
+    every console keymap; without this it would ask with the US layout. With
+    ``tpm`` it first asks the TPM, and falls back to the password when the TPM
+    holds no key for the volume or will not give it out."""
+    options = "discard,tpm2-device=auto" if tpm else "discard"
+    return [f"rd.luks.name={luks_uuid}={CRYPT_NAME}", f"rd.luks.options={options}",
             f"rd.vconsole.keymap={console_keymap}"]
+
+
+def _add_tpm_enrol_key(root: str, passphrase: str) -> None:
+    """A second key for the volume, random, in memory until the target can
+    keep it (``_keep_tpm_enrol_key``). The password unlocks the volume for
+    cryptsetup on its standard input."""
+    TPM_KEY_STAGE.unlink(missing_ok=True)
+    fd = os.open(TPM_KEY_STAGE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(secrets.token_bytes(64))
+    run(["cryptsetup", "luksAddKey", "--batch-mode", "--key-file=-", root, str(TPM_KEY_STAGE)],
+        stdin=passphrase)
+
+
+def _keep_tpm_enrol_key() -> None:
+    """The key goes into the installed system, readable by root only, and
+    leaves memory."""
+    target = TARGET / TPM_KEY
+    target.parent.mkdir(parents=True, exist_ok=True)
+    os.chmod(target.parent, 0o700)
+    target.unlink(missing_ok=True)
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o400)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(TPM_KEY_STAGE.read_bytes())
+    TPM_KEY_STAGE.unlink()
+
+
+def grub_lock_lines() -> list[str]:
+    """For a system the TPM opens: nobody may edit a boot entry or reach
+    GRUB's command line, or "init=/bin/sh" would start a shell on the opened
+    disk. GRUB gets a superuser whose password nobody knows; the entries
+    themselves stay open to everyone (access level 0). GRUB's own BootNext
+    entries (Windows next to BitLocker) know no access levels, so ours
+    replace them: /etc/grub.d/32_oboro_bootnext."""
+    return [
+        f'GRUB_USERS="oboro;0;pbkdf2;{grub_password_hash(secrets.token_urlsafe(32))}"',
+        "GRUB_UNRESTRICTED_ACCESS_LEVEL=0",
+        "GRUB_DISABLE_BOOTNEXT=true",
+        "GRUB_OBORO_BOOTNEXT=true",
+    ]
 
 
 def bootloader(distributor: str = "Oboro OS", console_keymap: str = "us") -> dict:
@@ -819,11 +895,14 @@ def bootloader(distributor: str = "Oboro OS", console_keymap: str = "us") -> dic
         fstab.append(f"UUID={state['esp_uuid']}  /boot/efi  vfat  umask=0077  0 2")
     (TARGET / "etc/fstab").write_text("\n".join(fstab) + "\n")
     luks_args: list[str] = []
+    tpm = bool(state.get("tpm_unlock"))
     if state.get("luks_uuid"):
         (TARGET / "etc/crypttab").write_text(
             "# Written by the installer: the encrypted system, opened by the initramfs.\n"
-            f"{CRYPT_NAME}  UUID={state['luks_uuid']}  none  luks,discard\n")
-        luks_args = encryption_args(state["luks_uuid"], console_keymap)
+            f"{CRYPT_NAME}  UUID={state['luks_uuid']}  none  luks,discard{',tpm2-device=auto' if tpm else ''}\n")
+        luks_args = encryption_args(state["luks_uuid"], console_keymap, tpm=tpm)
+        if tpm:
+            _keep_tpm_enrol_key()
 
     uefi = req.firmware is Firmware.UEFI
     secure_boot = uefi and secure_boot_enabled()
@@ -849,6 +928,7 @@ def bootloader(distributor: str = "Oboro OS", console_keymap: str = "us") -> dic
         'GRUB_CMDLINE_LINUX="' + " ".join(luks_args) + '"',
         # With BitLocker present, Windows must be started by the firmware.
         f"GRUB_DISABLE_OS_PROBER={'false' if plan.probe_other_systems else 'true'}",
+        *(grub_lock_lines() if tpm else []),
     ]) + "\n"
     defaults.write_text(existing.split(marker)[0].rstrip("\n") + "\n\n" + block)
 
@@ -942,6 +1022,34 @@ def verify_encryption() -> list[str]:
         listing = run(["chroot", TARGET, "lsinitrd", f"/boot/{image.name}"], check=False)
         if "systemd-cryptsetup" not in listing:
             problems.append(f"{image.name} cannot open an encrypted volume")
+        if state.get("tpm_unlock") and "libtss2-esys" not in listing:
+            problems.append(f"{image.name} cannot ask the TPM")
+    if state.get("tpm_unlock"):
+        problems += _verify_tpm_unlock(state, crypttab, menu.read_text() if menu.exists() else "")
+    return problems
+
+
+def _verify_tpm_unlock(state: dict, crypttab: str, menu: str) -> list[str]:
+    problems: list[str] = []
+    if "tpm2-device=auto" not in crypttab:
+        problems.append("/etc/crypttab does not ask the TPM")
+    if "tpm2-device=auto" not in menu:
+        problems.append("the boot menu does not ask the TPM")
+    key = TARGET / TPM_KEY
+    if not key.exists() or key.stat().st_mode & 0o077:
+        problems.append(f"/{TPM_KEY} is missing or readable by others than root")
+    else:
+        try:
+            run(["cryptsetup", "open", "--test-passphrase", f"--key-file={key}", state["root_device"]])
+        except InstallError:
+            problems.append(f"/{TPM_KEY} does not open the volume")
+    if TPM_KEY_STAGE.exists():
+        problems.append("the key for the TPM is still in memory")
+    # Locked against editing, open to start.
+    if 'set superusers="oboro"' not in menu:
+        problems.append("the boot menu can be edited")
+    if not re.search(r"^menuentry '[^']*' .*--unrestricted", menu, re.M):
+        problems.append("the boot menu's entries ask for a password")
     return problems
 
 

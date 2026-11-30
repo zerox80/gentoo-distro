@@ -38,7 +38,8 @@ systemctl enable gdm.service NetworkManager.service systemd-resolved.service blu
     systemd-timesyncd.service power-profiles-daemon.service \
     distro-live-setup.service distro-selftest.service \
     distro-installtest.service distro-test-overlay.service distro-updatetest.service distro-pkgtest.service \
-    oboro-updater-check.timer oboro-updater-resume.service oboro-updater-boot.service
+    oboro-updater-check.timer oboro-updater-resume.service oboro-updater-boot.service \
+    oboro-tpm-seal.service
 systemctl set-default graphical.target
 # For every user: keeps the programs in compatibility environments up to date.
 systemctl --global enable oboro-pkg-update.timer
@@ -116,6 +117,8 @@ grep -q 'systemd-cryptsetup' <<<"$contents" ||
     { echo "$initramfs cannot open an encrypted system" >&2; exit 1; }
 grep -q 'keymaps/i386/qwertz/de' <<<"$contents" ||
     { echo "$initramfs has no console keymaps" >&2; exit 1; }
+grep -q 'libtss2-esys' <<<"$contents" ||
+    { echo "$initramfs cannot ask a TPM for the key" >&2; exit 1; }
 
 # --- live initramfs --------------------------------------------------------
 # A second initramfs that can find and mount the squashfs on the ISO. The

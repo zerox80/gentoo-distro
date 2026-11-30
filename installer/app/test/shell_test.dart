@@ -41,6 +41,7 @@ Future<(InstallerState, FakeBackend, FakeClock, RecordingWindow)> pumpApp(
   String scanFile = 'scan_laptop.json',
   bool instant = true,
   bool secureBoot = true,
+  bool tpm2 = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -49,7 +50,7 @@ Future<(InstallerState, FakeBackend, FakeClock, RecordingWindow)> pumpApp(
   late FakeBackend backend;
   final clock = FakeClock();
   await tester.runAsync(() async {
-    backend = fakeBackend(scanFile: scanFile, instant: instant, secureBoot: secureBoot);
+    backend = fakeBackend(scanFile: scanFile, instant: instant, secureBoot: secureBoot, tpm2: tpm2);
     state = InstallerState(backend, initialLocale: locale, clock: clock.call);
     await state.start();
   });
@@ -260,6 +261,50 @@ void main() {
     final hint = tester.getRect(find.byKey(const ValueKey('secure-boot-off')));
     expect(hint.bottom, lessThan(tester.getRect(find.text('Restart Now')).top));
     expect(hint.bottom, lessThanOrEqualTo(720));
+    await unmount(tester);
+  });
+
+  testWidgets('with a TPM the encrypted system is opened by it, and the last page says the first start asks once',
+      (tester) async {
+    final (state, _, clock, _) = await pumpApp(tester, size: const ui.Size(1280, 900), tpm2: true);
+    await tester.runAsync(() => toSummary(state, clock, disk: '/dev/nvme0n1', choice: 'free-space'));
+    clock.pass();
+    state.back();
+    while (state.step != WizardStep.disk) {
+      clock.pass();
+      state.back();
+    }
+    await tester.runAsync(() async {
+      state.setEncrypt(true);
+      state.updatePassphrase(value: 'Platte-geheim-1', repeat: 'Platte-geheim-1');
+      await settle();
+    });
+    await tester.pump();
+    await tester.pump();
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('tpm-switch')), 300,
+        scrollable: find.byType(Scrollable).last);
+    expect(find.text('Open with this computer’s TPM'), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('tpm-switch'))).value, isTrue);
+    while (state.step != WizardStep.summary) {
+      clock.pass();
+      state.next();
+    }
+    await tester.pump();
+    expect(find.text('On: opened by this computer’s TPM; the password is asked for once, at the first start'),
+        findsOneWidget);
+    await tester.runAsync(() async {
+      for (final c in state.confirmations) {
+        state.setTicked(c.key, true);
+      }
+      await settle();
+    });
+    await tester.pump();
+    clock.pass();
+    await tester.tap(find.byKey(const ValueKey('next')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+    expect(state.phase, Phase.finished);
+    expect(find.byKey(const ValueKey('done-tpm')), findsOneWidget);
     await unmount(tester);
   });
 

@@ -1,3 +1,5 @@
 # An encrypted system is opened at boot by systemd-cryptsetup, in the
-# initramfs. Gentoo's binary systemd is built without it.
-sys-apps/systemd cryptsetup
+# initramfs. Gentoo's binary systemd is built without it. With "tpm" it can
+# also take the key from the computer's TPM (systemd-cryptenroll, crypttab's
+# tpm2-device=auto), when the user chose that.
+sys-apps/systemd cryptsetup tpm

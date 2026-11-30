@@ -184,6 +184,14 @@
   "encryptPassword": "Password for the disk",
   "encryptRepeat": "Repeat the password for the disk",
   "encryptWarning": "Without this password nobody can read the files again, not even you. Write it down and keep it in a safe place.",
+  "tpmUnlockTitle": "Open with this computer’s TPM",
+  "@tpmUnlockTitle": {
+    "description": "Switch under the disk encryption: open the encrypted system with the computer's TPM chip instead of typing the password at every start."
+  },
+  "tpmUnlockBody": "The system then starts without the password, as long as Secure Boot stays on and nothing about the start changes. The password is asked for again if the disk goes into another computer or something about the start changes. Whoever has the computer gets as far as the login, so give your account a good password.",
+  "@tpmUnlockBody": {
+    "description": "Explains the TPM switch: when the password is still needed, and that whoever has the computer reaches the login screen."
+  },
   "errorPassphraseEmpty": "Enter a password for the disk.",
   "errorPassphraseShort": "Use at least {count} characters.",
   "@errorPassphraseShort": {
@@ -198,6 +206,10 @@
   "errorPassphraseMismatch": "The two passwords are not the same.",
   "summaryEncryption": "Encryption",
   "summaryEncryptionOn": "On: the disk’s password is asked for at every start",
+  "summaryEncryptionTpm": "On: opened by this computer’s TPM; the password is asked for once, at the first start",
+  "@summaryEncryptionTpm": {
+    "description": "Summary row value for encryption opened by the TPM."
+  },
   "recommended": "Recommended",
   "choiceShrinkTitle": "Install next to {name}",
   "@choiceShrinkTitle": {
@@ -430,7 +442,6 @@
       }
     }
   },
-  "recommended": "Recommended",
   "accountTitle": "Your Account",
   "accountSubtitle": "This account is an administrator: it can install software and change settings, confirmed with its password.",
   "fullNameLabel": "Full name",
@@ -614,6 +625,10 @@
     }
   },
   "doneBody": "Restart the computer and remove the installation medium to start your new system.",
+  "doneTpm": "At the first start, the disk’s password is asked for once more. After that, this computer’s TPM opens the system by itself.",
+  "@doneTpm": {
+    "description": "Last page, for a system opened by the TPM: the first start asks for the password once."
+  },
   "doneIsolatedBody": "To use it, start a computer from this disk: choose it in the computer’s boot menu. The disks inside this computer were not changed.",
   "doneVerified": "Every setting was checked, and every other disk is exactly as it was.",
   "summarySecureBoot": "Secure Boot",

@@ -1,0 +1,12 @@
+[Unit]
+Description=Bind the encrypted system to the TPM
+# Only on a system installed to be opened with the TPM.
+ConditionPathExists=/etc/oboro/luks/tpm-enrol.key
+After=local-fs.target tpm2.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/distro/tpm-seal
+
+[Install]
+WantedBy=multi-user.target

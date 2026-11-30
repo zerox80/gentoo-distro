@@ -16,6 +16,7 @@ class FakeBackend implements Backend {
     this.taken = const {'root', 'live', 'wheel', 'audio', 'video', 'users', 'gdm'},
     this.instant = true,
     this.secureBoot = true,
+    this.tpm2 = false,
     this.scanFile = 'scan_laptop.json',
   });
 
@@ -35,6 +36,9 @@ class FakeBackend implements Backend {
 
   /// Whether the made-up computer runs with Secure Boot on.
   final bool secureBoot;
+
+  /// Whether it has a TPM 2.0.
+  final bool tpm2;
 
   /// The code MokManager would ask for at the first start.
   static const enrolCode = '48219930';
@@ -59,6 +63,7 @@ class FakeBackend implements Backend {
         'distro_version': '0.6',
         'firmware': 'uefi',
         'secure_boot': secureBoot,
+        'tpm2': tpm2,
         'ram_bytes': 8 << 30,
         'taken_names': taken.toList(),
       });

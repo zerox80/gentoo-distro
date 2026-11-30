@@ -69,6 +69,24 @@ class Progress:
                      "steps": self.steps, "elapsed": round(time.monotonic() - self.started, 1)})
 
 
+def tpm_problems(request_raw: dict, sb: bool | None = None, tpm: bool | None = None) -> list[str]:
+    """Why the system cannot be opened with the TPM, as codes. Only with
+    Secure Boot on: the key is bound to its state (PCR 7), and with it off
+    any system started from a stick would get the same key. Not for a disk
+    that goes from computer to computer."""
+    if not request_raw.get("encrypt"):
+        return ["tpm-needs-encryption"]
+    if request_raw.get("scenario") == "isolated":
+        return ["tpm-isolated"]
+    sb = engine.secure_boot_enabled() if sb is None else sb
+    tpm = engine.has_tpm2() if tpm is None else tpm
+    if not tpm:
+        return ["tpm-missing"]
+    if not sb:
+        return ["tpm-needs-secure-boot"]
+    return []
+
+
 def check(request_raw: dict, settings: system.Settings, password: str,
           root: Path = Path("/"), passphrase: str | None = None) -> list[str]:
     """Everything about the settings that would stop the installation, as codes."""
@@ -78,6 +96,8 @@ def check(request_raw: dict, settings: system.Settings, password: str,
                                      taken=system.names_in_use(root))
     if request_raw.get("encrypt"):
         problems += system.check_passphrase(passphrase or "", settings)
+    if request_raw.get("tpm_unlock"):
+        problems += tpm_problems(request_raw)
     for name in request_raw.get("extras", []) or []:
         if not isinstance(name, str):
             problems.append("extras-invalid")

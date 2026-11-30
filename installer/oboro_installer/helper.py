@@ -350,6 +350,9 @@ class Helper:
             "firmware": self.firmware.value,
             # Whether this computer runs with Secure Boot on (UEFI only).
             "secure_boot": self.firmware is Firmware.UEFI and engine.secure_boot_enabled(),
+            # Whether a TPM 2.0 is there to open an encrypted system without
+            # its password (only offered with Secure Boot on).
+            "tpm2": self.firmware is Firmware.UEFI and engine.has_tpm2(),
             "ram_bytes": ram,
             "taken_names": sorted(system.names_in_use(Path("/"))),
             "installing": self.install_thread is not None and self.install_thread.is_alive(),

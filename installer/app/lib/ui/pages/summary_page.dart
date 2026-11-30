@@ -87,7 +87,7 @@ class SummaryPage extends StatelessWidget {
         ),
         if (state.encrypting) ...[
           const SizedBox(height: 10),
-          row(l.summaryEncryption, l.summaryEncryptionOn),
+          row(l.summaryEncryption, state.tpmUnlocking ? l.summaryEncryptionTpm : l.summaryEncryptionOn),
         ],
         // Secure Boot stays on; the person at the computer will be asked once.
         if (state.hello?.secureBoot == true && choice.scenario != 'isolated') ...[

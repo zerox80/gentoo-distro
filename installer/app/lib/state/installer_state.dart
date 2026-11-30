@@ -93,6 +93,9 @@ class InstallerState extends ChangeNotifier {
 
   // --- encryption ---
   bool encrypt = false;
+
+  /// Opened by the TPM at start, when it can be: on unless turned off.
+  bool tpmUnlock = true;
   String passphrase = '';
   String passphraseRepeat = '';
 
@@ -429,6 +432,19 @@ class InstallerState extends ChangeNotifier {
 
   bool get passphraseMatches => passphrase == passphraseRepeat;
 
+  /// Whether the encrypted system can be opened by this computer's TPM: a
+  /// TPM 2.0, Secure Boot on (the key is bound to its state), and a disk that
+  /// stays in this computer (install.tpm_problems).
+  bool get tpmAvailable =>
+      hello?.tpm2 == true && hello?.secureBoot == true && selectedChoice?.scenario != 'isolated';
+
+  bool get tpmUnlocking => encrypting && tpmUnlock && tpmAvailable;
+
+  void setTpmUnlock(bool on) {
+    tpmUnlock = on;
+    notifyListeners();
+  }
+
   void setEncrypt(bool on) {
     encrypt = on;
     notifyListeners();
@@ -475,6 +491,7 @@ class InstallerState extends ChangeNotifier {
       if (choice.rootPartition != null && ticked.contains('partition')) 'root_partition': choice.rootPartition,
       if (pickedExtras.isNotEmpty) 'extras': pickedExtras,
       if (encrypting) 'encrypt': true,
+      if (tpmUnlocking) 'tpm_unlock': true,
       if (choice.shrinkPartition != null && ticked.contains('backup')) ...{
         'shrink_partition': choice.shrinkPartition,
         'oboro_size': share(choice),
