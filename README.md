@@ -550,6 +550,15 @@ closing the window, logging out or restarting does not lose an update.
   rolled back. On an encrypted system, where the kernels are on a `/boot`
   partition of their own, each restore point keeps a copy of its kernel
   there (`/boot/oboro-restore`), and keeping it puts that kernel back.
+- **The NVIDIA driver keeps to the card.** Before an update moves the NVIDIA
+  driver to a new series, the list of supported cards that NVIDIA ships with
+  that series is read from its `.run` file, which Portage downloads and checks
+  against Gentoo's checksums. If that series has moved the card to a legacy
+  branch, `/etc/portage/package.mask/oboro-nvidia-series` keeps the driver at
+  that branch and the app says so once. If the list cannot be read, the
+  driver stays where it is for this update and the next one checks again. A
+  look for updates downloads nothing for this; it decides only when the file
+  is already there.
 - **Who may do it.** Administrators at the machine start it without a
   password; anyone else is asked for an administrator's.
 - **Offline is not "up to date".** If the servers cannot be reached the app
@@ -581,6 +590,11 @@ Known limits:
 - Configuration files the user changed are left alone by Portage and not
   merged; the app does not mention them.
 - No desktop notification yet when updates are found.
+- The NVIDIA series check has been tested against NVIDIA's list format and
+  Makeself's layout as Gentoo's `unpacker.eclass` reads it, not against a
+  real `.run` file of a new series or a real NVIDIA card. Once the driver is
+  held, it stays held until the mask file is deleted, also if the card is
+  replaced.
 
 ## Scroll speed
 

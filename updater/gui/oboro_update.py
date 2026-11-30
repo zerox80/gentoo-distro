@@ -317,12 +317,13 @@ class Window(Adw.ApplicationWindow):
             failed = status.get("failed_packages") or []
             if failed:
                 self.message("dialog-warning-symbolic", "Updates installed, with exceptions",
-                             "These could not be updated: " + ", ".join(failed)
-                             + ". The details say why.",
+                             ("These could not be updated: " + ", ".join(failed)
+                              + ". The details say why. " + notes).strip(),
                              "Check again", "oboro-updater-check.service", details=True)
             elif status.get("restart_required"):
                 self.message("object-select-symbolic", "Updates installed",
-                             "A new kernel was installed. It is used after a restart.",
+                             ("A new kernel was installed. It is used after a restart. "
+                              + notes).strip(),
                              "Restart", "restart")
             else:
                 self.message("object-select-symbolic", "Updates installed",
