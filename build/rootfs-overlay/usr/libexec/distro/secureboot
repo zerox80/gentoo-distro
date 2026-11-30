@@ -417,6 +417,9 @@ unpack_uki() { # <uki>
         uki_section "$uki" .initrd "/boot/initramfs-$kver.img.new" ||
         { rm -f "/boot/kernel-$kver.new" "/boot/initramfs-$kver.img.new"; die "$uki could not be unpacked"; }
     unsign "/boot/kernel-$kver.new"
+    # As the kernel package leaves them: the initramfs readable by root only.
+    chmod 0644 "/boot/kernel-$kver.new"
+    chmod 0600 "/boot/initramfs-$kver.img.new"
     mv -f "/boot/kernel-$kver.new" "/boot/kernel-$kver"
     mv -f "/boot/initramfs-$kver.img.new" "/boot/initramfs-$kver.img"
     echo "$kver"
