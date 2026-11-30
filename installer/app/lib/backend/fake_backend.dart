@@ -15,6 +15,7 @@ class FakeBackend implements Backend {
     this.failAt,
     this.taken = const {'root', 'live', 'wheel', 'audio', 'video', 'users', 'gdm'},
     this.instant = true,
+    this.secureBoot = true,
   });
 
   /// Directory with `catalog_<locale>.json` and `scan_laptop.json`.
@@ -27,6 +28,12 @@ class FakeBackend implements Backend {
 
   /// Without pauses between progress reports.
   final bool instant;
+
+  /// Whether the made-up computer runs with Secure Boot on.
+  final bool secureBoot;
+
+  /// The code MokManager would ask for at the first start.
+  static const enrolCode = '48219930';
 
   final _events = StreamController<InstallEvent>.broadcast();
   final List<(String, String)> liveKeyboard = [];
@@ -46,6 +53,7 @@ class FakeBackend implements Backend {
         'distro_name': 'Oboro OS',
         'distro_version': '0.6',
         'firmware': 'uefi',
+        'secure_boot': secureBoot,
         'ram_bytes': 8 << 30,
         'taken_names': taken.toList(),
       });
@@ -120,10 +128,11 @@ class FakeBackend implements Backend {
     installedRequest = request;
     installedSettings = settings;
     installedPassword = password;
-    unawaited(_play(request['extras'] is List && (request['extras'] as List).isNotEmpty));
+    unawaited(_play(request['extras'] is List && (request['extras'] as List).isNotEmpty,
+        isolated: request['scenario'] == 'isolated'));
   }
 
-  Future<void> _play(bool extras) async {
+  Future<void> _play(bool extras, {bool isolated = false}) async {
     final steps = ['prepare', 'copy', 'mount', 'configure', if (extras) 'extras', 'bootloader', 'verify', 'finish'];
     var fraction = 0.0;
     for (final step in steps) {
@@ -144,7 +153,15 @@ class FakeBackend implements Backend {
       }
     }
     _events.add(ProgressEvent.fromJson({'step': 'finish', 'step_fraction': 1.0, 'fraction': 1.0, 'steps': steps}));
-    _events.add(FinishedEvent.fromJson({'ok': true}));
+    _events.add(FinishedEvent.fromJson({
+      'ok': true,
+      'secure_boot': {
+        'enabled': secureBoot,
+        'enrolment': isolated ? 'from-disk' : (secureBoot ? 'queued' : 'none'),
+        if (secureBoot && !isolated) 'code': enrolCode,
+        'key_file': isolated ? 'ENROLL_THIS_KEY_IN_MOKMANAGER.cer' : 'EFI/oboro/ENROLL_THIS_KEY_IN_MOKMANAGER.cer',
+      },
+    }));
   }
 
   @override

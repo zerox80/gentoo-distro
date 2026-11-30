@@ -3,11 +3,13 @@
 ``FakeMachine`` stands in for ``subprocess`` and for ``lsblk``. It records every
 command, so a test can say what happened and in which order."""
 import json
+import re
+from pathlib import Path
 
 import pytest
 
 from disks import ESP, LINUX, MS_DATA, disk, inventory, part, windows_bitlocker_disk, windows_plain_disk
-from oboro_installer import engine
+from oboro_installer import engine, system
 from oboro_installer.engine import InstallError
 
 USER_MOUNT = "/run/media/liveuser/Data"
@@ -80,6 +82,8 @@ class FakeMachine:
             return "BootOrder: 0001\nBoot0001* Windows Boot Manager\n"
         if argv[:2] == ["blkid", "-s"]:
             return "3F2A-91C4\n"
+        if argv[0] == "lsblk" and "PARTN" in argv:
+            return re.search(r"(\d+)$", argv[-1]).group(1) + "\n"
         return ""
 
     def ran(self, *prefix):
@@ -329,7 +333,10 @@ class FirmwareOfAWindowsPc:
         argv = [str(a) for a in argv]
         if argv[0] == "efibootmgr":
             self.inner(argv, stdin=stdin, check=check)         # recorded
-            if "--delete-bootnum" in argv:
+            if "--create" in argv:
+                self.entries["0003"] = argv[argv.index("--label") + 1]
+                self.order.insert(0, "0003")
+            elif "--delete-bootnum" in argv:
                 number = argv[argv.index("--bootnum") + 1]
                 self.entries.pop(number, None)
                 if number in self.order:
@@ -337,11 +344,7 @@ class FirmwareOfAWindowsPc:
             elif "--bootorder" in argv:
                 self.order = argv[argv.index("--bootorder") + 1].split(",")
             return self.listing()
-        output = self.inner(argv, stdin=stdin, check=check)
-        if "grub-install" in argv and "--no-nvram" not in argv:
-            self.entries["0003"] = "oboro"
-            self.order.insert(0, "0003")
-        return output
+        return self.inner(argv, stdin=stdin, check=check)
 
 
 def _ready_for_the_boot_loader(tmp_path):
@@ -419,3 +422,124 @@ def test_the_identity_of_the_confirmed_drive_travels_in_the_request():
     assert engine.request_from_raw(raw, engine.Firmware.UEFI).target_identity == "a|b|c|1"
     del raw["target_identity"]
     assert engine.request_from_raw(raw, engine.Firmware.UEFI).target_identity is None
+
+
+# --- Secure Boot: the key is enrolled at the next start, never by the installer --
+
+SECUREBOOT_VAR = "SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+
+
+def test_secure_boot_is_read_from_the_firmware_variable(tmp_path):
+    (tmp_path / SECUREBOOT_VAR).write_bytes(b"\x06\x00\x00\x00\x01")
+    assert engine.secure_boot_enabled(tmp_path)
+    (tmp_path / SECUREBOOT_VAR).write_bytes(b"\x06\x00\x00\x00\x00")
+    assert not engine.secure_boot_enabled(tmp_path)
+    (tmp_path / SECUREBOOT_VAR).unlink()
+    assert not engine.secure_boot_enabled(tmp_path)
+
+
+def test_the_enrolment_code_is_digits_only():
+    # MokManager reads the keyboard through the firmware: US layout only.
+    codes = {engine.new_enrol_code() for _ in range(50)}
+    assert all(len(c) == engine.ENROL_CODE_DIGITS and c.isdigit() for c in codes)
+    assert len(codes) > 40
+
+
+class Mokutil:
+    """mokutil --import: notes the hash it was given while the file exists."""
+
+    def __init__(self, machine, monkeypatch, fail=False):
+        self.hashes: list[str] = []
+        self.fail = fail
+        self.inner = engine.run          # the firmware's, which records into the machine
+        monkeypatch.setattr(engine, "run", self.run)
+
+    def run(self, argv, *, stdin=None, check=True):
+        argv = [str(a) for a in argv]
+        if argv[:2] == ["mokutil", "--import"]:
+            self.inner(argv, stdin=stdin, check=check)
+            if self.fail:
+                raise InstallError("mokutil failed (255): Failed to enroll new keys")
+            self.hashes.append(Path(argv[argv.index("--hash-file") + 1]).read_text().strip())
+            return ""
+        return self.inner(argv, stdin=stdin, check=check)
+
+
+def _boot_loader_with(tmp_path, monkeypatch, *, secure_boot, scenario, fail=False):
+    machine = FakeMachine(tmp_path, monkeypatch, machine=internal_disk_next_to_windows)
+    firmware = FirmwareOfAWindowsPc(machine, monkeypatch)
+    mokutil = Mokutil(machine, monkeypatch, fail=fail)
+    monkeypatch.setattr(engine, "secure_boot_enabled", lambda efivars=None: secure_boot)
+    engine.prepare(write_request(tmp_path, scenario=scenario, confirmed_destroy_windows=True))
+    _ready_for_the_boot_loader(tmp_path)
+    return machine, firmware, mokutil, engine.bootloader()
+
+
+def test_with_secure_boot_on_the_key_waits_for_the_person_at_the_next_start(tmp_path, monkeypatch):
+    machine, firmware, mokutil, state = _boot_loader_with(
+        tmp_path, monkeypatch, secure_boot=True, scenario="whole-disk")
+    code = state["secure_boot"]["code"]
+    assert state["secure_boot"]["enrolment"] == "queued" and code.isdigit()
+    # mokutil got the code's hash, SHA-512 crypt, which MokManager can check...
+    hashed, = mokutil.hashes
+    assert hashed.startswith("$6$") and system.password_matches(code, hashed)
+    # ...and neither the hash nor the code stayed anywhere.
+    assert not (tmp_path / "state" / "mok-password").exists()
+    assert code not in (tmp_path / "state" / "state.json").read_text()
+    assert code not in " ".join(" ".join(c) for c in machine.commands)
+
+
+def test_the_boot_entry_starts_shim_and_comes_first(tmp_path, monkeypatch):
+    machine, firmware, _, _ = _boot_loader_with(tmp_path, monkeypatch, secure_boot=True,
+                                                 scenario="whole-disk")
+    create, = [c for c in machine.commands if c[:2] == ["efibootmgr", "--create"]]
+    assert create[create.index("--loader") + 1] == "\\EFI\\oboro\\shimx64.efi"
+    assert create[create.index("--disk") + 1] == "/dev/sdb" and create[create.index("--part") + 1] == "1"
+    assert firmware.order[0] == "0003" and firmware.entries["0003"] == "oboro"
+    # The menu file is written after the entry exists, the key requested after both.
+    assert machine.ran("efibootmgr", "--create")[0] < machine.ran("chroot", str(tmp_path / "target"),
+                                                                    "grub-mkconfig")[0]
+
+
+def test_with_secure_boot_off_nothing_is_asked_of_the_firmware_but_the_entry(tmp_path, monkeypatch):
+    machine, _, mokutil, state = _boot_loader_with(tmp_path, monkeypatch, secure_boot=False,
+                                                   scenario="whole-disk")
+    assert mokutil.hashes == [] and machine.ran("mokutil") == []
+    assert state["secure_boot"]["enabled"] is False and state["secure_boot"]["enrolment"] == "none"
+    assert state["secure_boot"]["key_file"] == "EFI/oboro/ENROLL_THIS_KEY_IN_MOKMANAGER.cer"
+
+
+def test_an_isolated_disk_asks_nothing_of_the_firmware_even_with_secure_boot_on(tmp_path, monkeypatch):
+    machine, firmware, mokutil, state = _boot_loader_with(tmp_path, monkeypatch, secure_boot=True,
+                                                          scenario="isolated")
+    assert machine.ran("mokutil") == [] and machine.ran("efibootmgr", "--create") == []
+    assert firmware.order == ["0001"]
+    assert state["secure_boot"]["enrolment"] == "from-disk" and "code" not in state["secure_boot"]
+    assert state["secure_boot"]["key_file"] == "ENROLL_THIS_KEY_IN_MOKMANAGER.cer"
+    install = [c for c in machine.commands if "/usr/libexec/distro/secureboot" in c][0]
+    assert "--removable" in install
+
+
+def test_a_refused_enrolment_request_leaves_the_key_to_be_enrolled_from_disk(tmp_path, monkeypatch):
+    _, _, _, state = _boot_loader_with(tmp_path, monkeypatch, secure_boot=True, scenario="whole-disk",
+                                       fail=True)
+    assert state["secure_boot"]["enrolment"] == "from-disk" and "code" not in state["secure_boot"]
+
+
+def test_only_duplicates_of_the_new_entry_are_tidied_up():
+    listing = (
+        "BootCurrent: 0001\nBootOrder: 0005,0001,0002,0003\n"
+        "Boot0001* Windows Boot Manager\tHD(1,GPT,aaaa,0x800,0x32000)/\\EFI\\Microsoft\\Boot\\bootmgfw.efi\n"
+        "Boot0002* oboro\tHD(1,GPT,AAAA,0x800,0x32000)/\\EFI\\oboro\\shimx64.efi\n"
+        "Boot0003* oboro\tHD(1,GPT,bbbb,0x800,0x32000)/\\EFI\\oboro\\shimx64.efi\n"
+        "Boot0004* oboro\tHD(1,GPT,aaaa,0x800,0x32000)/\\EFI\\oboro\\grubx64.efi\n"
+        "Boot0005* oboro\tHD(1,GPT,aaaa,0x800,0x32000)/\\EFI\\oboro\\shimx64.efi\n"
+    )
+    # 0005 is the new one (first in the order); 0002 starts the same file on the
+    # same ESP; 0003 is another disk's, 0004 another file, 0001 Windows.
+    assert engine.duplicate_entries(listing, ["0005", "0001", "0002", "0003"], "aaaa",
+                                    "\\EFI\\oboro\\shimx64.efi") == ["0002"]
+
+
+def test_fingerprints_of_openssl_and_mokutil_compare():
+    assert engine.fingerprint("sha1 Fingerprint=AB:CD:01") == engine.fingerprint("SHA1 Fingerprint: ab:cd:01")

@@ -21,6 +21,7 @@ def paths(tmp_path, monkeypatch):
     monkeypatch.setattr(state, "KEPT_FILE", tmp_path / "var/kept.json")
     monkeypatch.setattr(state, "LOG_FILE", tmp_path / "log/updater.log")
     monkeypatch.setattr(service, "LOCK_FILE", tmp_path / "run/lock")
+    monkeypatch.setattr(service, "SECUREBOOT_CONFIG", tmp_path / "etc/secureboot/config")
     # The machine the tests run on must not decide what they see.
     boot_id = tmp_path / "boot_id"
     boot_id.write_text("a1b2c3d4-0000-4000-8000-000000000001\n")

@@ -1,0 +1,6 @@
+# Secure Boot without switching it off: shim, signed by Microsoft (Fedora's
+# build), MokManager beside it, the tool that asks shim to enrol a key, and
+# the one that signs GRUB and kernels.
+sys-boot/shim
+sys-boot/mokutil
+app-crypt/sbsigntools

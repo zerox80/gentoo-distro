@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -72,15 +71,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get alreadyRunningTitle => 'インストーラーはすでに実行中です';
 
   @override
-  String get alreadyRunningBody =>
-      '別のウィンドウでインストールが進行中です。2 つ目のインストーラーはその妨げになるため、起動していません。そのウィンドウが見つからない場合は数分お待ちください。何も変わらなければ、コンピューターを再起動してください。';
+  String get alreadyRunningBody => '別のウィンドウでインストールが進行中です。2 つ目のインストーラーはその妨げになるため、起動していません。そのウィンドウが見つからない場合は数分お待ちください。何も変わらなければ、コンピューターを再起動してください。';
 
   @override
   String get helperFailedTitle => 'インストーラーを起動できませんでした';
 
   @override
-  String get helperFailedBody =>
-      'ディスクを扱うインストーラーの部分が応答しませんでした。このコンピューターには何も変更を加えていません。';
+  String get helperFailedBody => 'ディスクを扱うインストーラーの部分が応答しませんでした。このコンピューターには何も変更を加えていません。';
 
   @override
   String welcomeTitle(String distro) {
@@ -210,8 +207,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get choiceIsolatedTitle => 'この外付けディスクを使う';
 
   @override
-  String get choiceIsolatedDetail =>
-      'システムとブートローダーはこのディスクにだけ書き込まれます。このコンピューターの内蔵ディスクとファームウェアの設定は変更されず、このディスクは他のコンピューターでも起動します。';
+  String get choiceIsolatedDetail => 'システムとブートローダーはこのディスクにだけ書き込まれます。このコンピューターの内蔵ディスクとファームウェアの設定は変更されず、このディスクは他のコンピューターでも起動します。';
 
   @override
   String get choiceFreeSpaceTitle => '既存のものと並べてインストール';
@@ -296,15 +292,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get softwareTitle => '追加のソフトウェア';
 
   @override
-  String get softwareSubtitle =>
-      'インターネットに接続せず、このメディアからインストールします。これらのコンポーネントはオープンソースではないか、特許の対象です。';
+  String get softwareSubtitle => 'インターネットに接続せず、このメディアからインストールします。これらのコンポーネントはオープンソースではないか、特許の対象です。';
 
   @override
   String get extraMultimediaTitle => '追加のメディア形式';
 
   @override
-  String get extraMultimediaBody =>
-      '内蔵のビデオプレーヤーで H.264、H.265 などの特許が関わる動画形式を再生し、RAR アーカイブを開けるようにします。ライセンスなしで使えるかどうかは、お住まいの地域によります。';
+  String get extraMultimediaBody => '内蔵のビデオプレーヤーで H.264、H.265 などの特許が関わる動画形式を再生し、RAR アーカイブを開けるようにします。ライセンスなしで使えるかどうかは、お住まいの地域によります。';
 
   @override
   String get extraNvidiaCurrentTitle => 'NVIDIA グラフィックドライバー';
@@ -316,8 +310,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get extraNvidia580Title => 'NVIDIA グラフィックドライバー (580 シリーズ)';
 
   @override
-  String get extraNvidia580Body =>
-      'この古いグラフィックカードに対応する最後のシリーズの NVIDIA 独自ドライバーです。オープンソースではありません。';
+  String get extraNvidia580Body => 'この古いグラフィックカードに対応する最後のシリーズの NVIDIA 独自ドライバーです。オープンソースではありません。';
 
   @override
   String driverDetected(String device) {
@@ -346,8 +339,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get accountTitle => 'あなたのアカウント';
 
   @override
-  String get accountSubtitle =>
-      'このアカウントは管理者です。自分のパスワードで確認すれば、ソフトウェアのインストールや設定の変更ができます。';
+  String get accountSubtitle => 'このアカウントは管理者です。自分のパスワードで確認すれば、ソフトウェアのインストールや設定の変更ができます。';
 
   @override
   String get fullNameLabel => '氏名';
@@ -403,22 +395,19 @@ class AppLocalizationsJa extends AppLocalizations {
   String get autologinLabel => '自動的にログイン';
 
   @override
-  String get autologinHelp =>
-      'パスワードを求めずにデスクトップを起動します。このコンピューターに触れられる人は誰でも使えるようになります。';
+  String get autologinHelp => 'パスワードを求めずにデスクトップを起動します。このコンピューターに触れられる人は誰でも使えるようになります。';
 
   @override
   String get errorUsernameEmpty => 'ユーザー名を入力してください。';
 
   @override
-  String get errorUsernameInvalid =>
-      '小文字の英字で始め、小文字の英字、数字、「-」、「_」だけを使ってください (32 文字まで)。';
+  String get errorUsernameInvalid => '小文字の英字で始め、小文字の英字、数字、「-」、「_」だけを使ってください (32 文字まで)。';
 
   @override
   String get errorUsernameTaken => 'この名前はシステムがすでに使っています。別の名前を選んでください。';
 
   @override
-  String get errorHostnameInvalid =>
-      '小文字の英字、数字、「-」を使ってください (63 文字まで、先頭と末尾に「-」は使えません)。';
+  String get errorHostnameInvalid => '小文字の英字、数字、「-」を使ってください (63 文字まで、先頭と末尾に「-」は使えません)。';
 
   @override
   String get errorFullnameInvalid => '氏名に「:」や「,」は使えません。';
@@ -508,8 +497,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get confirmWindowsThisDisk => 'このディスクの Windows が削除されます';
 
   @override
-  String get confirmWindowsBootFiles =>
-      'このディスクには、別のディスクの Windows が起動に使う可能性のある EFI システムパーティションがあります。消去すると、その Windows が起動しなくなることがあります';
+  String get confirmWindowsBootFiles => 'このディスクには、別のディスクの Windows が起動に使う可能性のある EFI システムパーティションがあります。消去すると、その Windows が起動しなくなることがあります';
 
   @override
   String confirmPartition(String partition) {
@@ -523,8 +511,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get notesTitle => '知っておくと良いこと';
 
   @override
-  String get noteBitlockerPresent =>
-      'BitLocker 回復キーを手元に用意しておいてください。セキュアブートなどファームウェアの設定が変わると、Windows がそれを求めます。';
+  String get noteBitlockerPresent => 'BitLocker 回復キーを手元に用意しておいてください。セキュアブートなどファームウェアの設定が変わると、Windows がそれを求めます。';
 
   @override
   String noteBitlockerNoChainload(String distro) {
@@ -541,19 +528,16 @@ class AppLocalizationsJa extends AppLocalizations {
   String get noteWindowsWouldBeDestroyed => 'このディスクの Windows を削除してよいか確認してください。';
 
   @override
-  String get noteWindowsBootAtRisk =>
-      '別のディスクの Windows が、このディスクの EFI システムパーティションから起動している可能性があります。このディスクを消去するとその Windows が起動しなくなることがあるので、問題ないか確認してください。';
+  String get noteWindowsBootAtRisk => '別のディスクの Windows が、このディスクの EFI システムパーティションから起動している可能性があります。このディスクを消去するとその Windows が起動しなくなることがあるので、問題ないか確認してください。';
 
   @override
   String get noteTargetMounted => 'デスクトップがこのディスクを開いています。何かを書き込む前に閉じます。';
 
   @override
-  String get noteBiosDualboot =>
-      'このコンピューターの従来の BIOS では、Windows と並べてインストールすることはできません。';
+  String get noteBiosDualboot => 'このコンピューターの従来の BIOS では、Windows と並べてインストールすることはできません。';
 
   @override
-  String get noteTargetChanged =>
-      'ディスクが選んだものではなくなりました。別のドライブが今その名前を使っています。ディスクをもう一度確認してください。';
+  String get noteTargetChanged => 'ディスクが選んだものではなくなりました。別のドライブが今その名前を使っています。ディスクをもう一度確認してください。';
 
   @override
   String noteTargetTooSmall(String distro) {
@@ -561,12 +545,10 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get noteTableNotGpt =>
-      'このディスクは MBR パーティションテーブルを使っています。既存のものと並べてインストールするには GPT が必要です。';
+  String get noteTableNotGpt => 'このディスクは MBR パーティションテーブルを使っています。既存のものと並べてインストールするには GPT が必要です。';
 
   @override
-  String get noteExternalIsolated =>
-      '外付けディスクには、このコンピューターを変更せずに単独でのみインストールできます。';
+  String get noteExternalIsolated => '外付けディスクには、このコンピューターを変更せずに単独でのみインストールできます。';
 
   @override
   String get noteTargetInUse => 'このディスクは実行中のシステムが使用しています。';
@@ -645,36 +627,31 @@ class AppLocalizationsJa extends AppLocalizations {
   String get slideDockTitle => '自分だけのドック';
 
   @override
-  String get slideDockBody =>
-      'GDX Dock でお気に入りのアプリをすぐ手の届くところに。ピン留めや並べ替えができ、「拡張機能」でオフにもできます。';
+  String get slideDockBody => 'GDX Dock でお気に入りのアプリをすぐ手の届くところに。ピン留めや並べ替えができ、「拡張機能」でオフにもできます。';
 
   @override
   String get slideFlathubTitle => 'Flathub の何千ものアプリ';
 
   @override
-  String get slideFlathubBody =>
-      '「ソフトウェア」アプリが Flathub からインストールし、どのアプリも専用のサンドボックスで動きます。';
+  String get slideFlathubBody => '「ソフトウェア」アプリが Flathub からインストールし、どのアプリも専用のサンドボックスで動きます。';
 
   @override
   String get slidePackagesTitle => 'ほかのディストリビューションのソフトウェア';
 
   @override
-  String get slidePackagesBody =>
-      '.deb と .rpm ファイルを開けます。システムに合わないものは専用のコンテナーで動きます。';
+  String get slidePackagesBody => '.deb と .rpm ファイルを開けます。システムに合わないものは専用のコンテナーで動きます。';
 
   @override
   String get slideUpdatesTitle => '元に戻せるアップデート';
 
   @override
-  String get slideUpdatesBody =>
-      'アップデートはいつも復元ポイントから始まり、停電で中断したアップデートは自動的に完了します。';
+  String get slideUpdatesBody => 'アップデートはいつも復元ポイントから始まり、停電で中断したアップデートは自動的に完了します。';
 
   @override
   String get slideSafetyTitle => '既存のものにも安全';
 
   @override
-  String get slideSafetyBody =>
-      'インストール中はほかのディスクはすべて書き込み禁止になり、終了後にインストーラーがそれらがまったく変わっていないことを確認します。';
+  String get slideSafetyBody => 'インストール中はほかのディスクはすべて書き込み禁止になり、終了後にインストーラーがそれらがまったく変わっていないことを確認します。';
 
   @override
   String doneTitle(String distro) {
@@ -685,11 +662,60 @@ class AppLocalizationsJa extends AppLocalizations {
   String get doneBody => 'コンピューターを再起動し、インストールメディアを取り外して、新しいシステムを起動してください。';
 
   @override
-  String get doneIsolatedBody =>
-      '使うには、コンピューターの起動メニューでこのディスクを選んで起動してください。このコンピューターの内蔵ディスクは変更されていません。';
+  String get doneIsolatedBody => '使うには、コンピューターの起動メニューでこのディスクを選んで起動してください。このコンピューターの内蔵ディスクは変更されていません。';
 
   @override
   String get doneVerified => 'すべての設定を確認し、ほかのディスクはすべてまったく変わっていません。';
+
+  @override
+  String get summarySecureBoot => 'セキュアブート';
+
+  @override
+  String summarySecureBootOn(String distro) {
+    return 'オンのままです。初回起動時に一度だけ、最後に表示されるコードで $distro を許可します。';
+  }
+
+  @override
+  String get secureBootTitle => '初回起動時に一度だけ';
+
+  @override
+  String secureBootQueued(String distro) {
+    return 'セキュアブートはオンのままなので、Windows はこれまでどおり起動します。初回起動時に青い画面が一度だけ $distro の鍵の登録を求めます:';
+  }
+
+  @override
+  String get secureBootStepKey => '「Press any key to perform MOK management」と表示されたら、いずれかのキーを押します。';
+
+  @override
+  String get secureBootStepEnroll => '「Enroll MOK」を選び、次に「Continue」と「Yes」を選びます。';
+
+  @override
+  String get secureBootStepCode => 'このコードを入力して Enter キーを押します:';
+
+  @override
+  String get secureBootStepReboot => '「Reboot」を選びます。';
+
+  @override
+  String get secureBootWriteDown => '再起動する前にコードを書き留めてください。コードはここにしか表示されません。';
+
+  @override
+  String get secureBootMissed => '代わりに「Verification failed」と表示された場合は、Enter キーを押して「Enroll MOK」から続けます。';
+
+  @override
+  String get secureBootFromDisk => 'セキュアブートがオンです。初回起動時にコンピューターが「Verification failed」と表示します。Enter キーを押してから:';
+
+  @override
+  String secureBootStepFromDisk(String file) {
+    return '「Enroll key from disk」を選び、ディスクとファイル $file を選びます。';
+  }
+
+  @override
+  String get secureBootStepConfirm => '「Continue」と「Yes」を選び、次に「Reboot」を選びます。';
+
+  @override
+  String secureBootIsolated(String file) {
+    return 'セキュアブートが有効なコンピューターでは、このディスクは初回起動時に一度だけ鍵の登録を求めます: 「Verification failed」のあと Enter キーを押し、「Enroll key from disk」とディスクの最上位にあるファイル $file を選びます。';
+  }
 
   @override
   String get restartNow => '今すぐ再起動';

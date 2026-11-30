@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -72,8 +71,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get alreadyRunningTitle => '安装程序已在运行';
 
   @override
-  String get alreadyRunningBody =>
-      '另一个窗口中正在进行安装。第二个安装程序会干扰它，因此没有启动。如果找不到那个窗口，请等待几分钟；如果仍无变化，请重新启动电脑。';
+  String get alreadyRunningBody => '另一个窗口中正在进行安装。第二个安装程序会干扰它，因此没有启动。如果找不到那个窗口，请等待几分钟；如果仍无变化，请重新启动电脑。';
 
   @override
   String get helperFailedTitle => '无法启动安装程序';
@@ -209,8 +207,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get choiceIsolatedTitle => '使用这块外置磁盘';
 
   @override
-  String get choiceIsolatedDetail =>
-      '系统及其引导程序只写入这块磁盘。这台电脑的内置磁盘和固件设置不会改变，这块磁盘在其他电脑上也能启动。';
+  String get choiceIsolatedDetail => '系统及其引导程序只写入这块磁盘。这台电脑的内置磁盘和固件设置不会改变，这块磁盘在其他电脑上也能启动。';
 
   @override
   String get choiceFreeSpaceTitle => '与现有系统并存安装';
@@ -301,8 +298,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get extraMultimediaTitle => '附加媒体格式';
 
   @override
-  String get extraMultimediaBody =>
-      '在内置视频播放器中播放 H.264、H.265 等受专利保护的视频格式，并可打开 RAR 压缩包。能否在没有许可的情况下使用这些格式，取决于您所在的地区。';
+  String get extraMultimediaBody => '在内置视频播放器中播放 H.264、H.265 等受专利保护的视频格式，并可打开 RAR 压缩包。能否在没有许可的情况下使用这些格式，取决于您所在的地区。';
 
   @override
   String get extraNvidiaCurrentTitle => 'NVIDIA 显卡驱动';
@@ -501,8 +497,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get confirmWindowsThisDisk => '这将删除这块磁盘上安装的 Windows';
 
   @override
-  String get confirmWindowsBootFiles =>
-      '这块磁盘上有一个 EFI 系统分区，其他磁盘上的 Windows 可能从它启动。清除它可能导致那个 Windows 无法启动';
+  String get confirmWindowsBootFiles => '这块磁盘上有一个 EFI 系统分区，其他磁盘上的 Windows 可能从它启动。清除它可能导致那个 Windows 无法启动';
 
   @override
   String confirmPartition(String partition) {
@@ -516,8 +511,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notesTitle => '注意事项';
 
   @override
-  String get noteBitlockerPresent =>
-      '请准备好您的 BitLocker 恢复密钥。当安全启动等固件设置改变时，Windows 会要求输入它。';
+  String get noteBitlockerPresent => '请准备好您的 BitLocker 恢复密钥。当安全启动等固件设置改变时，Windows 会要求输入它。';
 
   @override
   String noteBitlockerNoChainload(String distro) {
@@ -534,8 +528,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noteWindowsWouldBeDestroyed => '请确认可以删除这块磁盘上的 Windows。';
 
   @override
-  String get noteWindowsBootAtRisk =>
-      '其他磁盘上的 Windows 可能从这块磁盘的 EFI 系统分区启动。清除这块磁盘可能导致那个 Windows 无法启动；请确认这没有问题。';
+  String get noteWindowsBootAtRisk => '其他磁盘上的 Windows 可能从这块磁盘的 EFI 系统分区启动。清除这块磁盘可能导致那个 Windows 无法启动；请确认这没有问题。';
 
   @override
   String get noteTargetMounted => '桌面已打开这块磁盘。写入任何内容之前会将其关闭。';
@@ -675,6 +668,56 @@ class AppLocalizationsZh extends AppLocalizations {
   String get doneVerified => '每项设置都已检查，其他所有磁盘与之前完全一样。';
 
   @override
+  String get summarySecureBoot => '安全启动';
+
+  @override
+  String summarySecureBootOn(String distro) {
+    return '保持开启。首次启动时，用安装结束时显示的代码允许 $distro 一次。';
+  }
+
+  @override
+  String get secureBootTitle => '仅一次，在首次启动时';
+
+  @override
+  String secureBootQueued(String distro) {
+    return '安全启动保持开启，因此 Windows 照常启动。首次启动时，蓝色屏幕会请求一次登记 $distro 的密钥：';
+  }
+
+  @override
+  String get secureBootStepKey => '出现“Press any key to perform MOK management”时，按任意键。';
+
+  @override
+  String get secureBootStepEnroll => '选择“Enroll MOK”，然后选择“Continue”和“Yes”。';
+
+  @override
+  String get secureBootStepCode => '输入此代码并按回车键：';
+
+  @override
+  String get secureBootStepReboot => '选择“Reboot”。';
+
+  @override
+  String get secureBootWriteDown => '重启前请记下此代码。它只在这里显示。';
+
+  @override
+  String get secureBootMissed => '如果电脑改为显示“Verification failed”，请按回车键，然后从“Enroll MOK”继续。';
+
+  @override
+  String get secureBootFromDisk => '安全启动已开启。首次启动时电脑会显示“Verification failed”。按回车键，然后：';
+
+  @override
+  String secureBootStepFromDisk(String file) {
+    return '选择“Enroll key from disk”，再选择磁盘和文件 $file。';
+  }
+
+  @override
+  String get secureBootStepConfirm => '选择“Continue”和“Yes”，然后选择“Reboot”。';
+
+  @override
+  String secureBootIsolated(String file) {
+    return '在开启安全启动的电脑上，此磁盘首次启动时会请求一次登记其密钥：出现“Verification failed”后按回车键，选择“Enroll key from disk”以及磁盘最上层的文件 $file。';
+  }
+
+  @override
   String get restartNow => '立即重新启动';
 
   @override
@@ -744,7 +787,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
 class AppLocalizationsZhTw extends AppLocalizationsZh {
-  AppLocalizationsZhTw() : super('zh_TW');
+  AppLocalizationsZhTw(): super('zh_TW');
 
   @override
   String appTitle(String distro) {
@@ -809,8 +852,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get alreadyRunningTitle => '安裝程式已在執行';
 
   @override
-  String get alreadyRunningBody =>
-      '另一個視窗中正在進行安裝。第二個安裝程式會干擾它，因此沒有啟動。如果找不到那個視窗，請等待幾分鐘；如果仍沒有變化，請重新啟動電腦。';
+  String get alreadyRunningBody => '另一個視窗中正在進行安裝。第二個安裝程式會干擾它，因此沒有啟動。如果找不到那個視窗，請等待幾分鐘；如果仍沒有變化，請重新啟動電腦。';
 
   @override
   String get helperFailedTitle => '無法啟動安裝程式';
@@ -946,8 +988,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get choiceIsolatedTitle => '使用這顆外接磁碟';
 
   @override
-  String get choiceIsolatedDetail =>
-      '系統與其開機載入程式只會寫入這顆磁碟。這台電腦的內建磁碟與韌體設定不會改變，這顆磁碟在其他電腦上也能開機。';
+  String get choiceIsolatedDetail => '系統與其開機載入程式只會寫入這顆磁碟。這台電腦的內建磁碟與韌體設定不會改變，這顆磁碟在其他電腦上也能開機。';
 
   @override
   String get choiceFreeSpaceTitle => '與現有系統並存安裝';
@@ -1038,8 +1079,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get extraMultimediaTitle => '附加媒體格式';
 
   @override
-  String get extraMultimediaBody =>
-      '讓內建影片播放器播放 H.264、H.265 與其他受專利保護的影片格式，並能開啟 RAR 封存檔。能否在沒有授權的情況下使用這些格式，取決於您所在的地區。';
+  String get extraMultimediaBody => '讓內建影片播放器播放 H.264、H.265 與其他受專利保護的影片格式，並能開啟 RAR 封存檔。能否在沒有授權的情況下使用這些格式，取決於您所在的地區。';
 
   @override
   String get extraNvidiaCurrentTitle => 'NVIDIA 顯示卡驅動程式';
@@ -1238,8 +1278,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get confirmWindowsThisDisk => '這會刪除這顆磁碟上安裝的 Windows';
 
   @override
-  String get confirmWindowsBootFiles =>
-      '這顆磁碟上有一個 EFI 系統分割區，其他磁碟上的 Windows 可能從它開機。清除它可能導致那個 Windows 無法開機';
+  String get confirmWindowsBootFiles => '這顆磁碟上有一個 EFI 系統分割區，其他磁碟上的 Windows 可能從它開機。清除它可能導致那個 Windows 無法開機';
 
   @override
   String confirmPartition(String partition) {
@@ -1253,8 +1292,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get notesTitle => '注意事項';
 
   @override
-  String get noteBitlockerPresent =>
-      '請準備好您的 BitLocker 復原金鑰。當安全開機等韌體設定改變時，Windows 會要求輸入它。';
+  String get noteBitlockerPresent => '請準備好您的 BitLocker 復原金鑰。當安全開機等韌體設定改變時，Windows 會要求輸入它。';
 
   @override
   String noteBitlockerNoChainload(String distro) {
@@ -1271,8 +1309,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get noteWindowsWouldBeDestroyed => '請確認可以刪除這顆磁碟上的 Windows。';
 
   @override
-  String get noteWindowsBootAtRisk =>
-      '其他磁碟上的 Windows 可能從這顆磁碟的 EFI 系統分割區開機。清除這顆磁碟可能導致那個 Windows 無法開機；請確認這沒有問題。';
+  String get noteWindowsBootAtRisk => '其他磁碟上的 Windows 可能從這顆磁碟的 EFI 系統分割區開機。清除這顆磁碟可能導致那個 Windows 無法開機；請確認這沒有問題。';
 
   @override
   String get noteTargetMounted => '桌面已開啟這顆磁碟。寫入任何內容之前會將其關閉。';
@@ -1410,6 +1447,56 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get doneVerified => '每項設定都已檢查，其他所有磁碟與之前完全一樣。';
+
+  @override
+  String get summarySecureBoot => '安全開機';
+
+  @override
+  String summarySecureBootOn(String distro) {
+    return '保持開啟。首次開機時，以安裝結束時顯示的代碼允許 $distro 一次。';
+  }
+
+  @override
+  String get secureBootTitle => '只需一次，在首次開機時';
+
+  @override
+  String secureBootQueued(String distro) {
+    return '安全開機保持開啟，因此 Windows 照常開機。首次開機時，藍色畫面會要求一次登錄 $distro 的金鑰：';
+  }
+
+  @override
+  String get secureBootStepKey => '出現「Press any key to perform MOK management」時，按任意鍵。';
+
+  @override
+  String get secureBootStepEnroll => '選擇「Enroll MOK」，再選擇「Continue」和「Yes」。';
+
+  @override
+  String get secureBootStepCode => '輸入此代碼並按 Enter 鍵：';
+
+  @override
+  String get secureBootStepReboot => '選擇「Reboot」。';
+
+  @override
+  String get secureBootWriteDown => '重新開機前請記下此代碼。它只在這裡顯示。';
+
+  @override
+  String get secureBootMissed => '如果電腦改為顯示「Verification failed」，請按 Enter 鍵，再從「Enroll MOK」繼續。';
+
+  @override
+  String get secureBootFromDisk => '安全開機已開啟。首次開機時電腦會顯示「Verification failed」。按 Enter 鍵，然後：';
+
+  @override
+  String secureBootStepFromDisk(String file) {
+    return '選擇「Enroll key from disk」，再選擇磁碟和檔案 $file。';
+  }
+
+  @override
+  String get secureBootStepConfirm => '選擇「Continue」和「Yes」，再選擇「Reboot」。';
+
+  @override
+  String secureBootIsolated(String file) {
+    return '在開啟安全開機的電腦上，此磁碟首次開機時會要求一次登錄其金鑰：出現「Verification failed」後按 Enter 鍵，選擇「Enroll key from disk」以及磁碟最上層的檔案 $file。';
+  }
 
   @override
   String get restartNow => '立即重新啟動';

@@ -49,6 +49,22 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # The ISO's boot chain is signed for Secure Boot. Without a key in the
+      # repository's secrets, build.sh makes one for this run only: an ISO
+      # built that way is for testing, every computer has to enrol its key.
+      - name: Secure Boot signing key
+        env:
+          DB_KEY: ${{ secrets.SECUREBOOT_DB_KEY }}
+          DB_CRT: ${{ secrets.SECUREBOOT_DB_CRT }}
+        run: |
+          if [ -n "$DB_KEY" ] && [ -n "$DB_CRT" ]; then
+            dir="$HOME/.local/share/oboro-secureboot"
+            install -d -m 0700 "$dir"
+            printf '%s\n' "$DB_KEY" > "$dir/db.key"
+            printf '%s\n' "$DB_CRT" > "$dir/db.crt"
+            chmod 0600 "$dir/db.key"
+          fi
+
       - name: Build ISO
         env:
           SNAPSHOT: ${{ inputs.snapshot }}
@@ -61,6 +77,12 @@ jobs:
 
       - name: Boot test (UEFI)
         run: scripts/test-qemu.sh --timeout 900
+
+      # Secure Boot on with Microsoft's keys, as PCs are sold: the ISO's key
+      # is enrolled in MokManager first, then the live system must come up
+      # with Secure Boot still on.
+      - name: Boot test (Secure Boot)
+        run: scripts/test-qemu.sh --secure-boot --timeout 900
 
       # Each run installs in a VM next to a simulated Windows disk with
       # BitLocker and fails if that disk is not what it was afterwards.

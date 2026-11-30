@@ -26,6 +26,7 @@ scenario=${wanted%%+*}
 extras=""
 case "$wanted" in *+*) extras=${wanted#*+} ;; esac
 say "START scenario=${scenario:-missing} extras=${extras:-none} system=${system:-default}"
+[ -d /sys/firmware/efi ] && say "FIRMWARE-KEYS $(/usr/libexec/distro/firmware-keys)"
 
 find_disk() { # <serial>
     local link
@@ -139,6 +140,8 @@ while True:
             print(f"PROGRESS {percent}% {event['step']} {event.get('detail', '')}")
     elif event.get("event") == "finished":
         if event["ok"]:
+            # The harness needs the code for MokManager at the first start.
+            print(f"SECUREBOOT {json.dumps(event.get('secure_boot'))}")
             print("RESULT PASS installation finished and verified")
         else:
             print(f"RESULT FAIL in step {event['step']}: " + event["message"].replace("\n", " | "))

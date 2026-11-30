@@ -193,6 +193,16 @@ RUN --mount=type=cache,target=/var/cache/binhost \
     --mount=type=cache,target=/var/cache/distfiles \
     MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-audio
 
+# --- Secure Boot: shim, signed by Microsoft, and the tools that sign GRUB and
+# kernels with this computer's key and ask shim to enrol it. The installer
+# sets them up (see usr/libexec/distro/secureboot), the ISO build uses them
+# too (isotools). ------------------------------------------------------------
+COPY build/portage/sets/distro-secureboot /etc/portage/sets/distro-secureboot
+RUN --mount=type=cache,target=/var/cache/binhost \
+    --mount=type=cache,target=/var/cache/distfiles \
+    MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-secureboot \
+    && test -f /usr/share/shim/BOOTX64.EFI && test -f /usr/share/shim/mmx64.efi
+
 # ---------------------------------------------------------------------------
 # rootfs: exactly what ends up in the squashfs of the ISO
 # ---------------------------------------------------------------------------
@@ -229,6 +239,7 @@ RUN --mount=type=cache,target=/var/cache/distfiles \
 FROM packages AS isotools
 ARG JOBS=4
 COPY build/portage/sets/distro-isotools /etc/portage/sets/distro-isotools
+COPY build/portage/sets/distro-secureboot /etc/portage/sets/distro-secureboot
 RUN --mount=type=cache,target=/var/cache/binhost \
     --mount=type=cache,target=/var/cache/distfiles \
-    MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-isotools
+    MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-isotools @distro-secureboot

@@ -26,6 +26,7 @@ Early. The table says what exists and how far it has been verified.
 | CI workflow (`.github/workflows/build-iso.yml`) | Written, never run |
 | Updater (`updater/`) | Works in a VM: finds and installs updates, resumes after a power cut, restore points can be started and kept. See below |
 | NVIDIA driver and media formats from the medium | Install and are checked in a VM; the driver has never driven a real card |
+| Secure Boot | Stays on: the ISO and installed systems start through shim, signed by Microsoft. In VMs with Secure Boot on and Microsoft's keys: the live system and an installation in each of the three ways start, and the firmware's keys stay unchanged. See below |
 
 Everything has only been run in virtual machines, never on real hardware.
 
@@ -41,6 +42,10 @@ scripts/test-qemu.sh         # boot the ISO headless, pass or fail
 scripts/test-qemu.sh --gui   # boot the ISO in a window
 scripts/test-qemu.sh --bios --usb   # legacy BIOS, ISO presented as a USB stick
 scripts/test-install.sh isolated     # install unattended and verify (also: whole-disk, alongside)
+scripts/test-qemu.sh --secure-boot   # Secure Boot on, Microsoft's keys: the ISO's key is enrolled first
+scripts/test-install.sh isolated --secure-boot   # the same for each way of installing
+scripts/make-windows-vm.sh ~/Downloads/<Windows 11 ISO>   # a real Windows with BitLocker, once
+scripts/test-dualboot.sh             # Oboro OS next to it, Secure Boot on; Windows must start unasked
 scripts/try-installer.sh     # try the installer by hand against simulated disks
 scripts/test-update.sh       # updater: power cut in mid-update, resume, restore point
 scripts/test-pkg.sh          # .deb/.rpm installer: real packages from Debian and Fedora
@@ -62,6 +67,13 @@ any disk:
 ```sh
 installer/app/build/linux/x64/release/bundle/oboro-installer --demo installer/app/test/fixtures
 ```
+
+The ISO's boot chain is signed with a key of the builder's (see Secure Boot
+below). The first build makes it in `~/.local/share/oboro-secureboot`
+(`SECUREBOOT_DIR` to keep it elsewhere); keep it, and keep it secret: every
+computer that has started an ISO signed with it trusts it. Images are tagged
+`latest`; `IMAGE_TAG=x build/build.sh` builds a second checkout next to the
+first without taking its images.
 
 Almost every package comes as a signed binary from the official Gentoo binary
 package host; about a dozen are compiled. A first build takes roughly an hour
@@ -219,6 +231,42 @@ and `@home`, zstd compression) with GRUB as boot loader.
   Shell starts IBus with it; Super+Space switches. The keyboard page and the
   summary say which one is set up.
 
+### Secure Boot
+
+Secure Boot stays on. Switching it off is what most Linux installers ask for,
+and on a computer with BitLocker it makes Windows ask for its recovery key at
+its next start; without the key, Windows' files are lost to the user. So
+neither the live system nor an installed one needs it off, and the installer
+never changes a firmware setting or the firmware's own keys.
+
+- **The chain.** The firmware starts shim, which Microsoft signed (Fedora's
+  build, `sys-boot/shim`; it carries Microsoft's 2011 and 2023 signatures).
+  shim starts GRUB only if it is signed by a key in its own list, the Machine
+  Owner Keys (MOK), and GRUB has shim check the kernel the same way. GRUB is
+  built with every module it needs, since with Secure Boot on it may load none
+  from disk, and with SBAT data that says which generation of GRUB's security
+  fixes it carries ([`usr/share/oboro-secureboot`](build/rootfs-overlay/usr/share/oboro-secureboot)).
+- **The live system** is signed with the builder's key. A computer meets it
+  once: shim says "Verification failed", MokManager opens, and "Enroll key
+  from disk" finds `ENROLL_THIS_KEY_IN_MOKMANAGER.cer` at the top of the boot
+  image. Then the ISO starts on that computer from then on.
+- **An installed system** signs with a key of its own, made during the
+  installation ([`secureboot`](build/rootfs-overlay/usr/libexec/distro/secureboot)):
+  its GRUB, and its kernels, now and whenever one is installed or updated (a
+  `kernel-install` plugin, and the updater renews GRUB and shim on the ESP
+  when their packages change). With Secure Boot on, the installer asks shim
+  to enrol that key at the next start (`mokutil --import`) and shows an
+  eight-digit code; at the first start MokManager asks for it, once. Digits,
+  because MokManager reads the keyboard as a US keyboard. The code is in no
+  file and no log.
+- **An external disk** asks the firmware for nothing, as before: its key lies
+  at the top of its ESP and is enrolled from there by whichever computer with
+  Secure Boot starts it first.
+- **What Windows sees.** The firmware's keys (PK, KEK, db, dbx) are not
+  touched: shim's list is a variable of shim's own, which the firmware does
+  not measure into what BitLocker seals its key to (PCR 7 and 11). Windows is
+  still started by the firmware, from its own boot entry, as before.
+
 ### Safety rules
 
 In none of these may a system that is already installed break unless the user
@@ -268,7 +316,13 @@ them out.
 10. **The result is checked before the installer reports success.** Every
     partition that was to be kept must have the same position, size, type and
     identifier as before, and after an isolated installation the firmware's
-    boot entries must be unchanged.
+    boot entries must be unchanged. On UEFI the boot chain is read back too:
+    shim is the one Microsoft signed, GRUB and every kernel verify against the
+    installed system's key, there is no fallback loader (it would write boot
+    entries), and with Secure Boot on the key waits for its enrolment.
+11. **Secure Boot is never switched off, and the firmware's keys are never
+    changed.** Only shim's own list gains a key, and only at the next start,
+    by the person at the computer.
 
 ### How this is tested
 
@@ -285,6 +339,29 @@ with a snapshot taken before:
 | External disk, with media formats and the current NVIDIA driver | every byte identical | boots on a VM with fresh firmware and no other disk |
 | Whole second disk, with the 580 series NVIDIA driver | every byte identical | boots through its firmware entry |
 | Next to Windows | partitions byte-identical, every existing ESP file identical, one new partition, new files only under `EFI/oboro` | boots through its firmware entry |
+
+With `--secure-boot` the same tests run on firmware with Secure Boot on and
+Microsoft's keys enrolled, as PCs are sold, and with the steps a person takes
+at the screen: the ISO's key is enrolled in MokManager ("Enroll key from
+disk", [`vm-mokmanager.py`](scripts/vm-mokmanager.py) reads the firmware's
+screen from the serial port and presses the keys), the installation runs,
+and at the next start the installed system's key is enrolled with the code
+the installer showed. An isolated installation is then started on fresh
+firmware, which enrols the key from the disk. The installed system's
+self-test checks that Secure Boot is still on, that PK, KEK, db and dbx are
+byte for byte what they were before, that its key is in shim's list, that
+the kernel that runs is signed with it, and that the NVIDIA module is
+accepted. All three ways pass, as does the live system.
+
+`scripts/test-dualboot.sh` goes one step further, against a real Windows 11
+that `scripts/make-windows-vm.sh` installs from Microsoft's evaluation ISO:
+Secure Boot, a TPM, BitLocker sealed to it, C: shrunk to make room. It
+installs Oboro OS next to it, starts both in turn, and fails if Windows does
+not come up by itself. It has not passed yet: Windows 11 24H2 encrypts C: on
+its own during setup ("device encryption", protection off until the key is
+backed up), and the setup script cannot yet turn that into BitLocker sealed
+to the TPM. Until it does, Windows' side is checked with the simulated disk
+above only.
 
 The unattended test talks to the installer's helper exactly the way the
 window does, with the same requests and the same checks; only the clicks are
@@ -314,8 +391,15 @@ Known limits:
 
 - Whole-disk and external installations need a disk of at least 20 GiB.
   Installing next to what is there needs a GPT disk.
-- The ISO is not signed for Secure Boot. Turning Secure Boot off on a machine
-  with BitLocker makes Windows ask for the recovery key at its next start.
+- With Secure Boot on, the first start asks once to enrol a key in
+  MokManager, for the ISO and again for an installed system. That is what
+  starting a system not signed by Microsoft takes without switching Secure
+  Boot off.
+- Some PCs sold as "Secured-core" do not trust Microsoft's third-party CA,
+  which signs shim, until it is allowed in the firmware's settings. There the
+  ISO does not start with Secure Boot on.
+- The ISO's key belongs to whoever built it: an ISO built elsewhere is
+  enrolled again.
 - The installed system keeps the time in the computer's hardware clock as UTC,
   as Linux expects. Windows expects local time there. After installing next to
   Windows, Windows can show the wrong time until it synchronises its clock. It
@@ -328,7 +412,10 @@ Known limits:
 - The NVIDIA driver is tested as far as a VM allows: it installs, its kernel
   module is built for the installed kernel, the open-source driver is kept
   from loading, and the system still boots. No NVIDIA card was involved. With
-  Secure Boot on, its unsigned kernel module would not load.
+  Secure Boot on the kernel loads only signed modules: the installer signs
+  the driver's with the computer's key, Portage signs every rebuild of it, and
+  in the VM the kernel accepts it (it stops at "No such device", not at the
+  signature).
 - The live session itself always uses the open-source graphics driver.
 - Microsoft's core fonts are not among the media extras: their licence does
   not allow shipping them on the ISO.
@@ -613,7 +700,6 @@ their own, which takes the image and its `.sha256` from `out/` here.
 - A package server of our own with tested snapshots, so that an update has
   been installed and booted in a VM before any user is offered it.
 - A notification when updates are found.
-- Secure Boot support.
 - The compatibility environments in the Updates window, beside the system's
   own updates.
 
@@ -645,6 +731,10 @@ scroll/gui/             the "Scrolling" window (GTK 4)
 scroll/tests/           unit tests
 scripts/test-qemu.sh    boot test
 scripts/test-install.sh installation tests against a simulated Windows disk
+scripts/make-windows-vm.sh  a real Windows 11 with BitLocker, TPM and Secure Boot, for:
+scripts/test-dualboot.sh    Oboro OS next to it; Windows must start without its recovery key
+scripts/windows/        unattended Windows setup and its reports on the serial port
+scripts/vm-mokmanager.py  works MokManager in a test VM the way a person does
 scripts/try-installer.sh  the same VM with a window, for trying by hand
 scripts/flutter.sh      Flutter for the installer's window, in the build's container
 scripts/image-data.sh   the live system's locale, keyboard and zone data for the tests

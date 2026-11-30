@@ -24,7 +24,7 @@ cd "$(dirname "$0")/.."
 
 in_tools() {
     podman run --rm --network=none --security-opt label=disable --volume "$PWD:/repo" \
-        --workdir /repo "localhost/${DISTRO_ID}-isotools:latest" "$@"
+        --workdir /repo "localhost/${DISTRO_ID}-isotools:${IMAGE_TAG:-latest}" "$@"
 }
 
 headless=0 autostart=0 dev=0 check=0 fake_gpu=""

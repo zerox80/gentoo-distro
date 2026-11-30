@@ -24,6 +24,15 @@
 #           Japanese (ja_JP.UTF-8,jp,,Asia/Tokyo), Chinese or Korean also get
 #           their input method, which the self-test checks too.
 #           The installed system's self-test checks every one of them.
+#   --secure-boot
+#           UEFI with Secure Boot on and Microsoft's keys enrolled, as PCs are
+#           sold. The ISO's key is enrolled in MokManager first, the way a
+#           person does it; after the installation the installed system's key
+#           is enrolled with the code the installer showed (from the disk, for
+#           an isolated installation on a computer that has never seen it).
+#           The installed system's self-test then checks that Secure Boot is
+#           still on, that the firmware's keys are what they were, and that
+#           its kernel is signed with its own key.
 #   --dev   lay the working tree's installer and system files over the ones on
 #           the ISO, for the installation and again for the installed system's
 #           self-test, to try a change without rebuilding. A result with --dev says
@@ -43,18 +52,19 @@ cd "$(dirname "$0")/.."
 . ./distro.conf
 . scripts/vm.sh
 
-scenario="" dev=0 extras="" system=""
+scenario="" dev=0 extras="" system="" firmware=uefi
 while [ $# -gt 0 ]; do
     case "$1" in
         isolated|whole-disk|alongside) scenario=$1 ;;
         --extras) extras=$2; shift ;;
         --system) system=$2; shift ;;
         --dev) dev=1 ;;
+        --secure-boot) firmware=secure-boot ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
     shift
 done
-[ -n "$scenario" ] || { sed -n '2,37p' "$0" >&2; exit 2; }
+[ -n "$scenario" ] || { sed -n '2,47p' "$0" >&2; exit 2; }
 if [ -z "$system" ]; then
     case "$scenario" in
         isolated)   system="de_DE.UTF-8,de,nodeadkeys,Europe/Berlin" ;;
@@ -65,7 +75,7 @@ fi
 
 iso=${ISO:-out/${DISTRO_ID}-${DISTRO_VERSION}-amd64.iso}
 [ -f "$iso" ] || { echo "ISO not found: $iso (run build/build.sh first)" >&2; exit 2; }
-tools_image="localhost/${DISTRO_ID}-isotools:latest"
+tools_image="localhost/${DISTRO_ID}-isotools:${IMAGE_TAG:-latest}"
 work=out/install-$scenario
 
 # sfdisk, mkfs.vfat and mtools come from the ISO tools image, not the host.
@@ -103,8 +113,8 @@ in_tools python3 scripts/verify-windows-disk.py snapshot "$work/windows.img" "$w
 [ "$scenario" = alongside ] || truncate -s 32G "$work/target.img"
 
 # --- 1. install -------------------------------------------------------------
-echo ">>> [$scenario] installing from $iso${extras:+ with $extras} as $system"
-vm_args "$work" uefi
+echo ">>> [$scenario] installing from $iso${extras:+ with $extras} as $system$([ "$firmware" != secure-boot ] || echo ", Secure Boot on")"
+vm_args "$work" "$firmware"
 VM_ARGS+=(-name "${DISTRO_ID}-install-$scenario"
           -drive "if=none,id=live,media=cdrom,readonly=on,file=$iso"
           -device ide-cd,drive=live,bootindex=1)
@@ -117,8 +127,17 @@ if [ "$dev" = 1 ]; then
     echo "    development overlay applied: this run does not test the ISO as built"
 fi
 vm_start "$work"
+if [ "$firmware" = secure-boot ]; then
+    echo "    enrolling the ISO's key in MokManager"
+    scripts/vm-mokmanager.py "$work" enroll-from-disk OBORO_BOOT ENROLL_THIS_KEY_IN_MOKMANAGER.cer ||
+        { vm_screenshot "$work" mokmanager; echo "    MokManager failed (see $work)"; exit 1; }
+fi
 vm_wait "$work" 2700 DISTRO-INSTALLTEST
 vm_report "$work" DISTRO-INSTALLTEST | sed 's/^/    /'
+firmware_keys=$(grep -a 'DISTRO-INSTALLTEST: FIRMWARE-KEYS' "$work/serial.log" | tail -n1 |
+    sed 's/.*FIRMWARE-KEYS //' | tr -d '\r')
+secure_boot=$(grep -a 'DISTRO-INSTALLTEST: SECUREBOOT' "$work/serial.log" | tail -n1 |
+    sed 's/.*SECUREBOOT //' | tr -d '\r')
 vm_screenshot "$work" install
 for _ in $(seq 1 45); do vm_running || break; sleep 2; done   # let it power off
 vm_stop
@@ -135,14 +154,26 @@ echo ">>> [$scenario] booting the installed system"
 # An isolated installation must boot on a machine that has never seen it:
 # fresh firmware variables and no other disk.
 [ "$scenario" != isolated ] || rm -f "$work/OVMF_VARS.fd"
-vm_args "$work" uefi
+vm_args "$work" "$firmware"
 VM_ARGS+=(-name "${DISTRO_ID}-installed-$scenario")
 [ "$scenario" = isolated ] || add_windows
 [ "$scenario" = alongside ] || add_target
 vm_credential distro.selftest tester
 vm_credential distro.expect "$system"
 if [ "$dev" = 1 ]; then vm_overlay "$work"; fi
+[ "$firmware" != secure-boot ] || vm_credential distro.secureboot "${firmware_keys:-on}"
 vm_start "$work"
+if [ "$firmware" = secure-boot ]; then
+    if [ "$scenario" = isolated ]; then
+        echo "    a computer that has never seen the disk: its key is enrolled from the disk"
+        scripts/vm-mokmanager.py "$work" enroll-from-disk OBORO_EFI ENROLL_THIS_KEY_IN_MOKMANAGER.cer
+    else
+        code=$(python3 -c 'import json, sys; print((json.loads(sys.argv[1] or "{}") or {}).get("code", ""))' "$secure_boot")
+        [ -n "$code" ] || { echo "    the installer queued no key for enrolment: $secure_boot"; exit 1; }
+        echo "    enrolling the installed system's key with the code the installer showed"
+        scripts/vm-mokmanager.py "$work" enroll-mok "$code"
+    fi || { vm_screenshot "$work" mokmanager; echo "    MokManager failed (see $work)"; exit 1; }
+fi
 vm_wait "$work" 600 DISTRO-SELFTEST
 [ "$VM_RESULT" != pass ] || sleep 12
 vm_screenshot "$work" installed

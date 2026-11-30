@@ -6,6 +6,14 @@ here rather than left to defaults:
 * writing to an ESP on a disk that is not the target,
 * overwriting the shared fallback loader ``EFI/BOOT/BOOTX64.EFI``,
 * chain-loading a BitLocker-protected Windows from our boot menu.
+
+A fourth one is asking the user to switch Secure Boot off: that alone makes a
+BitLocker Windows ask for its recovery key. So on UEFI the system always starts
+through shim, which Microsoft signed and every PC with Secure Boot accepts.
+shim starts a GRUB that this machine signs with a key of its own, and that key
+is enrolled in shim's list (MOK) once, at the first start, by the person at the
+computer. Secure Boot, the firmware's keys and Windows' boot files stay as
+they are.
 """
 from __future__ import annotations
 
@@ -15,13 +23,32 @@ from .inventory import Inventory
 from .policy import Firmware, InstallRequest, SafetyViolation, Scenario
 
 
+# Puts shim, MokManager and a GRUB signed with this machine's key on the ESP,
+# and signs the kernels. Writes no firmware variable. See
+# build/rootfs-overlay/usr/libexec/distro/secureboot.
+SECUREBOOT_TOOL = "/usr/libexec/distro/secureboot"
+# What shim is called in a directory of its own; in the removable media path
+# it is EFI/BOOT/BOOTX64.EFI.
+SHIM_NAME = "shimx64.efi"
+
+
 @dataclass(frozen=True)
 class BootloaderPlan:
+    # The one call, inside the installed system, that installs the boot loader.
     argv: tuple[str, ...]
     writes_firmware_entry: bool
     # Whether os-prober may add other systems to the boot menu.
     probe_other_systems: bool
     notes: tuple[str, ...] = ()
+    # UEFI: the firmware's path of what the boot entry starts (shim), when
+    # one is written.
+    loader: str = ""
+    # UEFI: where shim and GRUB go, relative to the ESP.
+    loader_directory: str = ""
+    # Ask shim to enrol this machine's key at the next start (mokutil
+    # --import). Only with Secure Boot on, and never in isolated mode: the
+    # request is a firmware variable.
+    enrol_key: bool = False
 
 
 def plan_grub_install(
@@ -32,13 +59,15 @@ def plan_grub_install(
     esp_mountpoint: str,
     boot_directory: str,
     bootloader_id: str,
+    secure_boot: bool = False,
 ) -> BootloaderPlan:
-    """Build the one ``grub-install`` call for this installation.
+    """Plan the installation of the boot loader.
 
     ``inv`` must be a fresh scan taken *after* partitioning, so that a newly
     created ESP is known. ``esp_device`` is the partition mounted at
     ``esp_mountpoint`` inside the target system. For BIOS it is ignored and
-    GRUB goes to the target disk."""
+    GRUB goes to the target disk. ``secure_boot`` says whether this computer
+    was started with Secure Boot on."""
     target = inv.disk(req.target_disk)
     if target is None:
         raise SafetyViolation(f"{req.target_disk} is not a disk")
@@ -73,28 +102,36 @@ def plan_grub_install(
             f"{target.path}; the boot loader never goes to another disk"
         )
 
-    argv = [
-        "grub-install",
-        "--target=x86_64-efi",
-        f"--efi-directory={esp_mountpoint}",
-        f"--boot-directory={boot_directory}",
-    ]
+    argv = [SECUREBOOT_TOOL, "install", f"--esp={esp_mountpoint}"]
     if req.scenario is Scenario.ISOLATED:
         # The disk carries its own ESP. The fallback path makes it bootable on
         # any machine from the firmware boot menu, and no boot entry is stored
-        # in this computer's firmware.
-        argv += ["--removable", "--no-nvram"]
-        writes_entry = False
+        # in this computer's firmware. Nor is a key enrolment requested: the
+        # key is enrolled from the disk itself at its first start with Secure
+        # Boot on (it lies on the ESP for that).
+        argv.append("--removable")
         notes.append("boot from the firmware boot menu; no boot entry is created")
-    else:
-        # Own directory on the ESP, own firmware entry. The fallback loader and
-        # everything under EFI/Microsoft stay exactly as they are.
-        argv.append(f"--bootloader-id={bootloader_id}")
-        writes_entry = True
+        return BootloaderPlan(
+            argv=tuple(argv),
+            writes_firmware_entry=False,
+            probe_other_systems=probe,
+            notes=tuple(notes),
+            loader_directory="EFI/BOOT",
+        )
 
+    # Own directory on the ESP, own firmware entry. The fallback loader and
+    # everything under EFI/Microsoft stay exactly as they are.
+    if not bootloader_id or bootloader_id.upper() in ("BOOT", "MICROSOFT") or "/" in bootloader_id:
+        raise SafetyViolation(f"{bootloader_id!r} is not a directory of our own on the ESP")
+    argv.append(f"--id={bootloader_id}")
+    if secure_boot:
+        notes.append("the key of this machine is enrolled at the next start")
     return BootloaderPlan(
         argv=tuple(argv),
-        writes_firmware_entry=writes_entry,
+        writes_firmware_entry=True,
         probe_other_systems=probe,
         notes=tuple(notes),
+        loader=f"\\EFI\\{bootloader_id}\\{SHIM_NAME}",
+        loader_directory=f"EFI/{bootloader_id}",
+        enrol_key=secure_boot,
     )

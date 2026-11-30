@@ -10,7 +10,13 @@
 #
 # Environment: JOBS (parallel build jobs), OUT (output directory),
 #              SQUASHFS_LEVEL (zstd level 1-22, lower is faster; default 6,
-#              use 15 for a release).
+#              use 15 for a release),
+#              SECUREBOOT_DIR (the key the ISO's boot chain is signed with,
+#              default ~/.local/share/<distro id>-secureboot; made on the
+#              first build),
+#              IMAGE_TAG (tag of the images built, default "latest"; another
+#              one lets a second checkout build at the same time without
+#              taking the first one's images).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -62,9 +68,11 @@ esac
 
 JOBS=${JOBS:-$(nproc)}
 OUT=${OUT:-$PWD/out}
-rootfs_image="localhost/${DISTRO_ID}-rootfs:latest"
-extras_image="localhost/${DISTRO_ID}-extras:latest"
-tools_image="localhost/${DISTRO_ID}-isotools:latest"
+IMAGE_TAG=${IMAGE_TAG:-latest}
+rootfs_image="localhost/${DISTRO_ID}-rootfs:$IMAGE_TAG"
+extras_image="localhost/${DISTRO_ID}-extras:$IMAGE_TAG"
+tools_image="localhost/${DISTRO_ID}-isotools:$IMAGE_TAG"
+SECUREBOOT_DIR=${SECUREBOOT_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/${DISTRO_ID}-secureboot}
 
 build_stage() { # <stage> <tag>
     podman build "$pull" --target "$1" --tag "$2" \
@@ -87,6 +95,25 @@ build_stage extras "$extras_image"
 echo ">>> ISO tools image"
 build_stage isotools "$tools_image"
 
+# The key the ISO's boot chain is signed with. Every computer that starts the
+# ISO with Secure Boot on enrols its certificate once (see make-iso.sh), so it
+# is made once and kept: an ISO signed with a new key asks again.
+if [ ! -f "$SECUREBOOT_DIR/db.key" ] || [ ! -f "$SECUREBOOT_DIR/db.crt" ]; then
+    echo ">>> Secure Boot signing key"
+    mkdir -p "$SECUREBOOT_DIR"
+    chmod 0700 "$SECUREBOOT_DIR"
+    podman run --rm --network=none --security-opt label=disable \
+        --volume "$SECUREBOOT_DIR:/sb" "$tools_image" \
+        openssl req -new -x509 -newkey rsa:2048 -nodes -sha256 -days 36500 \
+            -subj "/CN=$DISTRO_NAME Secure Boot signing key/" \
+            -addext "basicConstraints=critical,CA:FALSE" \
+            -addext "keyUsage=digitalSignature" \
+            -addext "extendedKeyUsage=codeSigning" \
+            -keyout /sb/db.key -out /sb/db.crt 2>/dev/null
+    chmod 0600 "$SECUREBOOT_DIR/db.key"
+    echo "    made in $SECUREBOOT_DIR; keep it, and keep it secret"
+fi
+
 echo ">>> ISO"
 mkdir -p "$OUT"
 # The rootfs image is mounted with a throwaway writable layer, so the image
@@ -96,6 +123,7 @@ podman run --rm --network=none --security-opt label=disable \
     --mount "type=image,source=${extras_image},destination=/extras" \
     --volume "$OUT:/out" \
     --volume "$PWD/distro.conf:/distro.conf:ro" \
+    --volume "$SECUREBOOT_DIR:/secureboot:ro" \
     --volume "$PWD/build/make-iso.sh:/make-iso.sh:ro" \
     --env SQUASHFS_LEVEL="${SQUASHFS_LEVEL:-6}" \
     "$tools_image" bash /make-iso.sh

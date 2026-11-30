@@ -8,6 +8,11 @@
 #   scripts/test-qemu.sh --gui           open a window and use the VM by hand
 #   scripts/test-qemu.sh --bios          legacy BIOS instead of UEFI
 #   scripts/test-qemu.sh --usb           present the ISO as a USB stick
+#   scripts/test-qemu.sh --secure-boot   UEFI with Secure Boot on and Microsoft's
+#                                        keys, as PCs are sold: the ISO's key is
+#                                        enrolled in MokManager first, the way a
+#                                        person does it, and the self-test checks
+#                                        that Secure Boot is on
 #   scripts/test-qemu.sh --timeout 900   seconds to wait for the self-test
 #
 # Environment: ISO (path to the image), MEMORY (MiB), CPUS.
@@ -23,6 +28,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --gui) gui=1 ;;
         --bios) firmware=bios ;;
+        --secure-boot) firmware=secure-boot ;;
         --usb) usb=1 ;;
         --timeout) timeout=$2; shift ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
@@ -55,8 +61,17 @@ fi
 
 # Asks the live system to report its state on the serial port.
 vm_credential distro.selftest 1
+[ "$firmware" != secure-boot ] || vm_credential distro.secureboot on
 vm_start "$work"
 trap vm_stop EXIT
+
+if [ "$firmware" = secure-boot ]; then
+    # The firmware knows Microsoft's keys and not this ISO's: shim refuses
+    # GRUB, and the key is enrolled from the boot image.
+    echo "enrolling the ISO's key in MokManager"
+    scripts/vm-mokmanager.py "$work" enroll-from-disk OBORO_BOOT ENROLL_THIS_KEY_IN_MOKMANAGER.cer ||
+        { vm_screenshot "$work" mokmanager; echo "result: MokManager failed (see $work)"; exit 1; }
+fi
 
 echo "booting $iso ($firmware, $([ "$usb" = 1 ] && echo USB || echo DVD)), waiting up to ${timeout}s"
 vm_wait "$work" "$timeout" DISTRO-SELFTEST

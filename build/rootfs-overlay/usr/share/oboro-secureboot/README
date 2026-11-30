@@ -1,0 +1,15 @@
+Shared by the ISO build (build/make-iso.sh) and the installed system
+(/usr/libexec/distro/secureboot), so that both build GRUB the same way.
+
+sbat.csv.in
+    GRUB's SBAT metadata: which generation of GRUB's security fixes this build
+    carries. shim refuses a GRUB below the generation it has revoked; shim
+    16.1 revokes grub below 5 (its .sbatlevel section: "sbat,1,2025051000
+    ... grub,5"). GRUB 2.16 itself was built for generation 6 (grub-mkimage
+    warns when the file says less), so this says 6. Change it together with
+    GRUB, never to get past a revocation.
+
+grub-modules
+    Built into the signed GRUB. With Secure Boot on, GRUB loads no module from
+    disk, so every one that grub.cfg, the updater's restore points
+    (custom.cfg) and os-prober's entries use must be in here.
