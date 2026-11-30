@@ -74,6 +74,19 @@ else
         "no sound card in this machine, sound server: ${server:-not running}"
 fi
 
+# --- power mode ---------------------------------------------------------------
+# GNOME's switch between balanced, performance and power saver is only there
+# while power-profiles-daemon runs. A VM has no platform driver for it, so
+# only "performance" may be missing there; "balanced" is always offered.
+if systemctl is-active --quiet power-profiles-daemon; then
+    profile=$(powerprofilesctl get 2>/dev/null)
+    offered=$(powerprofilesctl list 2>/dev/null | sed -n 's/^[ *]*\([a-z-]*\):$/\1/p' | xargs)
+    check "power mode" "$([ -n "$profile" ] && echo ok || echo fail)" \
+        "power-profiles-daemon runs, mode ${profile:-unknown}, offered: ${offered:-nothing}"
+else
+    check "power mode" fail "power-profiles-daemon is $(systemctl is-active power-profiles-daemon)"
+fi
+
 # --- dock -------------------------------------------------------------------
 dock_state() { as_user gnome-extensions info "$dock" 2>/dev/null | sed -n 's/^ *State: *//p'; }
 dock_active() { [ "$(dock_state)" = ACTIVE ]; }
