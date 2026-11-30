@@ -68,10 +68,26 @@ COPY build/portage/make.conf /etc/portage/make.conf
 
 # Options for every emerge below. The namespace sandboxes need privileges a
 # rootless build container does not have; the file-system sandbox stays on.
-ENV FEATURES="-ipc-sandbox -network-sandbox -pid-sandbox -mount-sandbox" \
+#
+# Every package that has to be compiled (its USE flags differ from Gentoo's
+# binary package host) is kept as a binary package in PKGDIR, which lies in
+# the /var/cache/binhost cache mount next to Gentoo's downloads (binrepos.conf
+# location /var/cache/binhost/gentoo). When a later build reruns a layer, it
+# installs that package instead of compiling it again, as long as version, USE
+# flags and dependencies still match (compiler flags are not compared). It is
+# not part of any image. Packages from our own overlay are always compiled
+# (repos.conf/oboro.conf). The extras stage prunes the cache.
+# Our packages are not signed, so binpkg-request-signature, which demands a
+# signature of every binary package, is off here. Gentoo's packages must still
+# carry Gentoo's signature: binrepos.conf asks for it per repository
+# (verify-signature), which the first step below checks. The image keeps
+# make.conf as it is, so the installed system still demands signatures.
+ENV FEATURES="-ipc-sandbox -network-sandbox -pid-sandbox -mount-sandbox buildpkg -binpkg-request-signature" \
+    PKGDIR=/var/cache/binhost/local \
     EMERGE_OPTS="--binpkg-respect-use=y --with-bdeps=n --quiet-build=y --color=n --jobs=4 --update --deep --newuse"
 
-RUN eselect profile set default/linux/amd64/23.0/desktop/gnome/systemd && getuto
+RUN eselect profile set default/linux/amd64/23.0/desktop/gnome/systemd && getuto \
+    && test "$(emerge --info | sed -n -E 's/^ +verify-signature: //p' | sort -u)" = True
 
 RUN --mount=type=cache,target=/var/cache/binhost \
     --mount=type=cache,target=/var/cache/distfiles \
@@ -231,15 +247,23 @@ RUN bash /ctx/build/install-sources.sh /ctx / \
 # ---------------------------------------------------------------------------
 # extras: optional software as binary packages, shipped on the ISO beside the
 # live system (not inside it). Built from the package layer, so configuration
-# changes do not rebuild the NVIDIA driver.
+# changes do not rebuild the NVIDIA driver. What it compiles is kept in a cache
+# of its own, so a rerun installs it again instead (see build-extras.sh).
+# This step runs whenever the package layers changed, for example after
+# build.sh --latest. It also prunes the live system's cache of compiled
+# packages (PKGDIR) against this build's Gentoo snapshot.
 # ---------------------------------------------------------------------------
 FROM packages AS extras
 ARG JOBS=4
 COPY build/portage/package.use/40-extras /etc/portage/package.use/40-extras
 RUN --mount=type=cache,target=/var/cache/distfiles \
+    --mount=type=cache,target=/var/cache/extras-binpkgs \
+    --mount=type=cache,target=/var/cache/binhost \
     --mount=type=bind,source=build/build-extras.sh,target=/run/build-extras.sh \
+    --mount=type=bind,source=build/prune-binpkgs.py,target=/run/prune-binpkgs.py \
     --mount=type=bind,source=installer/extras.json,target=/run/extras.json \
-    MAKEOPTS="-j${JOBS}" bash /run/build-extras.sh
+    MAKEOPTS="-j${JOBS}" bash /run/build-extras.sh \
+    && { python3 /run/prune-binpkgs.py || echo ">>> warning: $PKGDIR was not pruned" >&2; }
 
 # ---------------------------------------------------------------------------
 # isotools: the tools that assemble the ISO. Never shipped. They do not need
