@@ -35,7 +35,8 @@ ln -sf ../usr/share/zoneinfo/UTC /etc/localtime
 # systemd-resolved answers name lookups; /etc/resolv.conf points at it (see
 # make-iso.sh) and NetworkManager hands it the name servers of each network.
 systemctl enable gdm.service NetworkManager.service systemd-resolved.service bluetooth.service \
-    systemd-timesyncd.service distro-live-setup.service distro-selftest.service \
+    systemd-timesyncd.service power-profiles-daemon.service \
+    distro-live-setup.service distro-selftest.service \
     distro-installtest.service distro-test-overlay.service distro-updatetest.service distro-pkgtest.service \
     oboro-updater-check.timer oboro-updater-resume.service oboro-updater-boot.service
 systemctl set-default graphical.target

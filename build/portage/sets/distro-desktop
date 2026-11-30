@@ -1,1 +1,5 @@
 gnome-base/gnome
+# The power mode in the quick settings and in Settings -> Power (balanced,
+# performance, power saver). GNOME only shows it while this service runs,
+# and Gentoo's GNOME does not pull it in.
+sys-power/power-profiles-daemon
