@@ -248,3 +248,70 @@ def test_encryption_needs_room_for_boot_beside_the_root():
     assert can_encrypt(inv, "/dev/nvme0n1", free, MIN_ROOT_BYTES + boot)
     whole = Choice("whole-disk", Scenario.WHOLE_DISK, "", "", erases_disk=True)
     assert can_encrypt(inv, "/dev/nvme0n1", whole, 0)
+
+
+# --- making room, and the recommendation -------------------------------------------
+
+from oboro_installer import helper, shrink as shrinking  # noqa: E402
+from oboro_installer.choices import choices_for, recommended, shrink_candidates  # noqa: E402
+
+GIB = 1024**3
+
+
+def _windows_400():
+    from disks import windows_plain_disk
+    return inventory(windows_plain_disk())
+
+
+def test_plain_windows_is_offered_to_make_room_and_that_is_recommended():
+    inv = _windows_400()
+    disk = inv.disk("/dev/sda")
+    splits, blocked = helper.shrink_offers(disk, lambda path, fstype: 120 * GIB)
+    assert list(splits) == ["/dev/sda3"] and blocked == []
+    offered = choices_for(inv, "/dev/sda", Firmware.UEFI, 0, splits)
+    shrink = next(c for c in offered if c.key == "shrink:/dev/sda3")
+    assert shrink.split.recommended == 200 * GIB
+    assert recommended(disk, offered, 0) == "shrink:/dev/sda3"
+    # Erasing is never what is recommended for a disk with data.
+    assert recommended(disk, [c for c in offered if c.key == "whole-disk"], 0) is None
+
+
+def test_a_hibernated_windows_says_why_it_cannot_make_room():
+    disk = _windows_400().disk("/dev/sda")
+
+    def smallest(path, fstype):
+        raise shrinking.ShrinkError("windows-hibernated")
+
+    splits, blocked = helper.shrink_offers(disk, smallest)
+    assert splits == {} and blocked == [{"partition": "/dev/sda3", "code": "windows-hibernated"}]
+
+
+def test_a_full_windows_has_no_room_to_give():
+    disk = _windows_400().disk("/dev/sda")
+    splits, blocked = helper.shrink_offers(disk, lambda path, fstype: 390 * GIB)
+    assert splits == {} and blocked[0]["code"] == "no-room"
+
+
+def test_bitlocker_and_windows_own_partitions_are_never_candidates():
+    disk = inventory(windows_bitlocker_disk()).disk("/dev/nvme0n1")
+    assert shrink_candidates(disk) == []
+
+
+def test_enough_free_space_is_recommended_over_shrinking():
+    inv = _windows_400()
+    disk = inv.disk("/dev/sda")
+    splits, _ = helper.shrink_offers(disk, lambda path, fstype: 120 * GIB)
+    offered = choices_for(inv, "/dev/sda", Firmware.UEFI, 80 * GIB, splits)
+    assert recommended(disk, offered, 80 * GIB) == "free-space"
+    offered = choices_for(inv, "/dev/sda", Firmware.UEFI, 20 * GIB, splits)
+    assert recommended(disk, offered, 20 * GIB) == "shrink:/dev/sda3"
+
+
+def test_shrinking_asks_for_a_backup_and_puts_the_partition_in_the_request():
+    inv = _windows_400()
+    splits, _ = helper.shrink_offers(inv.disk("/dev/sda"), lambda path, fstype: 120 * GIB)
+    choice = next(c for c in choices_for(inv, "/dev/sda", Firmware.UEFI, 0, splits) if c.split)
+    keys = [c.key for c in confirmations_for(inv, "/dev/sda", choice)]
+    assert "backup" in keys and "erase" not in keys and "partition" not in keys
+    assert "shrink_partition" not in build_request("/dev/sda", choice, set())
+    assert build_request("/dev/sda", choice, {"backup"})["shrink_partition"] == "/dev/sda3"

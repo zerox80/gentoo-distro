@@ -309,6 +309,67 @@ class AppLocalizationsEn extends AppLocalizations {
       'On: the disk’s password is asked for at every start';
 
   @override
+  String get recommended => 'Recommended';
+
+  @override
+  String choiceShrinkTitle(String name) {
+    return 'Install next to $name';
+  }
+
+  @override
+  String choiceShrinkDetail(String name, String distro) {
+    return '$name keeps every file and gets smaller; $distro gets the space it gives up. Move the line to share the space.';
+  }
+
+  @override
+  String shareKeep(String name, String size) {
+    return '$name keeps $size';
+  }
+
+  @override
+  String shareNew(String distro, String size) {
+    return '$distro gets $size';
+  }
+
+  @override
+  String shareSuggested(String name) {
+    return 'Suggested: half each, as long as $name keeps room to grow.';
+  }
+
+  @override
+  String get shareUseSuggested => 'Use the suggestion';
+
+  @override
+  String shareSlider(String name, String distro) {
+    return 'Space for $name and for $distro';
+  }
+
+  @override
+  String confirmBackup(String partition) {
+    return 'My important files on $partition are backed up';
+  }
+
+  @override
+  String shrinkHibernated(String partition) {
+    return 'Windows on $partition was not shut down completely (hibernation or Fast startup) and cannot be made smaller now. Start Windows, switch Fast startup off, shut it down, then look again.';
+  }
+
+  @override
+  String shrinkNeedsCheck(String partition) {
+    return 'Windows wants to check $partition first. Start Windows twice, then look again.';
+  }
+
+  @override
+  String shrinkNoRoom(String partition, String distro) {
+    return '$partition is too full to give $distro room.';
+  }
+
+  @override
+  String shrinkUnreadable(String partition) {
+    return '$partition cannot be made smaller.';
+  }
+
+  @override
   String get diskNow => 'Now';
 
   @override
@@ -394,9 +455,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String driverNotOnMedium(String device) {
     return '$device: the matching driver is not on this installation medium, so the open-source driver is used.';
   }
-
-  @override
-  String get recommended => 'Recommended';
 
   @override
   String get accountTitle => 'Your Account';

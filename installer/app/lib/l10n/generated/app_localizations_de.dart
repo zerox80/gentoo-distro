@@ -314,6 +314,67 @@ class AppLocalizationsDe extends AppLocalizations {
       'Ein: Das Passwort des Datenträgers wird bei jedem Start abgefragt';
 
   @override
+  String get recommended => 'Empfohlen';
+
+  @override
+  String choiceShrinkTitle(String name) {
+    return 'Neben $name installieren';
+  }
+
+  @override
+  String choiceShrinkDetail(String name, String distro) {
+    return '$name behält alle Dateien und wird kleiner; $distro bekommt den frei werdenden Platz. Verschieben Sie die Linie, um den Platz aufzuteilen.';
+  }
+
+  @override
+  String shareKeep(String name, String size) {
+    return '$name behält $size';
+  }
+
+  @override
+  String shareNew(String distro, String size) {
+    return '$distro bekommt $size';
+  }
+
+  @override
+  String shareSuggested(String name) {
+    return 'Vorschlag: halbe-halbe, solange $name genug Platz zum Wachsen behält.';
+  }
+
+  @override
+  String get shareUseSuggested => 'Vorschlag übernehmen';
+
+  @override
+  String shareSlider(String name, String distro) {
+    return 'Platz für $name und für $distro';
+  }
+
+  @override
+  String confirmBackup(String partition) {
+    return 'Meine wichtigen Dateien auf $partition sind gesichert';
+  }
+
+  @override
+  String shrinkHibernated(String partition) {
+    return 'Windows auf $partition wurde nicht vollständig heruntergefahren (Ruhezustand oder Schnellstart) und lässt sich jetzt nicht verkleinern. Starten Sie Windows, schalten Sie den Schnellstart aus, fahren Sie es herunter und suchen Sie dann erneut.';
+  }
+
+  @override
+  String shrinkNeedsCheck(String partition) {
+    return 'Windows möchte $partition zuerst prüfen. Starten Sie Windows zweimal und suchen Sie dann erneut.';
+  }
+
+  @override
+  String shrinkNoRoom(String partition, String distro) {
+    return '$partition ist zu voll, um Platz für $distro abzugeben.';
+  }
+
+  @override
+  String shrinkUnreadable(String partition) {
+    return '$partition lässt sich nicht verkleinern.';
+  }
+
+  @override
   String get diskNow => 'Jetzt';
 
   @override
@@ -399,9 +460,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String driverNotOnMedium(String device) {
     return '$device: Der passende Treiber ist nicht auf diesem Installationsmedium, deshalb wird der quelloffene Treiber verwendet.';
   }
-
-  @override
-  String get recommended => 'Empfohlen';
 
   @override
   String get accountTitle => 'Ihr Konto';

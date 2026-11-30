@@ -305,6 +305,67 @@ class AppLocalizationsTr extends AppLocalizations {
   String get summaryEncryptionOn => 'Açık: disk parolası her açılışta sorulur';
 
   @override
+  String get recommended => 'Önerilen';
+
+  @override
+  String choiceShrinkTitle(String name) {
+    return '$name yanına kur';
+  }
+
+  @override
+  String choiceShrinkDetail(String name, String distro) {
+    return '$name tüm dosyalarını korur ve küçülür; $distro açılan alanı alır. Alanı paylaştırmak için çizgiyi kaydırın.';
+  }
+
+  @override
+  String shareKeep(String name, String size) {
+    return '$name $size tutar';
+  }
+
+  @override
+  String shareNew(String distro, String size) {
+    return '$distro $size alır';
+  }
+
+  @override
+  String shareSuggested(String name) {
+    return 'Öneri: $name büyümek için yer tuttuğu sürece yarı yarıya.';
+  }
+
+  @override
+  String get shareUseSuggested => 'Öneriyi kullan';
+
+  @override
+  String shareSlider(String name, String distro) {
+    return '$name ve $distro için alan';
+  }
+
+  @override
+  String confirmBackup(String partition) {
+    return '$partition üzerindeki önemli dosyalarımın yedeği var';
+  }
+
+  @override
+  String shrinkHibernated(String partition) {
+    return '$partition üzerindeki Windows tamamen kapatılmadı (hazırda bekletme ya da hızlı başlatma) ve şimdi küçültülemez. Windows’u başlatın, hızlı başlatmayı kapatın, Windows’u kapatın ve yeniden arayın.';
+  }
+
+  @override
+  String shrinkNeedsCheck(String partition) {
+    return 'Windows önce $partition bölümünü denetlemek istiyor. Windows’u iki kez başlatın ve yeniden arayın.';
+  }
+
+  @override
+  String shrinkNoRoom(String partition, String distro) {
+    return '$partition, $distro için yer açamayacak kadar dolu.';
+  }
+
+  @override
+  String shrinkUnreadable(String partition) {
+    return '$partition küçültülemez.';
+  }
+
+  @override
   String get diskNow => 'Şimdi';
 
   @override
@@ -390,9 +451,6 @@ class AppLocalizationsTr extends AppLocalizations {
   String driverNotOnMedium(String device) {
     return '$device: uygun sürücü bu kurulum ortamında yok, bu yüzden açık kaynak sürücü kullanılıyor.';
   }
-
-  @override
-  String get recommended => 'Önerilen';
 
   @override
   String get accountTitle => 'Hesabınız';

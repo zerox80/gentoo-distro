@@ -34,8 +34,8 @@ from pathlib import Path
 from diskguard import Disk, Firmware, Inventory, evaluate, scan
 from diskguard.inventory import Partition
 
-from . import catalog, choices, engine, hardware, install, system
-from .layout import ESP_SIZE_MIB, MIN_ROOT_BYTES
+from . import catalog, choices, engine, hardware, install, shrink, system
+from .layout import BOOT_SIZE_MIB, ESP_SIZE_MIB, MIN_ROOT_BYTES
 
 LOCK_FILE = engine.STATE_DIR / "session.lock"
 MIB = 1024**2
@@ -132,6 +132,16 @@ def describe_choice(inv: Inventory, disk: Disk, choice: choices.Choice, free_byt
         "partition_size": part.size if part else None,
         "partition_fstype": part.fstype if part else None,
         "creates_esp": firmware is Firmware.UEFI and (choice.erases_disk or not disk.esps),
+        # Making room: the partition shrunk, what is on it, and the sizes the
+        # window offers on its slider (bytes for the new system).
+        "shrink_partition": choice.shrink_partition,
+        "shrink_role": partition_role(inv.partition(choice.shrink_partition))
+        if choice.shrink_partition and inv.partition(choice.shrink_partition) else None,
+        "split": None if choice.split is None else {
+            "size": choice.split.size, "keep_min": choice.split.keep_min,
+            "min": choice.split.oboro_min, "max": choice.split.oboro_max,
+            "recommended": choice.split.recommended,
+        },
         # Room for an encrypted system: /boot of its own beside the root.
         "can_encrypt": choices.can_encrypt(inv, disk.path, choice, free_bytes),
         "confirmations": [{"key": c.key, "reason": c.reason}
@@ -141,8 +151,9 @@ def describe_choice(inv: Inventory, disk: Disk, choice: choices.Choice, free_byt
 
 
 def describe_disk(inv: Inventory, disk: Disk, firmware: Firmware, free_bytes: int,
-                  table: dict | None) -> dict:
-    offered = choices.choices_for(inv, disk.path, firmware, free_bytes)
+                  table: dict | None, splits: dict | None = None,
+                  blocked: list[dict] | None = None) -> dict:
+    offered = choices.choices_for(inv, disk.path, firmware, free_bytes, splits)
     return {
         "path": disk.path,
         "model": disk.model,
@@ -164,6 +175,10 @@ def describe_disk(inv: Inventory, disk: Disk, firmware: Firmware, free_bytes: in
         "free_bytes": free_bytes,
         "segments": segments(disk, table),
         "choices": [describe_choice(inv, disk, c, free_bytes, firmware) for c in offered],
+        "recommended": choices.recommended(disk, offered, free_bytes),
+        # Partitions that could have made room and cannot now, and why
+        # ("windows-hibernated", "ntfs-needs-check", "no-room", ...).
+        "shrink_blocked": blocked or [],
     }
 
 
@@ -183,14 +198,37 @@ def describe_extras(manifest: dict, driver: hardware.DriverOffer | None) -> dict
     }
 
 
+def shrink_offers(disk: Disk, smallest) -> tuple[dict, list[dict]]:
+    """Which partitions of a disk can make room, and how far: ``smallest``
+    says how small a file system can get (engine.smallest_size) or raises
+    shrink.ShrinkError with the reason."""
+    splits: dict[str, shrink.Split] = {}
+    blocked: list[dict] = []
+    for part in choices.shrink_candidates(disk):
+        try:
+            need = smallest(part.path, part.fstype)
+        except shrink.ShrinkError as exc:
+            blocked.append({"partition": part.path, "code": exc.code})
+            continue
+        split = shrink.split_for(part.size, need, choices.oboro_min_bytes(disk))
+        if split is None:
+            blocked.append({"partition": part.path, "code": "no-room"})
+        else:
+            splits[part.path] = split
+    return splits, blocked
+
+
 def describe(inv: Inventory, firmware: Firmware, free_for, table_for, manifest: dict,
-             driver: hardware.DriverOffer | None) -> dict:
+             driver: hardware.DriverOffer | None, smallest=None) -> dict:
     disks = []
     for disk in inv.disks:
         selectable = choices.selectable(disk)
         free = free_for(disk.path) if selectable else 0
         table = table_for(disk.path) if disk.partitions else None
-        disks.append(describe_disk(inv, disk, firmware, free, table))
+        splits, blocked = ({}, [])
+        if selectable and smallest is not None and firmware is Firmware.UEFI:
+            splits, blocked = shrink_offers(disk, smallest)
+        disks.append(describe_disk(inv, disk, firmware, free, table, splits, blocked))
     return {
         "firmware": firmware.value,
         "disks": disks,
@@ -200,6 +238,7 @@ def describe(inv: Inventory, firmware: Firmware, free_for, table_for, manifest: 
         "min_disk_bytes": choices.MIN_TARGET_DISK_BYTES,
         "min_root_bytes": MIN_ROOT_BYTES,
         "esp_bytes": ESP_SIZE_MIB * MIB,
+        "boot_bytes": BOOT_SIZE_MIB * MIB,
     }
 
 
@@ -339,7 +378,7 @@ class Helper:
                 return None
 
         return describe(self.inventory, self.firmware, engine.largest_free_bytes, table_for,
-                        manifest, driver)
+                        manifest, driver, smallest=engine.smallest_size)
 
     def _request(self, params) -> dict:
         raw = params.get("request")

@@ -81,7 +81,7 @@ class SummaryPage extends StatelessWidget {
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
         ),
         DiskBar(
-          segments: previewSegments(disk, choice, scan, uefi: scan.firmware == 'uefi'),
+          segments: previewSegments(disk, choice, scan, uefi: scan.firmware == 'uefi', share: state.share(choice)),
           distro: state.distroName,
           height: 24,
         ),

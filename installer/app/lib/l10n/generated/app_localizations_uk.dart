@@ -310,6 +310,67 @@ class AppLocalizationsUk extends AppLocalizations {
       'Увімкнено: пароль диска запитується під час кожного запуску';
 
   @override
+  String get recommended => 'Рекомендовано';
+
+  @override
+  String choiceShrinkTitle(String name) {
+    return 'Установити поруч із $name';
+  }
+
+  @override
+  String choiceShrinkDetail(String name, String distro) {
+    return '$name зберігає всі файли й стає меншим; $distro отримує звільнене місце. Пересуньте лінію, щоб поділити місце.';
+  }
+
+  @override
+  String shareKeep(String name, String size) {
+    return '$name зберігає $size';
+  }
+
+  @override
+  String shareNew(String distro, String size) {
+    return '$distro отримує $size';
+  }
+
+  @override
+  String shareSuggested(String name) {
+    return 'Пропозиція: порівну, поки $name має місце для зростання.';
+  }
+
+  @override
+  String get shareUseSuggested => 'Використати пропозицію';
+
+  @override
+  String shareSlider(String name, String distro) {
+    return 'Місце для $name і для $distro';
+  }
+
+  @override
+  String confirmBackup(String partition) {
+    return 'Я маю резервну копію важливих файлів із $partition';
+  }
+
+  @override
+  String shrinkHibernated(String partition) {
+    return 'Windows на $partition не було повністю вимкнено (сплячий режим або швидкий запуск), тому його зараз не можна зменшити. Запустіть Windows, вимкніть швидкий запуск, завершіть роботу й виконайте пошук знову.';
+  }
+
+  @override
+  String shrinkNeedsCheck(String partition) {
+    return 'Windows хоче спершу перевірити $partition. Запустіть Windows двічі й виконайте пошук знову.';
+  }
+
+  @override
+  String shrinkNoRoom(String partition, String distro) {
+    return '$partition надто заповнений, щоб звільнити місце для $distro.';
+  }
+
+  @override
+  String shrinkUnreadable(String partition) {
+    return '$partition не можна зменшити.';
+  }
+
+  @override
   String get diskNow => 'Зараз';
 
   @override
@@ -395,9 +456,6 @@ class AppLocalizationsUk extends AppLocalizations {
   String driverNotOnMedium(String device) {
     return '$device: відповідного драйвера немає на цьому носії для встановлення, тому використовується відкритий драйвер.';
   }
-
-  @override
-  String get recommended => 'Рекомендовано';
 
   @override
   String get accountTitle => 'Ваш обліковий запис';

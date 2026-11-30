@@ -304,6 +304,67 @@ class AppLocalizationsAr extends AppLocalizations {
   String get summaryEncryptionOn => 'مفعّل: تُطلب كلمة مرور القرص عند كل تشغيل';
 
   @override
+  String get recommended => 'موصى به';
+
+  @override
+  String choiceShrinkTitle(String name) {
+    return 'التثبيت بجانب $name';
+  }
+
+  @override
+  String choiceShrinkDetail(String name, String distro) {
+    return 'يحتفظ $name بكل ملفاته ويصغر، ويحصل $distro على المساحة التي يتركها. حرّك الخط لتقسيم المساحة.';
+  }
+
+  @override
+  String shareKeep(String name, String size) {
+    return 'يحتفظ $name بـ $size';
+  }
+
+  @override
+  String shareNew(String distro, String size) {
+    return 'يحصل $distro على $size';
+  }
+
+  @override
+  String shareSuggested(String name) {
+    return 'الاقتراح: النصف لكل منهما، ما دام $name يحتفظ بمساحة للنمو.';
+  }
+
+  @override
+  String get shareUseSuggested => 'استخدام الاقتراح';
+
+  @override
+  String shareSlider(String name, String distro) {
+    return 'مساحة لـ $name ولـ $distro';
+  }
+
+  @override
+  String confirmBackup(String partition) {
+    return 'لدي نسخة احتياطية من ملفاتي المهمة على $partition';
+  }
+
+  @override
+  String shrinkHibernated(String partition) {
+    return 'لم يُغلق Windows على $partition إغلاقًا كاملًا (السبات أو بدء التشغيل السريع)، ولا يمكن تصغيره الآن. شغّل Windows وأوقف بدء التشغيل السريع ثم أغلقه، وابحث مرة أخرى.';
+  }
+
+  @override
+  String shrinkNeedsCheck(String partition) {
+    return 'يريد Windows فحص $partition أولًا. شغّل Windows مرتين ثم ابحث مرة أخرى.';
+  }
+
+  @override
+  String shrinkNoRoom(String partition, String distro) {
+    return '$partition ممتلئ جدًا ليترك مساحة لـ $distro.';
+  }
+
+  @override
+  String shrinkUnreadable(String partition) {
+    return 'لا يمكن تصغير $partition.';
+  }
+
+  @override
   String get diskNow => 'الآن';
 
   @override
@@ -389,9 +450,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String driverNotOnMedium(String device) {
     return '$device: المشغّل المناسب غير موجود على وسيط التثبيت هذا، لذلك يُستخدم المشغّل مفتوح المصدر.';
   }
-
-  @override
-  String get recommended => 'موصى به';
 
   @override
   String get accountTitle => 'حسابك';

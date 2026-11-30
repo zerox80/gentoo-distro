@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oboro_installer/backend/model.dart';
+import 'package:oboro_installer/backend/fake_backend.dart';
 import 'package:oboro_installer/state/installer_state.dart';
 
 import 'support.dart';
@@ -403,6 +404,51 @@ void main() {
       await settle();
       expect(backend.installedRequest!.containsKey('encrypt'), isFalse);
       expect(backend.installedPassphrase, isNull);
+    });
+  });
+
+  group('making room next to Windows', () {
+    const gib = 1 << 30;
+
+    Future<(InstallerState, FakeBackend, FakeClock)> onDisk() async {
+      final (state, backend, clock) = await started(scanFile: 'scan_dualboot.json');
+      expect(state.diskPath, '/dev/sda');            // the only disk, picked already
+      state.selectChoice('shrink:/dev/sda3');
+      return (state, backend, clock);
+    }
+
+    test('the proposal is the starting point and the slider stays within its limits', () async {
+      final (state, _, _) = await onDisk();
+      final choice = state.selectedChoice!;
+      expect(state.share(choice), 200 * gib);
+      state.setShare(choice, 123000000000 + 12345);
+      expect(state.share(choice), 123000000000);        // whole GB, as the window shows sizes
+      state.setShare(choice, 999 * gib);
+      expect(state.share(choice), 256 * gib);           // Windows keeps room to grow
+      state.setShare(choice, 1 * gib);
+      expect(state.share(choice), 16 * gib);            // the new system's minimum
+      state.useRecommendedShare(choice);
+      expect(state.share(choice), 200 * gib);
+    });
+
+    test('an encrypted system needs room for its /boot as well', () async {
+      final (state, _, _) = await onDisk();
+      final choice = state.selectedChoice!;
+      state.setEncrypt(true);
+      expect(state.shareMin(choice), 18 * gib);
+      state.setShare(choice, 1 * gib);
+      expect(state.share(choice), 18 * gib);
+    });
+
+    test('the partition and the share go into the request once the backup is confirmed', () async {
+      final (state, _, _) = await onDisk();
+      final choice = state.selectedChoice!;
+      state.setShare(choice, 150000000000);
+      expect(state.request.containsKey('shrink_partition'), isFalse);
+      state.setTicked('backup', true);
+      expect(state.request['shrink_partition'], '/dev/sda3');
+      expect(state.request['oboro_size'], 150000000000);
+      expect(state.request['scenario'], 'alongside');
     });
   });
 }

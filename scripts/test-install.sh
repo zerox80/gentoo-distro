@@ -6,6 +6,10 @@
 #   scripts/test-install.sh whole-disk   to a second internal disk, next to
 #                                        the same Windows
 #   scripts/test-install.sh alongside    into the free space of the Windows disk
+#   scripts/test-install.sh shrink-ntfs  next to a Windows without BitLocker
+#                                        that fills its disk: room is made by
+#                                        shrinking it
+#   scripts/test-install.sh shrink-ext4  the same next to a Linux on ext4
 #
 #   --extras multimedia+nvidia-current
 #           also install optional software from the medium. The installed
@@ -61,7 +65,7 @@ cd "$(dirname "$0")/.."
 scenario="" dev=0 extras="" system="" firmware=uefi passphrase=""
 while [ $# -gt 0 ]; do
     case "$1" in
-        isolated|whole-disk|alongside) scenario=$1 ;;
+        isolated|whole-disk|alongside|shrink-ntfs|shrink-ext4) scenario=$1 ;;
         --extras) extras=$2; shift ;;
         --system) system=$2; shift ;;
         --dev) dev=1 ;;
@@ -77,6 +81,7 @@ if [ -z "$system" ]; then
         isolated)   system="de_DE.UTF-8,de,nodeadkeys,Europe/Berlin" ;;
         whole-disk) system="fr_FR.UTF-8,fr,,Europe/Paris" ;;
         alongside)  system="ru_RU.UTF-8,ru,,Europe/Moscow" ;;
+        shrink-*)   system="de_DE.UTF-8,de,,Europe/Berlin" ;;
     esac
 fi
 
@@ -93,9 +98,15 @@ in_tools() {
 compare_mode=identical
 [ "$scenario" != alongside ] || compare_mode=alongside
 check_windows() { # <label>: snapshot now and compare with the first snapshot
-    in_tools python3 scripts/verify-windows-disk.py snapshot "$work/windows.img" "$work/windows-$1.json"
-    in_tools python3 scripts/verify-windows-disk.py compare \
-        "$work/windows-before.json" "$work/windows-$1.json" "$compare_mode"
+    case "$scenario" in
+        shrink-*)
+            # The disk was changed on purpose: its system must be whole.
+            in_tools python3 scripts/verify-shrink-disk.py "$work/windows.img" ;;
+        *)
+            in_tools python3 scripts/verify-windows-disk.py snapshot "$work/windows.img" "$work/windows-$1.json"
+            in_tools python3 scripts/verify-windows-disk.py compare \
+                "$work/windows-before.json" "$work/windows-$1.json" "$compare_mode" ;;
+    esac
 }
 add_windows() {
     VM_ARGS+=(-drive "if=none,id=win,format=raw,file=$work/windows.img"
@@ -114,10 +125,18 @@ rm -rf "$work"
 mkdir -p "$work"
 trap vm_stop EXIT
 
-echo ">>> [$scenario] creating the simulated Windows disk"
-in_tools python3 scripts/make-windows-disk.py "$work/windows.img" >/dev/null 2>&1
-in_tools python3 scripts/verify-windows-disk.py snapshot "$work/windows.img" "$work/windows-before.json"
-[ "$scenario" = alongside ] || truncate -s 32G "$work/target.img"
+case "$scenario" in
+    shrink-*)
+        echo ">>> [$scenario] creating a disk that its ${scenario#shrink-} system fills"
+        in_tools python3 scripts/make-shrink-disk.py "$work/windows.img" "${scenario#shrink-}"
+        installtest=shrink ;;
+    *)
+        echo ">>> [$scenario] creating the simulated Windows disk"
+        in_tools python3 scripts/make-windows-disk.py "$work/windows.img" >/dev/null 2>&1
+        in_tools python3 scripts/verify-windows-disk.py snapshot "$work/windows.img" "$work/windows-before.json"
+        installtest=$scenario ;;
+esac
+case "$scenario" in alongside|shrink-*) ;; *) truncate -s 32G "$work/target.img" ;; esac
 
 # --- 1. install -------------------------------------------------------------
 echo ">>> [$scenario] installing from $iso${extras:+ with $extras} as $system$([ "$firmware" != secure-boot ] || echo ", Secure Boot on")"
@@ -126,8 +145,8 @@ VM_ARGS+=(-name "${DISTRO_ID}-install-$scenario"
           -drive "if=none,id=live,media=cdrom,readonly=on,file=$iso"
           -device ide-cd,drive=live,bootindex=1)
 add_windows
-[ "$scenario" = alongside ] || add_target
-vm_credential distro.installtest "$scenario${extras:++$extras}"
+case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
+vm_credential distro.installtest "$installtest${extras:++$extras}"
 vm_credential distro.installsystem "$system"
 [ -z "$passphrase" ] || vm_credential distro.installencrypt "$passphrase"
 if [ "$dev" = 1 ]; then
@@ -165,7 +184,7 @@ echo ">>> [$scenario] booting the installed system"
 vm_args "$work" "$firmware"
 VM_ARGS+=(-name "${DISTRO_ID}-installed-$scenario")
 [ "$scenario" = isolated ] || add_windows
-[ "$scenario" = alongside ] || add_target
+case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
 vm_credential distro.selftest tester
 vm_credential distro.expect "$system"
 if [ -n "$passphrase" ]; then

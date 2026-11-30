@@ -311,6 +311,67 @@ class AppLocalizationsPt extends AppLocalizations {
       'Ativa: a palavra-passe do disco é pedida em cada arranque';
 
   @override
+  String get recommended => 'Recomendado';
+
+  @override
+  String choiceShrinkTitle(String name) {
+    return 'Instalar ao lado de $name';
+  }
+
+  @override
+  String choiceShrinkDetail(String name, String distro) {
+    return '$name mantém todos os ficheiros e fica mais pequeno; o $distro recebe o espaço libertado. Mova a linha para dividir o espaço.';
+  }
+
+  @override
+  String shareKeep(String name, String size) {
+    return '$name fica com $size';
+  }
+
+  @override
+  String shareNew(String distro, String size) {
+    return 'O $distro recebe $size';
+  }
+
+  @override
+  String shareSuggested(String name) {
+    return 'Sugestão: metade para cada um, desde que $name fique com espaço para crescer.';
+  }
+
+  @override
+  String get shareUseSuggested => 'Usar a sugestão';
+
+  @override
+  String shareSlider(String name, String distro) {
+    return 'Espaço para $name e para o $distro';
+  }
+
+  @override
+  String confirmBackup(String partition) {
+    return 'Os meus ficheiros importantes em $partition têm cópia de segurança';
+  }
+
+  @override
+  String shrinkHibernated(String partition) {
+    return 'O Windows em $partition não foi completamente encerrado (hibernação ou arranque rápido) e não pode ser reduzido agora. Inicie o Windows, desative o arranque rápido, encerre-o e procure de novo.';
+  }
+
+  @override
+  String shrinkNeedsCheck(String partition) {
+    return 'O Windows quer verificar $partition primeiro. Inicie o Windows duas vezes e procure de novo.';
+  }
+
+  @override
+  String shrinkNoRoom(String partition, String distro) {
+    return '$partition está demasiado cheia para dar espaço ao $distro.';
+  }
+
+  @override
+  String shrinkUnreadable(String partition) {
+    return '$partition não pode ser reduzida.';
+  }
+
+  @override
   String get diskNow => 'Agora';
 
   @override
@@ -396,9 +457,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String driverNotOnMedium(String device) {
     return '$device: o controlador adequado não está neste suporte de instalação, por isso é usado o controlador de código aberto.';
   }
-
-  @override
-  String get recommended => 'Recomendado';
 
   @override
   String get accountTitle => 'A sua conta';
@@ -1196,6 +1254,67 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
       'Ativada: a senha do disco é pedida a cada inicialização';
 
   @override
+  String get recommended => 'Recomendado';
+
+  @override
+  String choiceShrinkTitle(String name) {
+    return 'Instalar ao lado de $name';
+  }
+
+  @override
+  String choiceShrinkDetail(String name, String distro) {
+    return '$name mantém todos os arquivos e fica menor; o $distro recebe o espaço liberado. Mova a linha para dividir o espaço.';
+  }
+
+  @override
+  String shareKeep(String name, String size) {
+    return '$name fica com $size';
+  }
+
+  @override
+  String shareNew(String distro, String size) {
+    return 'O $distro recebe $size';
+  }
+
+  @override
+  String shareSuggested(String name) {
+    return 'Sugestão: metade para cada um, desde que $name fique com espaço para crescer.';
+  }
+
+  @override
+  String get shareUseSuggested => 'Usar a sugestão';
+
+  @override
+  String shareSlider(String name, String distro) {
+    return 'Espaço para $name e para o $distro';
+  }
+
+  @override
+  String confirmBackup(String partition) {
+    return 'Meus arquivos importantes em $partition têm backup';
+  }
+
+  @override
+  String shrinkHibernated(String partition) {
+    return 'O Windows em $partition não foi desligado por completo (hibernação ou inicialização rápida) e não pode ser reduzido agora. Inicie o Windows, desative a inicialização rápida, desligue-o e procure de novo.';
+  }
+
+  @override
+  String shrinkNeedsCheck(String partition) {
+    return 'O Windows quer verificar $partition primeiro. Inicie o Windows duas vezes e procure de novo.';
+  }
+
+  @override
+  String shrinkNoRoom(String partition, String distro) {
+    return '$partition está cheia demais para dar espaço ao $distro.';
+  }
+
+  @override
+  String shrinkUnreadable(String partition) {
+    return '$partition não pode ser reduzida.';
+  }
+
+  @override
   String get diskNow => 'Agora';
 
   @override
@@ -1281,9 +1400,6 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String driverNotOnMedium(String device) {
     return '$device: o driver adequado não está nesta mídia de instalação, por isso é usado o driver de código aberto.';
   }
-
-  @override
-  String get recommended => 'Recomendado';
 
   @override
   String get accountTitle => 'Sua conta';

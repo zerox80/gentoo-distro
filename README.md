@@ -161,10 +161,15 @@ Three ways of installing exist:
 - **External disk.** The system and its boot loader go on that disk only. It
   also starts on other computers.
 - **Whole internal disk.**
-- **Next to what is there**, in unallocated space of a disk or in place of a
-  partition the user picks. There is no resizing of existing partitions: space
-  is freed beforehand, for Windows from inside Windows. The disk page says so
-  when a disk with Windows has no room.
+- **Next to what is there**, in unallocated space of a disk, in place of a
+  partition the user picks, or **by making room**: a Windows without
+  BitLocker, or a Linux on ext2/3/4 or btrfs, that fills its disk is made
+  smaller and keeps every file. The disk page proposes how to share the space
+  and marks that choice "Recommended": half each, as long as the system that
+  is there keeps what it uses plus a fifth, or at least 10 GiB, to grow (a
+  400 GB Windows using 120 GB: 200 GB each). A slider moves the line between
+  the two, and the picture of the disk follows it. A Windows with BitLocker
+  is shrunk from inside Windows (Disk Management) first; the page says so.
 
 The installed system is a copy of the live system on btrfs (subvolumes `@`
 and `@home`, zstd compression) with GRUB as boot loader.
@@ -350,6 +355,18 @@ them out.
 11. **Secure Boot is never switched off, and the firmware's keys are never
     changed.** Only shim's own list gains a key, and only at the next start,
     by the person at the computer.
+12. **A partition is only made smaller when it can be done safely.** One at a
+    time, after the user has confirmed a backup of what is on it. Only NTFS
+    without BitLocker, ext2/3/4 and btrfs (XFS cannot shrink), never the ESP
+    or Windows' reserved and recovery partitions, never one that is mounted.
+    A Windows that was not shut down completely (hibernation, "Fast startup")
+    or that wants its disk checked is refused with the reason: `ntfsresize`
+    is asked without `--force`. The file system's own tool shrinks it, after a
+    trial run (`ntfsresize --no-action`) or a check (`e2fsck`), and checks it
+    again afterwards; only then is the partition shortened. It keeps its
+    start, number, type and identifier, and its new size is checked before
+    success is reported. How small it may get is read anew right before, by
+    the same rule as the proposal.
 
 ### How this is tested
 
@@ -389,6 +406,14 @@ its own during setup ("device encryption", protection off until the key is
 backed up), and the setup script cannot yet turn that into BitLocker sealed
 to the TPM. Until it does, Windows' side is checked with the simulated disk
 above only.
+
+`scripts/test-install.sh shrink-ntfs` and `shrink-ext4` make room next to a
+system that fills its disk (`scripts/make-shrink-disk.py`: a Windows without
+BitLocker on NTFS, or a Linux on ext4, with 2 GiB of files on it). The
+installer takes the proposal, as a user who leaves the slider alone; then
+`scripts/verify-shrink-disk.py` checks that the partition starts where it did,
+is smaller, holds a file system that its own tool finds consistent and that
+fits into it, and that every file is byte for byte what it was.
 
 The unattended test talks to the installer's helper exactly the way the
 window does, with the same requests and the same checks; only the clicks are
@@ -433,7 +458,9 @@ Known limits:
   is fixed for good by setting the `RealTimeIsUniversal` value in Windows'
   registry, or by telling Linux to use local time (`timedatectl set-local-rtc 1`).
   The installer does not decide this for the user.
-- No manual partitioning yet.
+- No free-form partitioning: one new system, next to what is there, with the
+  layout the installer chooses (btrfs for the system, `/boot` of its own when
+  encrypted). Partitions are made smaller, never moved or made larger.
 - An encrypted system is unlocked with its password only: not with the TPM
   and not with a security key.
 - The translations other than English and German have not been read by native

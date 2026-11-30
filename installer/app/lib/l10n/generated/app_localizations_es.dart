@@ -309,6 +309,67 @@ class AppLocalizationsEs extends AppLocalizations {
       'Activado: la contraseña del disco se pide en cada arranque';
 
   @override
+  String get recommended => 'Recomendado';
+
+  @override
+  String choiceShrinkTitle(String name) {
+    return 'Instalar junto a $name';
+  }
+
+  @override
+  String choiceShrinkDetail(String name, String distro) {
+    return '$name conserva todos sus archivos y se hace más pequeño; $distro recibe el espacio que deja libre. Mueve la línea para repartir el espacio.';
+  }
+
+  @override
+  String shareKeep(String name, String size) {
+    return '$name conserva $size';
+  }
+
+  @override
+  String shareNew(String distro, String size) {
+    return '$distro recibe $size';
+  }
+
+  @override
+  String shareSuggested(String name) {
+    return 'Sugerencia: mitad y mitad, mientras $name conserve espacio para crecer.';
+  }
+
+  @override
+  String get shareUseSuggested => 'Usar la sugerencia';
+
+  @override
+  String shareSlider(String name, String distro) {
+    return 'Espacio para $name y para $distro';
+  }
+
+  @override
+  String confirmBackup(String partition) {
+    return 'Mis archivos importantes de $partition tienen copia de seguridad';
+  }
+
+  @override
+  String shrinkHibernated(String partition) {
+    return 'Windows en $partition no se apagó del todo (hibernación o inicio rápido) y ahora no se puede reducir. Inicia Windows, desactiva el inicio rápido, apágalo y vuelve a buscar.';
+  }
+
+  @override
+  String shrinkNeedsCheck(String partition) {
+    return 'Windows quiere comprobar $partition primero. Inicia Windows dos veces y vuelve a buscar.';
+  }
+
+  @override
+  String shrinkNoRoom(String partition, String distro) {
+    return '$partition está demasiado lleno para dejar sitio a $distro.';
+  }
+
+  @override
+  String shrinkUnreadable(String partition) {
+    return '$partition no se puede reducir.';
+  }
+
+  @override
   String get diskNow => 'Ahora';
 
   @override
@@ -394,9 +455,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String driverNotOnMedium(String device) {
     return '$device: el controlador adecuado no está en este medio de instalación, así que se usa el controlador de código abierto.';
   }
-
-  @override
-  String get recommended => 'Recomendado';
 
   @override
   String get accountTitle => 'Su cuenta';

@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oboro_installer/app.dart';
+import 'package:oboro_installer/l10n/generated/app_localizations.dart';
+import 'package:oboro_installer/ui/texts.dart';
 import 'package:oboro_installer/backend/fake_backend.dart';
 import 'package:oboro_installer/platform/window.dart';
 import 'package:oboro_installer/state/installer_state.dart';
@@ -35,6 +37,7 @@ Future<(InstallerState, FakeBackend, FakeClock, RecordingWindow)> pumpApp(
   WidgetTester tester, {
   String locale = 'en_US.UTF-8',
   ui.Size size = const ui.Size(1280, 800),
+  String scanFile = 'scan_laptop.json',
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -43,7 +46,7 @@ Future<(InstallerState, FakeBackend, FakeClock, RecordingWindow)> pumpApp(
   late FakeBackend backend;
   final clock = FakeClock();
   await tester.runAsync(() async {
-    backend = fakeBackend();
+    backend = fakeBackend(scanFile: scanFile);
     state = InstallerState(backend, initialLocale: locale, clock: clock.call);
     await state.start();
   });
@@ -267,6 +270,35 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('next to Windows: recommended, with a slider that moves the line', (tester) async {
+    final (state, _, clock, _) = await pumpApp(tester, scanFile: 'scan_dualboot.json');
+    while (state.step != WizardStep.disk) {
+      clock.pass();
+      state.next();
+    }
+    await tester.pump();
+    expect(find.text('Install next to Windows'), findsOneWidget);
+    expect(find.text('Recommended'), findsOneWidget);
+    await tester.tap(find.text('Install next to Windows'));
+    await tester.pump();
+    // 200 GiB each, in the decimal units the window shows sizes in.
+    expect(find.text('Windows keeps 215 GB'), findsOneWidget);
+    expect(find.text('Oboro OS gets 215 GB'), findsOneWidget);
+    final slider = find.byKey(const ValueKey('share-slider'));
+    await tester.ensureVisible(slider);
+    await tester.pump();
+    // Dragging right gives Windows more, as the line in the bar moves right.
+    await tester.drag(slider, const Offset(80, 0));
+    await tester.pump();
+    final choice = state.selectedChoice!;
+    expect(state.share(choice), lessThan(200 << 30));
+    expect(find.text('Use the suggestion'), findsOneWidget);
+    await tester.tap(find.text('Use the suggestion'));
+    await tester.pump();
+    expect(state.share(choice), 200 << 30);
+    await unmount(tester);
+  });
+
   testWidgets('choosing German turns the window German and the title with it', (tester) async {
     final (state, _, _, window) = await pumpApp(tester);
     await tester.runAsync(() => state.selectLocale('de_DE.UTF-8'));
@@ -285,6 +317,28 @@ void main() {
     expect(direction, TextDirection.rtl);
     await unmount(tester);
   });
+
+  for (final locale in [
+    'en_US.UTF-8', 'de_DE.UTF-8', 'fr_FR.UTF-8', 'ru_RU.UTF-8', 'ja_JP.UTF-8', 'ar_EG.UTF-8',
+  ]) {
+    testWidgets('the slider next to Windows fits in $locale at 1024x768', (tester) async {
+      final (state, _, clock, _) =
+          await pumpApp(tester, size: const ui.Size(1024, 768), scanFile: 'scan_dualboot.json');
+      await tester.runAsync(() => state.selectLocale(locale));
+      while (state.step != WizardStep.disk) {
+        clock.pass();
+        state.next();
+      }
+      state.selectChoice('shrink:/dev/sda3');
+      state.setEncrypt(true);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
+      final l = lookupAppLocalizations(state.uiLocale);
+      expect(l.shrinkBlocked('/dev/sda3', 'windows-hibernated', 'Oboro OS'), contains('sda3'));
+      await unmount(tester);
+    });
+  }
 
   for (final locale in [
     'en_US.UTF-8', 'de_DE.UTF-8', 'fr_FR.UTF-8', 'es_ES.UTF-8', 'it_IT.UTF-8', 'pt_PT.UTF-8',

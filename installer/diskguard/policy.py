@@ -17,6 +17,10 @@ from enum import Enum
 
 from .inventory import Disk, Inventory
 
+# File systems the installer may shrink to make room: XFS cannot shrink at all,
+# and a BitLocker volume only from inside Windows.
+SHRINKABLE_FILESYSTEMS = frozenset({"ntfs", "ext2", "ext3", "ext4", "btrfs"})
+
 # Smallest disk that is erased and used completely (whole disk, external disk).
 # The installer offers no smaller disk, and diskguard refuses one. It must
 # cover the installer's ESP and minimum root partition (see
@@ -57,7 +61,8 @@ class InstallRequest:
     recovery_key_confirmed: bool = False
     # ALONGSIDE only: existing partitions the user chose to give up.
     replace_partitions: frozenset[str] = frozenset()
-    # ALONGSIDE only: unencrypted NTFS partitions the user chose to shrink.
+    # ALONGSIDE only: the partition the user chose to shrink to make room (one
+    # at most; NTFS without BitLocker, ext2/3/4 or btrfs).
     shrink_partitions: frozenset[str] = frozenset()
     # The drive the user saw and confirmed (``Disk.identity``). Several minutes
     # can pass between the confirmation and the first write, and a /dev name
@@ -237,6 +242,9 @@ def _alongside_blockers(inv: Inventory, req: InstallRequest, target: Disk) -> li
             )
         elif part and part.is_in_use:
             blockers.append(f"partition-in-use: {path} is mounted")
+    if len(req.shrink_partitions) > 1 or (req.shrink_partitions and req.replace_partitions):
+        blockers.append("request-inconsistent: one partition is shrunk at a time, and none is "
+                        "shrunk while another is replaced")
     for path in sorted(req.shrink_partitions):
         part = inv.partition(path)
         if part and part.is_bitlocker:
@@ -244,8 +252,13 @@ def _alongside_blockers(inv: Inventory, req: InstallRequest, target: Disk) -> li
                 f"bitlocker-resize: {path} is BitLocker encrypted and can only "
                 "be shrunk from inside Windows (Disk Management)"
             )
-        elif part and part.fstype.lower() != "ntfs":
-            blockers.append(f"shrink-unsupported: {path} is not an NTFS volume")
+        elif part and (part.is_esp or part.is_msr or part.is_windows_recovery):
+            blockers.append(f"protected-partition: {path} is never shrunk")
+        elif part and part.fstype.lower() not in SHRINKABLE_FILESYSTEMS:
+            blockers.append(f"shrink-unsupported: {path} holds {part.fstype or 'no known file system'}, "
+                            "which cannot be shrunk")
+        elif part and part.mountpoints:
+            blockers.append(f"partition-in-use: {path} is mounted")
     return blockers
 
 

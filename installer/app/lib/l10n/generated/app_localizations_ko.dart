@@ -299,6 +299,67 @@ class AppLocalizationsKo extends AppLocalizations {
   String get summaryEncryptionOn => '켜짐: 시작할 때마다 디스크 비밀번호를 묻습니다';
 
   @override
+  String get recommended => '권장';
+
+  @override
+  String choiceShrinkTitle(String name) {
+    return '$name 옆에 설치';
+  }
+
+  @override
+  String choiceShrinkDetail(String name, String distro) {
+    return '$name은(는) 모든 파일을 유지한 채 작아지고, 비워진 공간은 $distro이(가) 사용합니다. 선을 움직여 공간을 나누세요.';
+  }
+
+  @override
+  String shareKeep(String name, String size) {
+    return '$name: $size';
+  }
+
+  @override
+  String shareNew(String distro, String size) {
+    return '$distro: $size';
+  }
+
+  @override
+  String shareSuggested(String name) {
+    return '제안: $name이(가) 커질 공간이 남는 한 절반씩.';
+  }
+
+  @override
+  String get shareUseSuggested => '제안 사용';
+
+  @override
+  String shareSlider(String name, String distro) {
+    return '$name과(와) $distro의 공간';
+  }
+
+  @override
+  String confirmBackup(String partition) {
+    return '$partition의 중요한 파일을 백업했습니다';
+  }
+
+  @override
+  String shrinkHibernated(String partition) {
+    return '$partition의 Windows가 완전히 종료되지 않아(최대 절전 모드 또는 빠른 시작) 지금은 줄일 수 없습니다. Windows를 시작하고 빠른 시작을 끈 다음 종료하고 다시 검색하세요.';
+  }
+
+  @override
+  String shrinkNeedsCheck(String partition) {
+    return 'Windows가 먼저 $partition을(를) 검사하려고 합니다. Windows를 두 번 시작한 다음 다시 검색하세요.';
+  }
+
+  @override
+  String shrinkNoRoom(String partition, String distro) {
+    return '$partition이(가) 너무 가득 차서 $distro에 공간을 내줄 수 없습니다.';
+  }
+
+  @override
+  String shrinkUnreadable(String partition) {
+    return '$partition을(를) 줄일 수 없습니다.';
+  }
+
+  @override
   String get diskNow => '현재';
 
   @override
@@ -383,9 +444,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String driverNotOnMedium(String device) {
     return '$device: 맞는 드라이버가 이 설치 미디어에 없으므로 오픈 소스 드라이버를 사용합니다.';
   }
-
-  @override
-  String get recommended => '권장';
 
   @override
   String get accountTitle => '내 계정';

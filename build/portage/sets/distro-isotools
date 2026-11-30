@@ -1,2 +1,5 @@
 dev-libs/libisoburn
 sys-fs/mtools
+# The VM tests make NTFS and ext4 volumes with files on them, to be shrunk.
+sys-fs/ntfs3g
+sys-fs/e2fsprogs

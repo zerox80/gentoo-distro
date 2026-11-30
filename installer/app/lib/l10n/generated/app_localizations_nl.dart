@@ -310,6 +310,67 @@ class AppLocalizationsNl extends AppLocalizations {
       'Aan: het wachtwoord van de schijf wordt bij elke start gevraagd';
 
   @override
+  String get recommended => 'Aanbevolen';
+
+  @override
+  String choiceShrinkTitle(String name) {
+    return 'Naast $name installeren';
+  }
+
+  @override
+  String choiceShrinkDetail(String name, String distro) {
+    return '$name houdt al zijn bestanden en wordt kleiner; $distro krijgt de ruimte die vrijkomt. Verschuif de lijn om de ruimte te verdelen.';
+  }
+
+  @override
+  String shareKeep(String name, String size) {
+    return '$name houdt $size';
+  }
+
+  @override
+  String shareNew(String distro, String size) {
+    return '$distro krijgt $size';
+  }
+
+  @override
+  String shareSuggested(String name) {
+    return 'Voorstel: half om half, zolang $name ruimte houdt om te groeien.';
+  }
+
+  @override
+  String get shareUseSuggested => 'Voorstel gebruiken';
+
+  @override
+  String shareSlider(String name, String distro) {
+    return 'Ruimte voor $name en voor $distro';
+  }
+
+  @override
+  String confirmBackup(String partition) {
+    return 'Van mijn belangrijke bestanden op $partition is een reservekopie';
+  }
+
+  @override
+  String shrinkHibernated(String partition) {
+    return 'Windows op $partition is niet volledig afgesloten (slaapstand of snel opstarten) en kan nu niet kleiner worden gemaakt. Start Windows, zet snel opstarten uit, sluit het af en zoek dan opnieuw.';
+  }
+
+  @override
+  String shrinkNeedsCheck(String partition) {
+    return 'Windows wil $partition eerst controleren. Start Windows twee keer en zoek dan opnieuw.';
+  }
+
+  @override
+  String shrinkNoRoom(String partition, String distro) {
+    return '$partition is te vol om ruimte aan $distro te geven.';
+  }
+
+  @override
+  String shrinkUnreadable(String partition) {
+    return '$partition kan niet kleiner worden gemaakt.';
+  }
+
+  @override
   String get diskNow => 'Nu';
 
   @override
@@ -396,9 +457,6 @@ class AppLocalizationsNl extends AppLocalizations {
   String driverNotOnMedium(String device) {
     return '$device: het passende stuurprogramma staat niet op dit installatiemedium, dus wordt het opensource-stuurprogramma gebruikt.';
   }
-
-  @override
-  String get recommended => 'Aanbevolen';
 
   @override
   String get accountTitle => 'Uw account';

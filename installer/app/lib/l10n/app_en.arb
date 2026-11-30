@@ -198,6 +198,111 @@
   "errorPassphraseMismatch": "The two passwords are not the same.",
   "summaryEncryption": "Encryption",
   "summaryEncryptionOn": "On: the disk’s password is asked for at every start",
+  "recommended": "Recommended",
+  "choiceShrinkTitle": "Install next to {name}",
+  "@choiceShrinkTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "choiceShrinkDetail": "{name} keeps every file and gets smaller; {distro} gets the space it gives up. Move the line to share the space.",
+  "@choiceShrinkDetail": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "distro": {
+        "type": "String"
+      }
+    }
+  },
+  "shareKeep": "{name} keeps {size}",
+  "@shareKeep": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "shareNew": "{distro} gets {size}",
+  "@shareNew": {
+    "placeholders": {
+      "distro": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "shareSuggested": "Suggested: half each, as long as {name} keeps room to grow.",
+  "@shareSuggested": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "shareUseSuggested": "Use the suggestion",
+  "shareSlider": "Space for {name} and for {distro}",
+  "@shareSlider": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "distro": {
+        "type": "String"
+      }
+    }
+  },
+  "confirmBackup": "My important files on {partition} are backed up",
+  "@confirmBackup": {
+    "placeholders": {
+      "partition": {
+        "type": "String"
+      }
+    }
+  },
+  "shrinkHibernated": "Windows on {partition} was not shut down completely (hibernation or Fast startup) and cannot be made smaller now. Start Windows, switch Fast startup off, shut it down, then look again.",
+  "@shrinkHibernated": {
+    "placeholders": {
+      "partition": {
+        "type": "String"
+      }
+    }
+  },
+  "shrinkNeedsCheck": "Windows wants to check {partition} first. Start Windows twice, then look again.",
+  "@shrinkNeedsCheck": {
+    "placeholders": {
+      "partition": {
+        "type": "String"
+      }
+    }
+  },
+  "shrinkNoRoom": "{partition} is too full to give {distro} room.",
+  "@shrinkNoRoom": {
+    "placeholders": {
+      "partition": {
+        "type": "String"
+      },
+      "distro": {
+        "type": "String"
+      }
+    }
+  },
+  "shrinkUnreadable": "{partition} cannot be made smaller.",
+  "@shrinkUnreadable": {
+    "placeholders": {
+      "partition": {
+        "type": "String"
+      }
+    }
+  },
   "diskNow": "Now",
   "diskAfter": "After the installation",
   "segFree": "Free space",

@@ -5,3 +5,5 @@ sys-fs/squashfs-tools
 # What the installer's window links against (Flutter's GTK 3 embedder).
 x11-libs/gtk+:3
 media-libs/libepoxy
+# Making room next to Windows: ntfsresize (with ntfsprogs, Gentoo's default).
+sys-fs/ntfs3g

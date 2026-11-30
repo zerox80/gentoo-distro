@@ -61,7 +61,24 @@ extension Texts on AppLocalizations {
           },
       };
 
+  /// What is on a partition that makes room: "Windows", "Linux", or the
+  /// partition itself.
+  String shrinkName(ChoiceInfo c) => switch (c.shrinkRole) {
+        'windows' => 'Windows',
+        'linux' => 'Linux',
+        _ => ltr(c.shrinkPartition ?? ''),
+      };
+
+  /// Why a partition cannot make room now.
+  String shrinkBlocked(String partition, String code, String distro) => switch (code) {
+        'windows-hibernated' => shrinkHibernated(ltr(partition)),
+        'ntfs-needs-check' => shrinkNeedsCheck(ltr(partition)),
+        'no-room' => shrinkNoRoom(ltr(partition), distro),
+        _ => shrinkUnreadable(ltr(partition)),
+      };
+
   String choiceTitle(ChoiceInfo c, DiskInfo disk, String distro) {
+    if (c.split != null) return choiceShrinkTitle(shrinkName(c));
     if (c.key == 'isolated') return choiceIsolatedTitle;
     if (c.key == 'free-space') return choiceFreeSpaceTitle;
     if (c.rootPartition != null) return choiceReplaceTitle(ltr(c.rootPartition!));
@@ -69,6 +86,7 @@ extension Texts on AppLocalizations {
   }
 
   String choiceDetail(ChoiceInfo c, DiskInfo disk, String distro) {
+    if (c.split != null) return choiceShrinkDetail(shrinkName(c), distro);
     if (c.key == 'isolated') return choiceIsolatedDetail;
     if (c.key == 'free-space') return choiceFreeSpaceDetail(size(c.freeBytes ?? 0));
     if (c.rootPartition != null) {
@@ -108,6 +126,7 @@ extension Texts on AppLocalizations {
       'windows' => c.reason == 'boot-files' ? confirmWindowsBootFiles : confirmWindowsThisDisk,
       'partition' => confirmPartition(ltr(state.selectedChoice?.rootPartition ?? '')),
       'recovery-key' => confirmRecoveryKey,
+      'backup' => confirmBackup(ltr(state.selectedChoice?.shrinkPartition ?? '')),
       _ => c.key,
     };
   }
