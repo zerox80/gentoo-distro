@@ -1073,6 +1073,12 @@ def verify_encryption() -> list[str]:
     return problems
 
 
+def own_entries(menu: str) -> str:
+    """grub.cfg without what os-prober wrote about other systems on the disks."""
+    return re.sub(r"^### BEGIN /etc/grub\.d/30_os-prober ###$.*?^### END /etc/grub\.d/30_os-prober ###$",
+                  "", menu, flags=re.M | re.S)
+
+
 def _verify_tpm_unlock(state: dict, crypttab: str, menu: str, cmdline: str) -> list[str]:
     problems: list[str] = []
     for option in ("tpm2-device=auto", "tpm2-measure-pcr=yes"):
@@ -1084,8 +1090,9 @@ def _verify_tpm_unlock(state: dict, crypttab: str, menu: str, cmdline: str) -> l
         if option not in cmdline.split():
             problems.append(f"the kernel images' command line lacks {option}")
     # Only signed kernel images: an entry that starts a bare kernel would start
-    # it with whatever command line and initramfs /boot holds.
-    if re.search(r"^\s*(linux|initrd)\s", menu, re.M):
+    # it with whatever command line and initramfs /boot holds. Other systems
+    # os-prober found are left aside: GRUB has no linux command to start them.
+    if re.search(r"^\s*(linux|initrd)\s", own_entries(menu), re.M):
         problems.append("the boot menu starts bare kernels")
     if not re.search(rf"^\s*chainloader\s+\S*/{UKI_DIR.name}/oboro-[^/\s]+\.efi\s*$", menu, re.M):
         problems.append("the boot menu starts no kernel image")

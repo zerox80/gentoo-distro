@@ -136,6 +136,14 @@ def test_verify_finds_an_editable_menu_and_a_key_others_can_read(tmp_path, monke
         "the boot menu can be edited", "the boot menu's entries ask for a password"}
 
 
+def test_another_linux_found_by_os_prober_is_no_bare_kernel_of_ours(tmp_path, monkeypatch):
+    tpm_target(tmp_path, monkeypatch)
+    other = (LOCKED + "### BEGIN /etc/grub.d/30_os-prober ###\n"
+             "menuentry 'Fedora Linux' --class gnu-linux {\n\tlinux /vmlinuz root=UUID=F\n\tinitrd /initramfs.img\n}\n"
+             "### END /etc/grub.d/30_os-prober ###\n")
+    assert engine._verify_tpm_unlock({"root_device": "/dev/nvme0n1p3"}, CRYPTTAB, other, CMDLINE) == []
+
+
 def test_verify_finds_what_would_let_the_boot_partition_open_the_disk(tmp_path, monkeypatch):
     target = tpm_target(tmp_path, monkeypatch)
     state = {"root_device": "/dev/nvme0n1p3"}

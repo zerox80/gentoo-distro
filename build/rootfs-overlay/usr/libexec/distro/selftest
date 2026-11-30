@@ -181,7 +181,9 @@ PY2
     menu_lock=$(grep -c 'set superusers="oboro"' "$menu" 2>/dev/null || true)
     check "boot menu locked" "$([ "$menu_lock" -ge 1 ] && echo ok || echo fail)" \
         "GRUB $([ "$menu_lock" -ge 1 ] || echo "does NOT ")lock its entries against editing"
-    bare=$(grep -c -E '^\s*(linux|initrd)\s' "$menu" /boot/grub/custom.cfg 2>/dev/null | awk -F: '{ n += $NF } END { print n + 0 }')
+    # Other systems os-prober found are left aside: GRUB cannot start them.
+    bare=$(sed '/^### BEGIN \/etc\/grub.d\/30_os-prober ###$/,/^### END \/etc\/grub.d\/30_os-prober ###$/d' \
+               "$menu" /boot/grub/custom.cfg 2>/dev/null | grep -c -E '^\s*(linux|initrd)\s' || true)
     images=$(grep -c -E '^\s*chainloader\s+\S*/oboro-(uki|restore)/' "$menu" 2>/dev/null || true)
     check "menu starts images only" "$([ "$bare" = 0 ] && [ "$images" -ge 1 ] && [ ! -e /etc/grub.d/10_linux ] && echo ok || echo fail)" \
         "$images kernel image entries, $bare bare kernel lines, 10_linux $([ -e /etc/grub.d/10_linux ] && echo present || echo gone)"
