@@ -26,20 +26,44 @@ wait_for() { # <seconds> <command...>
     for ((i = 0; i < limit; i += 2)); do "$@" && return 0; sleep 2; done
     return 1
 }
+finish() {
+    if [ "$failed" = 0 ]; then
+        say "PASS all checks"
+    else
+        say "FAIL at least one check failed"
+    fi
+    exit "$failed"
+}
 
 say "START $(. /etc/os-release && echo "$PRETTY_NAME") kernel $(uname -r)"
 
 # --- desktop ----------------------------------------------------------------
-if ! wait_for 300 pgrep -u "$user" -x gnome-shell >/dev/null 2>&1; then
-    say "INFO failed units: $(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)"
-    say "FAIL no gnome-shell for user $user after 300 s"
-    exit 1
+# A system the TPM opens logs nobody in by itself (the installer refuses
+# that), so its tests start it to the login screen (credential distro.greeter):
+# it must get there, with nobody logged in. The checks of a user's session
+# below are then left to the other tests.
+greeter=$(cat /run/credentials/@system/distro.greeter 2>/dev/null)
+if [ -n "$greeter" ]; then
+    if ! wait_for 300 pgrep -u gdm -x gnome-shell >/dev/null 2>&1; then
+        say "INFO failed units: $(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)"
+        say "FAIL no login screen after 300 s"
+        exit 1
+    fi
+    logged_in=$(pgrep -u "$user" -x gnome-shell >/dev/null && echo yes || echo no)
+    check "login screen" "$([ "$logged_in" = no ] && echo ok || echo fail)" \
+        "GDM asks for the password; $user is $([ "$logged_in" = no ] && echo "not ")logged in"
+else
+    if ! wait_for 300 pgrep -u "$user" -x gnome-shell >/dev/null 2>&1; then
+        say "INFO failed units: $(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)"
+        say "FAIL no gnome-shell for user $user after 300 s"
+        exit 1
+    fi
+    uid=$(id -u "$user")
+    shell_pid=$(pgrep -u "$user" -x gnome-shell | head -n1)
+    session=$(loginctl show-user "$user" -p Display --value 2>/dev/null)
+    session_type=$(loginctl show-session "$session" -p Type --value 2>/dev/null)
+    check "session" "$([ "$session_type" = wayland ] && echo ok || echo fail)" "type ${session_type:-unknown}"
 fi
-uid=$(id -u "$user")
-shell_pid=$(pgrep -u "$user" -x gnome-shell | head -n1)
-session=$(loginctl show-user "$user" -p Display --value 2>/dev/null)
-session_type=$(loginctl show-session "$session" -p Type --value 2>/dev/null)
-check "session" "$([ "$session_type" = wayland ] && echo ok || echo fail)" "type ${session_type:-unknown}"
 
 units=$(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)
 check "system units" "$([ -z "$units" ] && echo ok || echo fail)" "failed: ${units:-none}"
@@ -63,8 +87,10 @@ fi
 outputs() { as_user pactl list short sinks 2>/dev/null | awk '$2 != "auto_null" { print $2 }' | xargs; }
 has_output() { [ -n "$(outputs)" ]; }
 cards=$(grep -c '^ *[0-9]' /proc/asound/cards 2>/dev/null)
-server=$(as_user pactl info 2>/dev/null | sed -n 's/^Server Name: //p')
-if [ "${cards:-0}" -gt 0 ]; then
+server=$([ -n "$greeter" ] || as_user pactl info 2>/dev/null | sed -n 's/^Server Name: //p')
+if [ -n "$greeter" ]; then
+    say "INFO sound: not checked at the login screen"
+elif [ "${cards:-0}" -gt 0 ]; then
     wait_for 60 has_output
     found=$(outputs)
     check "sound" "$([ -n "$found" ] && echo ok || echo fail)" \
@@ -259,6 +285,9 @@ if [ -n "$expect_sb" ]; then
         fi
     fi
 fi
+
+# What follows looks into the user's session; at the login screen there is none.
+[ -z "$greeter" ] || finish
 
 # --- power mode ---------------------------------------------------------------
 # GNOME's switch between balanced, performance and power saver is only there
@@ -517,9 +546,4 @@ if [ -n "$bootnext" ]; then
     fi
 fi
 
-if [ "$failed" = 0 ]; then
-    say "PASS all checks"
-else
-    say "FAIL at least one check failed"
-fi
-exit "$failed"
+finish

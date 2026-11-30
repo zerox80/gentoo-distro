@@ -203,6 +203,7 @@ VM_ARGS+=(-name "${DISTRO_ID}-installed-$scenario")
 [ "$scenario" = isolated ] || add_windows
 case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
 vm_credential distro.selftest tester
+[ -z "$tpm" ] || vm_credential distro.greeter 1      # no automatic login with the TPM
 vm_credential distro.expect "$system"
 if [ -n "$passphrase" ]; then
     vm_credential cryptsetup.passphrase "$passphrase"
@@ -245,6 +246,7 @@ if [ -n "$tpm" ]; then
     [ "$scenario" = isolated ] || add_windows
     case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
     vm_credential distro.selftest tester
+    vm_credential distro.greeter 1
     vm_credential distro.expect "$system"
     vm_credential distro.encrypted "${keymap:-us}"
     vm_credential distro.secureboot "${firmware_keys:-on}"
@@ -277,6 +279,7 @@ if [ -n "$tpm" ]; then
     [ "$scenario" = isolated ] || add_windows
     case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
     vm_credential distro.selftest tester
+    vm_credential distro.greeter 1
     vm_credential distro.expect "$system"
     vm_credential distro.encrypted "${keymap:-us}"
     vm_credential distro.secureboot "${firmware_keys:-on}"

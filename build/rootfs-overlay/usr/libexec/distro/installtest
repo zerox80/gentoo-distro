@@ -70,7 +70,9 @@ locale, layout, variant, timezone = (system.split(",") + ["", "", "", ""])[:4] i
     ("en_US.UTF-8", "us", "", "UTC")
 settings = {"locale": locale, "layout": layout, "variant": variant, "timezone": timezone,
             "hostname": "oboro-test", "fullname": "Test User", "username": "tester",
-            "autologin": True}
+            # Opened by the TPM, a system may not log anyone in by itself: the
+            # installer refuses that, as it would for a user.
+            "autologin": not tpm}
 # The self-test of the installed system checks that this password opens it.
 password = "Oboro-Test-1"
 
