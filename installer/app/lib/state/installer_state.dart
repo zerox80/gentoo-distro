@@ -616,7 +616,7 @@ class InstallerState extends ChangeNotifier {
     return (elapsed / p.fraction * (1 - p.fraction)).round();
   }
 
-  Future<void> reboot() => backend.reboot();
+  Future<void> powerOff() => backend.powerOff();
 
   @override
   void dispose() {

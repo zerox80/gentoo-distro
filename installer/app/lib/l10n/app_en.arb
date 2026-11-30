@@ -646,12 +646,12 @@
       }
     }
   },
-  "doneBody": "Restart the computer and remove the installation medium to start your new system.",
+  "doneBody": "Shut the computer down. Once it is off, remove the installation medium (USB stick or DVD). Then switch it on: your new system starts.",
   "doneTpm": "At the first start, the disk’s password is asked for once more. After that, this computer’s TPM opens the system by itself.",
   "@doneTpm": {
     "description": "Last page, for a system opened by the TPM: the first start asks for the password once."
   },
-  "doneIsolatedBody": "To use it, start a computer from this disk: choose it in the computer’s boot menu. The disks inside this computer were not changed.",
+  "doneIsolatedBody": "Shut the computer down. Once it is off, remove the installation medium you started from (USB stick or DVD), but not this disk. To use the new system, start a computer from this disk: choose it in the computer’s boot menu. The disks inside this computer were not changed.",
   "doneVerified": "Every setting was checked, and every other disk is exactly as it was.",
   "summarySecureBoot": "Secure Boot",
   "summarySecureBootOn": "Stays on. At the first start you let {distro} in once, with a code shown at the end.",
@@ -684,7 +684,7 @@
   "secureBootStepEnroll": "Choose “Enroll MOK”, then “Continue” and “Yes”.",
   "secureBootStepCode": "Type this code and press Enter:",
   "secureBootStepReboot": "Choose “Reboot”.",
-  "secureBootWriteDown": "Write the code down before you restart. It is shown only here.",
+  "secureBootWriteDown": "Write the code down before you shut down. It is shown only here.",
   "secureBootMissed": "If the computer says “Verification failed” instead, press Enter and go on with “Enroll MOK”.",
   "secureBootFromDisk": "Secure Boot is on. At the first start the computer says “Verification failed”. Press Enter, then:",
   "secureBootStepFromDisk": "Choose “Enroll key from disk”, then the disk and the file {file}.",
@@ -716,7 +716,7 @@
       }
     }
   },
-  "restartNow": "Restart Now",
+  "shutDownNow": "Shut Down Now",
   "keepExploring": "Keep Exploring",
   "failedTitle": "The installation did not finish",
   "failedBody": "It stopped at this step: {step}. Nothing is mounted any more, and the write protection of the other disks has been lifted.",

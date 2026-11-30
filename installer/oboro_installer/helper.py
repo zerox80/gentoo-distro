@@ -460,10 +460,13 @@ class Helper:
             lines = []
         return {"path": str(engine.LOG_FILE), "lines": lines}
 
-    def do_reboot(self, _params) -> dict:
+    def do_poweroff(self, _params) -> dict:
+        """Switch the computer off at the end: the installation medium can
+        only be taken out safely once it is off, and the next start, from the
+        new system, is the person's own."""
         if self.install_thread is not None and self.install_thread.is_alive():
             raise HelperError("installing")
-        subprocess.Popen(["systemctl", "reboot"])
+        subprocess.Popen(["systemctl", "poweroff"])
         return {"ok": True}
 
     def do_quit(self, _params) -> dict:

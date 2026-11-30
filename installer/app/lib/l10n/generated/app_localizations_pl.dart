@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -14,13 +15,15 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
-  String get sidebarSafe => 'Nic na dyskach się nie zmieni, dopóki nie potwierdzisz tego na ostatniej stronie.';
+  String get sidebarSafe =>
+      'Nic na dyskach się nie zmieni, dopóki nie potwierdzisz tego na ostatniej stronie.';
 
   @override
   String get tryLive => 'Wypróbuj system live';
 
   @override
-  String get tryLiveHint => 'Wszystko, co wybrano, zostanie zachowane. Instalator w doku przeniesie cię z powrotem.';
+  String get tryLiveHint =>
+      'Wszystko, co wybrano, zostanie zachowane. Instalator w doku przeniesie cię z powrotem.';
 
   @override
   String get stepLanguage => 'Język';
@@ -38,7 +41,8 @@ class AppLocalizationsPl extends AppLocalizations {
   String get stepEncryption => 'Szyfrowanie';
 
   @override
-  String get encryptionSubtitle => 'Wybierz, czy twoje pliki mają być zaszyfrowane i jak system ma być otwierany przy każdym uruchomieniu.';
+  String get encryptionSubtitle =>
+      'Wybierz, czy twoje pliki mają być zaszyfrowane i jak system ma być otwierany przy każdym uruchomieniu.';
 
   @override
   String get stepSoftware => 'Oprogramowanie';
@@ -77,13 +81,15 @@ class AppLocalizationsPl extends AppLocalizations {
   String get alreadyRunningTitle => 'Instalator jest już uruchomiony';
 
   @override
-  String get alreadyRunningBody => 'W innym oknie trwa już instalacja. Drugi instalator by jej przeszkadzał, więc nie został uruchomiony. Jeśli nie możesz znaleźć tego okna, odczekaj kilka minut; jeśli nic się nie zmieni, uruchom komputer ponownie.';
+  String get alreadyRunningBody =>
+      'W innym oknie trwa już instalacja. Drugi instalator by jej przeszkadzał, więc nie został uruchomiony. Jeśli nie możesz znaleźć tego okna, odczekaj kilka minut; jeśli nic się nie zmieni, uruchom komputer ponownie.';
 
   @override
   String get helperFailedTitle => 'Nie udało się uruchomić instalatora';
 
   @override
-  String get helperFailedBody => 'Część instalatora, która pracuje z dyskami, nie odpowiedziała. Na tym komputerze nic nie zostało zmienione.';
+  String get helperFailedBody =>
+      'Część instalatora, która pracuje z dyskami, nie odpowiedziała. Na tym komputerze nic nie zostało zmienione.';
 
   @override
   String welcomeTitle(String distro) {
@@ -91,7 +97,8 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
-  String get welcomeSubtitle => 'Wybierz język. Będzie używany w tym instalatorze i w zainstalowanym systemie.';
+  String get welcomeSubtitle =>
+      'Wybierz język. Będzie używany w tym instalatorze i w zainstalowanym systemie.';
 
   @override
   String get languageSearchHint => 'Szukaj języków';
@@ -110,7 +117,8 @@ class AppLocalizationsPl extends AppLocalizations {
   String get keyboardTitle => 'Układ klawiatury';
 
   @override
-  String get keyboardSubtitle => 'Wybierz układ swojej klawiatury. Działa od razu, więc możesz go wypróbować poniżej.';
+  String get keyboardSubtitle =>
+      'Wybierz układ swojej klawiatury. Działa od razu, więc możesz go wypróbować poniżej.';
 
   @override
   String get keyboardSearchHint => 'Szukaj układów klawiatury';
@@ -141,7 +149,8 @@ class AppLocalizationsPl extends AppLocalizations {
   String get timezoneTitle => 'Strefa czasowa';
 
   @override
-  String get timezoneSubtitle => 'Wybierz, gdzie jesteś, aby zegar pokazywał właściwą godzinę.';
+  String get timezoneSubtitle =>
+      'Wybierz, gdzie jesteś, aby zegar pokazywał właściwą godzinę.';
 
   @override
   String get timezoneSearchHint => 'Szukaj miast i krajów';
@@ -190,10 +199,12 @@ class AppLocalizationsPl extends AppLocalizations {
   String get diskReadOnly => 'Zabezpieczony przed zapisem';
 
   @override
-  String get diskMbr => 'Tablica partycji MBR: jej wolnego miejsca nie można użyć';
+  String get diskMbr =>
+      'Tablica partycji MBR: jej wolnego miejsca nie można użyć';
 
   @override
-  String get diskMounted => 'Otwarty na pulpicie; zostanie zamknięty przed instalacją';
+  String get diskMounted =>
+      'Otwarty na pulpicie; zostanie zamknięty przed instalacją';
 
   @override
   String get diskNoneTitle => 'Nie znaleziono odpowiedniego dysku';
@@ -213,7 +224,8 @@ class AppLocalizationsPl extends AppLocalizations {
   String get choiceIsolatedTitle => 'Użyj tego dysku zewnętrznego';
 
   @override
-  String get choiceIsolatedDetail => 'System i jego program rozruchowy trafią tylko na ten dysk. Dyski wewnątrz komputera i ustawienia jego oprogramowania układowego nie zostaną zmienione, a dysk uruchomi się także na innych komputerach.';
+  String get choiceIsolatedDetail =>
+      'System i jego program rozruchowy trafią tylko na ten dysk. Dyski wewnątrz komputera i ustawienia jego oprogramowania układowego nie zostaną zmienione, a dysk uruchomi się także na innych komputerach.';
 
   @override
   String get choiceFreeSpaceTitle => 'Zainstaluj obok tego, co już jest';
@@ -259,19 +271,22 @@ class AppLocalizationsPl extends AppLocalizations {
   String get encryptTitle => 'Zaszyfruj system';
 
   @override
-  String get encryptBody => 'Pliki będzie można wtedy odczytać tylko za pomocą hasła, o które system pyta przy każdym uruchomieniu. Pozostają bezpieczne, jeśli komputer zginie lub zostanie skradziony.';
+  String get encryptBody =>
+      'Pliki będzie można wtedy odczytać tylko za pomocą hasła, o które system pyta przy każdym uruchomieniu. Pozostają bezpieczne, jeśli komputer zginie lub zostanie skradziony.';
 
   @override
   String get encryptionNoneTitle => 'Nie szyfruj';
 
   @override
-  String get encryptionNoneBody => 'Kto ma dysk, może odczytać Twoje pliki, na przykład po wyjęciu go z komputera.';
+  String get encryptionNoneBody =>
+      'Kto ma dysk, może odczytać Twoje pliki, na przykład po wyjęciu go z komputera.';
 
   @override
   String get encryptionPasswordTitle => 'Z hasłem przy każdym uruchomieniu';
 
   @override
-  String get encryptNoRoom => 'Nie ma tu miejsca na zaszyfrowany system: potrzebuje on 2 GiB więcej na własną partycję startową.';
+  String get encryptNoRoom =>
+      'Nie ma tu miejsca na zaszyfrowany system: potrzebuje on 2 GiB więcej na własną partycję startową.';
 
   @override
   String get encryptPassword => 'Hasło do dysku';
@@ -280,16 +295,19 @@ class AppLocalizationsPl extends AppLocalizations {
   String get encryptRepeat => 'Powtórz hasło do dysku';
 
   @override
-  String get encryptWarning => 'Bez tego hasła nikt już nie odczyta plików, nawet Ty. Zapisz je i przechowuj w bezpiecznym miejscu.';
+  String get encryptWarning =>
+      'Bez tego hasła nikt już nie odczyta plików, nawet Ty. Zapisz je i przechowuj w bezpiecznym miejscu.';
 
   @override
   String get tpmUnlockTitle => 'Odblokowuj za pomocą modułu TPM tego komputera';
 
   @override
-  String get tpmUnlockBody => 'System będzie wtedy uruchamiał się bez hasła, dopóki Secure Boot pozostaje włączony i nic nie zmienia się przy uruchamianiu. Hasło będzie znowu wymagane, jeśli dysk trafi do innego komputera albo coś zmieni się przy uruchamianiu. Kto ma komputer, dojdzie do ekranu logowania, więc ustaw dobre hasło do swojego konta.';
+  String get tpmUnlockBody =>
+      'System będzie wtedy uruchamiał się bez hasła, dopóki Secure Boot pozostaje włączony i nic nie zmienia się przy uruchamianiu. Hasło będzie znowu wymagane, jeśli dysk trafi do innego komputera albo coś zmieni się przy uruchamianiu. Kto ma komputer, dojdzie do ekranu logowania, więc ustaw dobre hasło do swojego konta.';
 
   @override
-  String get tpmUnlockAutologin => 'Automatyczne logowanie pozostaje wyłączone.';
+  String get tpmUnlockAutologin =>
+      'Automatyczne logowanie pozostaje wyłączone.';
 
   @override
   String get errorPassphraseEmpty => 'Wpisz hasło do dysku.';
@@ -300,10 +318,12 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
-  String get errorPassphraseNotLatin => 'Używaj tylko liter łacińskich, cyfr i symboli: przy uruchamianiu klawiatura pisze literami łacińskimi.';
+  String get errorPassphraseNotLatin =>
+      'Używaj tylko liter łacińskich, cyfr i symboli: przy uruchamianiu klawiatura pisze literami łacińskimi.';
 
   @override
-  String get errorPassphraseInvalid => 'Hasło zawiera znaki, których nie da się wpisać.';
+  String get errorPassphraseInvalid =>
+      'Hasło zawiera znaki, których nie da się wpisać.';
 
   @override
   String get errorPassphraseMismatch => 'Te dwa hasła nie są takie same.';
@@ -312,10 +332,12 @@ class AppLocalizationsPl extends AppLocalizations {
   String get summaryEncryption => 'Szyfrowanie';
 
   @override
-  String get summaryEncryptionOn => 'Włączone: hasło do dysku jest wymagane przy każdym uruchomieniu';
+  String get summaryEncryptionOn =>
+      'Włączone: hasło do dysku jest wymagane przy każdym uruchomieniu';
 
   @override
-  String get summaryEncryptionTpm => 'Włączone: odblokowuje moduł TPM tego komputera; hasło jest wymagane tylko raz, przy pierwszym uruchomieniu';
+  String get summaryEncryptionTpm =>
+      'Włączone: odblokowuje moduł TPM tego komputera; hasło jest wymagane tylko raz, przy pierwszym uruchomieniu';
 
   @override
   String get recommended => 'Zalecane';
@@ -457,25 +479,29 @@ class AppLocalizationsPl extends AppLocalizations {
   String get softwareTitle => 'Dodatkowe oprogramowanie';
 
   @override
-  String get softwareSubtitle => 'Instalowane z tego nośnika, bez połączenia z internetem. Te składniki nie są otwartoźródłowe lub są objęte patentami.';
+  String get softwareSubtitle =>
+      'Instalowane z tego nośnika, bez połączenia z internetem. Te składniki nie są otwartoźródłowe lub są objęte patentami.';
 
   @override
   String get extraMultimediaTitle => 'Dodatkowe formaty multimedialne';
 
   @override
-  String get extraMultimediaBody => 'Odtwarza H.264, H.265 i inne opatentowane formaty wideo we wbudowanym odtwarzaczu oraz otwiera archiwa RAR. To, czy wolno ich używać bez licencji, zależy od miejsca zamieszkania.';
+  String get extraMultimediaBody =>
+      'Odtwarza H.264, H.265 i inne opatentowane formaty wideo we wbudowanym odtwarzaczu oraz otwiera archiwa RAR. To, czy wolno ich używać bez licencji, zależy od miejsca zamieszkania.';
 
   @override
   String get extraNvidiaCurrentTitle => 'Sterownik grafiki NVIDIA';
 
   @override
-  String get extraNvidiaCurrentBody => 'Własny sterownik firmy NVIDIA. Nie jest otwartoźródłowy.';
+  String get extraNvidiaCurrentBody =>
+      'Własny sterownik firmy NVIDIA. Nie jest otwartoźródłowy.';
 
   @override
   String get extraNvidia580Title => 'Sterownik grafiki NVIDIA (seria 580)';
 
   @override
-  String get extraNvidia580Body => 'Własny sterownik firmy NVIDIA w ostatniej serii obsługującej tę starszą kartę graficzną. Nie jest otwartoźródłowy.';
+  String get extraNvidia580Body =>
+      'Własny sterownik firmy NVIDIA w ostatniej serii obsługującej tę starszą kartę graficzną. Nie jest otwartoźródłowy.';
 
   @override
   String driverDetected(String device) {
@@ -501,7 +527,8 @@ class AppLocalizationsPl extends AppLocalizations {
   String get accountTitle => 'Twoje konto';
 
   @override
-  String get accountSubtitle => 'To konto jest kontem administratora: może instalować oprogramowanie i zmieniać ustawienia po potwierdzeniu swoim hasłem.';
+  String get accountSubtitle =>
+      'To konto jest kontem administratora: może instalować oprogramowanie i zmieniać ustawienia po potwierdzeniu swoim hasłem.';
 
   @override
   String get fullNameLabel => 'Imię i nazwisko';
@@ -516,7 +543,8 @@ class AppLocalizationsPl extends AppLocalizations {
   String get hostnameLabel => 'Nazwa komputera';
 
   @override
-  String get hostnameHelp => 'Pod tą nazwą komputer jest widoczny dla innych w sieci.';
+  String get hostnameHelp =>
+      'Pod tą nazwą komputer jest widoczny dla innych w sieci.';
 
   @override
   String get passwordLabel => 'Hasło';
@@ -543,7 +571,8 @@ class AppLocalizationsPl extends AppLocalizations {
   String get passwordStrong => 'Silne';
 
   @override
-  String get passwordWeakHint => 'Dłuższe hasło albo hasło z cyframi i symbolami trudniej odgadnąć.';
+  String get passwordWeakHint =>
+      'Dłuższe hasło albo hasło z cyframi i symbolami trudniej odgadnąć.';
 
   @override
   String get capsLockOn => 'Caps Lock jest włączony.';
@@ -557,25 +586,31 @@ class AppLocalizationsPl extends AppLocalizations {
   String get autologinLabel => 'Logowanie automatyczne';
 
   @override
-  String get autologinHelp => 'Uruchamia pulpit bez pytania o hasło. Każdy, kto ma dostęp do tego komputera, będzie mógł go wtedy używać.';
+  String get autologinHelp =>
+      'Uruchamia pulpit bez pytania o hasło. Każdy, kto ma dostęp do tego komputera, będzie mógł go wtedy używać.';
 
   @override
-  String get autologinTpmOff => 'Wyłączone, dopóki moduł TPM odblokowuje dysk: inaczej każdy, kto włączy komputer, dostałby się do Twoich plików.';
+  String get autologinTpmOff =>
+      'Wyłączone, dopóki moduł TPM odblokowuje dysk: inaczej każdy, kto włączy komputer, dostałby się do Twoich plików.';
 
   @override
   String get errorUsernameEmpty => 'Wpisz nazwę użytkownika.';
 
   @override
-  String get errorUsernameInvalid => 'Zacznij od małej litery i używaj tylko małych liter, cyfr, „-” i „_” – najwyżej 32 znaków.';
+  String get errorUsernameInvalid =>
+      'Zacznij od małej litery i używaj tylko małych liter, cyfr, „-” i „_” – najwyżej 32 znaków.';
 
   @override
-  String get errorUsernameTaken => 'Ta nazwa jest już używana przez system. Wybierz inną.';
+  String get errorUsernameTaken =>
+      'Ta nazwa jest już używana przez system. Wybierz inną.';
 
   @override
-  String get errorHostnameInvalid => 'Używaj małych liter, cyfr i „-” – najwyżej 63 znaków, bez „-” na początku i na końcu.';
+  String get errorHostnameInvalid =>
+      'Używaj małych liter, cyfr i „-” – najwyżej 63 znaków, bez „-” na początku i na końcu.';
 
   @override
-  String get errorFullnameInvalid => 'Imię i nazwisko nie mogą zawierać „:” ani „,”.';
+  String get errorFullnameInvalid =>
+      'Imię i nazwisko nie mogą zawierać „:” ani „,”.';
 
   @override
   String get errorPasswordEmpty => 'Wpisz hasło.';
@@ -587,7 +622,8 @@ class AppLocalizationsPl extends AppLocalizations {
   String get summaryTitle => 'Wszystko gotowe do instalacji';
 
   @override
-  String get summarySubtitle => 'Sprawdź wszystko jeszcze raz. Nic nie zostało jeszcze zmienione.';
+  String get summarySubtitle =>
+      'Sprawdź wszystko jeszcze raz. Nic nie zostało jeszcze zmienione.';
 
   @override
   String get summaryRegion => 'Język i region';
@@ -640,7 +676,8 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
-  String get untouchedFirmware => 'Wpisy rozruchowe w oprogramowaniu układowym tego komputera: bez zmian';
+  String get untouchedFirmware =>
+      'Wpisy rozruchowe w oprogramowaniu układowym tego komputera: bez zmian';
 
   @override
   String untouchedPartitions(String partitions) {
@@ -659,10 +696,12 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
-  String get confirmWindowsThisDisk => 'Spowoduje to usunięcie instalacji systemu Windows z tego dysku';
+  String get confirmWindowsThisDisk =>
+      'Spowoduje to usunięcie instalacji systemu Windows z tego dysku';
 
   @override
-  String get confirmWindowsBootFiles => 'Ten dysk zawiera partycję systemową EFI, z której może się uruchamiać Windows z innego dysku. Jej wymazanie może uniemożliwić uruchomienie tego systemu Windows';
+  String get confirmWindowsBootFiles =>
+      'Ten dysk zawiera partycję systemową EFI, z której może się uruchamiać Windows z innego dysku. Jej wymazanie może uniemożliwić uruchomienie tego systemu Windows';
 
   @override
   String confirmPartition(String partition) {
@@ -670,13 +709,15 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
-  String get confirmRecoveryKey => 'Mam pod ręką klucz odzyskiwania funkcji BitLocker dla systemu Windows';
+  String get confirmRecoveryKey =>
+      'Mam pod ręką klucz odzyskiwania funkcji BitLocker dla systemu Windows';
 
   @override
   String get notesTitle => 'Dobrze wiedzieć';
 
   @override
-  String get noteBitlockerPresent => 'Miej pod ręką klucz odzyskiwania funkcji BitLocker. Windows prosi o niego po zmianie ustawień oprogramowania układowego, takich jak Secure Boot.';
+  String get noteBitlockerPresent =>
+      'Miej pod ręką klucz odzyskiwania funkcji BitLocker. Windows prosi o niego po zmianie ustawień oprogramowania układowego, takich jak Secure Boot.';
 
   @override
   String noteBitlockerNoChainload(String distro) {
@@ -684,25 +725,32 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
-  String get noteBitlockerKeyUnconfirmed => 'Potwierdź, że masz klucz odzyskiwania funkcji BitLocker.';
+  String get noteBitlockerKeyUnconfirmed =>
+      'Potwierdź, że masz klucz odzyskiwania funkcji BitLocker.';
 
   @override
-  String get noteEraseNotConfirmed => 'Potwierdź, że ten dysk może zostać wymazany.';
+  String get noteEraseNotConfirmed =>
+      'Potwierdź, że ten dysk może zostać wymazany.';
 
   @override
-  String get noteWindowsWouldBeDestroyed => 'Potwierdź, że system Windows na tym dysku może zostać usunięty.';
+  String get noteWindowsWouldBeDestroyed =>
+      'Potwierdź, że system Windows na tym dysku może zostać usunięty.';
 
   @override
-  String get noteWindowsBootAtRisk => 'Windows z innego dysku może się uruchamiać z partycji systemowej EFI tego dysku. Wymazanie tego dysku może uniemożliwić jego uruchomienie; potwierdź, że to w porządku.';
+  String get noteWindowsBootAtRisk =>
+      'Windows z innego dysku może się uruchamiać z partycji systemowej EFI tego dysku. Wymazanie tego dysku może uniemożliwić jego uruchomienie; potwierdź, że to w porządku.';
 
   @override
-  String get noteTargetMounted => 'Pulpit otworzył ten dysk. Zostanie on zamknięty, zanim cokolwiek zostanie zapisane.';
+  String get noteTargetMounted =>
+      'Pulpit otworzył ten dysk. Zostanie on zamknięty, zanim cokolwiek zostanie zapisane.';
 
   @override
-  String get noteBiosDualboot => 'Instalacja obok systemu Windows nie jest możliwa z tradycyjnym BIOS-em tego komputera.';
+  String get noteBiosDualboot =>
+      'Instalacja obok systemu Windows nie jest możliwa z tradycyjnym BIOS-em tego komputera.';
 
   @override
-  String get noteTargetChanged => 'To już nie jest wybrany dysk: jego nazwę ma teraz inny napęd. Sprawdź dyski ponownie.';
+  String get noteTargetChanged =>
+      'To już nie jest wybrany dysk: jego nazwę ma teraz inny napęd. Sprawdź dyski ponownie.';
 
   @override
   String noteTargetTooSmall(String distro) {
@@ -710,13 +758,16 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
-  String get noteTableNotGpt => 'Ten dysk używa tablicy partycji MBR. Instalacja obok tego, co już jest, wymaga GPT.';
+  String get noteTableNotGpt =>
+      'Ten dysk używa tablicy partycji MBR. Instalacja obok tego, co już jest, wymaga GPT.';
 
   @override
-  String get noteExternalIsolated => 'Na dysku zewnętrznym można instalować tylko samodzielnie, bez zmieniania tego komputera.';
+  String get noteExternalIsolated =>
+      'Na dysku zewnętrznym można instalować tylko samodzielnie, bez zmieniania tego komputera.';
 
   @override
-  String get noteTargetInUse => 'Ten dysk jest używany przez działający system.';
+  String get noteTargetInUse =>
+      'Ten dysk jest używany przez działający system.';
 
   @override
   String noteOther(String detail) {
@@ -740,7 +791,8 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
-  String get installingSubtitle => 'To potrwa chwilę. Możesz dalej korzystać z komputera, ale go nie wyłączaj.';
+  String get installingSubtitle =>
+      'To potrwa chwilę. Możesz dalej korzystać z komputera, ale go nie wyłączaj.';
 
   @override
   String get phasePrepare => 'Przygotowywanie dysku';
@@ -789,37 +841,43 @@ class AppLocalizationsPl extends AppLocalizations {
   String get estimating => 'Szacowanie pozostałego czasu…';
 
   @override
-  String get cannotClose => 'Instalatora nie można zamknąć w trakcie instalacji.';
+  String get cannotClose =>
+      'Instalatora nie można zamknąć w trakcie instalacji.';
 
   @override
   String get slideDockTitle => 'Dok, który należy do ciebie';
 
   @override
-  String get slideDockBody => 'GDX Dock trzyma ulubione aplikacje pod ręką. Przypinaj je, zmieniaj kolejność albo wyłącz go w Rozszerzeniach.';
+  String get slideDockBody =>
+      'GDX Dock trzyma ulubione aplikacje pod ręką. Przypinaj je, zmieniaj kolejność albo wyłącz go w Rozszerzeniach.';
 
   @override
   String get slideFlathubTitle => 'Tysiące aplikacji z Flathub';
 
   @override
-  String get slideFlathubBody => 'Aplikacja Oprogramowanie instaluje z Flathub, a każda aplikacja działa we własnej piaskownicy.';
+  String get slideFlathubBody =>
+      'Aplikacja Oprogramowanie instaluje z Flathub, a każda aplikacja działa we własnej piaskownicy.';
 
   @override
   String get slidePackagesTitle => 'Oprogramowanie z innych dystrybucji';
 
   @override
-  String get slidePackagesBody => 'Otwiera pliki .deb i .rpm. To, co nie pasuje do systemu, działa we własnym kontenerze.';
+  String get slidePackagesBody =>
+      'Otwiera pliki .deb i .rpm. To, co nie pasuje do systemu, działa we własnym kontenerze.';
 
   @override
   String get slideUpdatesTitle => 'Aktualizacje, które można cofnąć';
 
   @override
-  String get slideUpdatesBody => 'Każda aktualizacja zaczyna się od punktu przywracania, a aktualizacja przerwana awarią zasilania sama się dokończy.';
+  String get slideUpdatesBody =>
+      'Każda aktualizacja zaczyna się od punktu przywracania, a aktualizacja przerwana awarią zasilania sama się dokończy.';
 
   @override
   String get slideSafetyTitle => 'Bezpieczne dla tego, co już jest';
 
   @override
-  String get slideSafetyBody => 'Podczas instalacji każdy inny dysk jest zabezpieczony przed zapisem, a potem instalator sprawdza, czy wszystkie są dokładnie takie jak przedtem.';
+  String get slideSafetyBody =>
+      'Podczas instalacji każdy inny dysk jest zabezpieczony przed zapisem, a potem instalator sprawdza, czy wszystkie są dokładnie takie jak przedtem.';
 
   @override
   String doneTitle(String distro) {
@@ -827,16 +885,20 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
-  String get doneBody => 'Uruchom komputer ponownie i wyjmij nośnik instalacyjny, aby uruchomić nowy system.';
+  String get doneBody =>
+      'Wyłącz komputer. Gdy będzie wyłączony, wyjmij nośnik instalacyjny (pendrive lub płytę DVD). Potem włącz go ponownie: uruchomi się nowy system.';
 
   @override
-  String get doneTpm => 'Przy pierwszym uruchomieniu hasło do dysku będzie wymagane jeszcze raz. Potem moduł TPM tego komputera sam odblokuje system.';
+  String get doneTpm =>
+      'Przy pierwszym uruchomieniu hasło do dysku będzie wymagane jeszcze raz. Potem moduł TPM tego komputera sam odblokuje system.';
 
   @override
-  String get doneIsolatedBody => 'Aby z niego korzystać, uruchom komputer z tego dysku, wybierając go w menu rozruchowym komputera. Dyski wewnątrz tego komputera nie zostały zmienione.';
+  String get doneIsolatedBody =>
+      'Wyłącz komputer. Gdy będzie wyłączony, wyjmij nośnik instalacyjny, z którego go uruchomiono (pendrive lub płytę DVD), ale nie ten dysk. Aby korzystać z nowego systemu, uruchom komputer z tego dysku, wybierając go w menu rozruchowym komputera. Dyski wewnątrz tego komputera nie zostały zmienione.';
 
   @override
-  String get doneVerified => 'Każde ustawienie zostało sprawdzone, a każdy inny dysk jest dokładnie taki jak przedtem.';
+  String get doneVerified =>
+      'Każde ustawienie zostało sprawdzone, a każdy inny dysk jest dokładnie taki jak przedtem.';
 
   @override
   String get summarySecureBoot => 'Secure Boot';
@@ -860,10 +922,12 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
-  String get secureBootStepKey => 'Gdy pojawi się „Press any key to perform MOK management”, naciśnij dowolny klawisz.';
+  String get secureBootStepKey =>
+      'Gdy pojawi się „Press any key to perform MOK management”, naciśnij dowolny klawisz.';
 
   @override
-  String get secureBootStepEnroll => 'Wybierz „Enroll MOK”, potem „Continue” i „Yes”.';
+  String get secureBootStepEnroll =>
+      'Wybierz „Enroll MOK”, potem „Continue” i „Yes”.';
 
   @override
   String get secureBootStepCode => 'Wpisz ten kod i naciśnij Enter:';
@@ -872,13 +936,16 @@ class AppLocalizationsPl extends AppLocalizations {
   String get secureBootStepReboot => 'Wybierz „Reboot”.';
 
   @override
-  String get secureBootWriteDown => 'Zapisz kod przed ponownym uruchomieniem. Jest pokazywany tylko tutaj.';
+  String get secureBootWriteDown =>
+      'Zapisz kod przed wyłączeniem komputera. Jest pokazywany tylko tutaj.';
 
   @override
-  String get secureBootMissed => 'Jeśli komputer zamiast tego pokaże „Verification failed”, naciśnij Enter i kontynuuj od „Enroll MOK”.';
+  String get secureBootMissed =>
+      'Jeśli komputer zamiast tego pokaże „Verification failed”, naciśnij Enter i kontynuuj od „Enroll MOK”.';
 
   @override
-  String get secureBootFromDisk => 'Secure Boot jest włączony. Przy pierwszym uruchomieniu komputer pokaże „Verification failed”. Naciśnij Enter, a potem:';
+  String get secureBootFromDisk =>
+      'Secure Boot jest włączony. Przy pierwszym uruchomieniu komputer pokaże „Verification failed”. Naciśnij Enter, a potem:';
 
   @override
   String secureBootStepFromDisk(String file) {
@@ -886,7 +953,8 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
-  String get secureBootStepConfirm => 'Wybierz „Continue” i „Yes”, potem „Reboot”.';
+  String get secureBootStepConfirm =>
+      'Wybierz „Continue” i „Yes”, potem „Reboot”.';
 
   @override
   String secureBootIsolated(String file) {
@@ -899,7 +967,7 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
-  String get restartNow => 'Uruchom ponownie teraz';
+  String get shutDownNow => 'Wyłącz teraz';
 
   @override
   String get keepExploring => 'Odkrywaj dalej';
@@ -913,7 +981,8 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
-  String get failedHelperGone => 'Część instalatora, która pracuje z dyskami, nieoczekiwanie zakończyła działanie.';
+  String get failedHelperGone =>
+      'Część instalatora, która pracuje z dyskami, nieoczekiwanie zakończyła działanie.';
 
   @override
   String get failedDetails => 'Co się stało';

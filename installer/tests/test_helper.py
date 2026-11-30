@@ -323,3 +323,23 @@ def test_the_disk_password_is_judged_only_for_an_encrypted_installation(state_di
     short = h.do_check_settings({"settings": settings, "password": "pw", "encrypt": True,
                                  "passphrase": "kurz"})
     assert short["problems"] == ["passphrase-short"] and seen["passphrase"] == "kurz"
+
+
+def test_the_end_switches_the_computer_off_never_while_installing(state_dir, monkeypatch):
+    started = []
+    monkeypatch.setattr(helper.subprocess, "Popen", lambda argv, **kw: started.append(argv))
+    h = helper.Helper(io.StringIO())
+
+    class Running:
+        def is_alive(self):
+            return True
+
+    h.install_thread = Running()
+    answers = talk(h, {"id": 1, "method": "poweroff"})
+    assert answers[0]["error"]["code"] == "installing" and started == []
+    h.install_thread = None
+    # Off, not restarted: the installation medium comes out while it is off.
+    answers = talk(h, {"id": 2, "method": "poweroff"})
+    assert answers[-1] == {"id": 2, "result": {"ok": True}}
+    assert started == [["systemctl", "poweroff"]]
+    assert not hasattr(h, "do_reboot")

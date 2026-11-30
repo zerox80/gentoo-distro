@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -77,7 +78,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get alreadyRunningTitle => '安装程序已在运行';
 
   @override
-  String get alreadyRunningBody => '另一个窗口中正在进行安装。第二个安装程序会干扰它，因此没有启动。如果找不到那个窗口，请等待几分钟；如果仍无变化，请重新启动电脑。';
+  String get alreadyRunningBody =>
+      '另一个窗口中正在进行安装。第二个安装程序会干扰它，因此没有启动。如果找不到那个窗口，请等待几分钟；如果仍无变化，请重新启动电脑。';
 
   @override
   String get helperFailedTitle => '无法启动安装程序';
@@ -213,7 +215,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get choiceIsolatedTitle => '使用这块外置磁盘';
 
   @override
-  String get choiceIsolatedDetail => '系统及其引导程序只写入这块磁盘。这台电脑的内置磁盘和固件设置不会改变，这块磁盘在其他电脑上也能启动。';
+  String get choiceIsolatedDetail =>
+      '系统及其引导程序只写入这块磁盘。这台电脑的内置磁盘和固件设置不会改变，这块磁盘在其他电脑上也能启动。';
 
   @override
   String get choiceFreeSpaceTitle => '与现有系统并存安装';
@@ -286,7 +289,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tpmUnlockTitle => '用这台电脑的 TPM 解锁';
 
   @override
-  String get tpmUnlockBody => '只要安全启动保持开启且启动过程没有变化，系统启动时就不再需要密码。如果磁盘被放进另一台电脑，或启动过程有所变化，就会再次询问密码。拿到电脑的人可以一直进到登录界面，所以请为你的账户设置一个好密码。';
+  String get tpmUnlockBody =>
+      '只要安全启动保持开启且启动过程没有变化，系统启动时就不再需要密码。如果磁盘被放进另一台电脑，或启动过程有所变化，就会再次询问密码。拿到电脑的人可以一直进到登录界面，所以请为你的账户设置一个好密码。';
 
   @override
   String get tpmUnlockAutologin => '自动登录保持关闭。';
@@ -463,7 +467,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get extraMultimediaTitle => '附加媒体格式';
 
   @override
-  String get extraMultimediaBody => '在内置视频播放器中播放 H.264、H.265 等受专利保护的视频格式，并可打开 RAR 压缩包。能否在没有许可的情况下使用这些格式，取决于您所在的地区。';
+  String get extraMultimediaBody =>
+      '在内置视频播放器中播放 H.264、H.265 等受专利保护的视频格式，并可打开 RAR 压缩包。能否在没有许可的情况下使用这些格式，取决于您所在的地区。';
 
   @override
   String get extraNvidiaCurrentTitle => 'NVIDIA 显卡驱动';
@@ -662,7 +667,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get confirmWindowsThisDisk => '这将删除这块磁盘上安装的 Windows';
 
   @override
-  String get confirmWindowsBootFiles => '这块磁盘上有一个 EFI 系统分区，其他磁盘上的 Windows 可能从它启动。清除它可能导致那个 Windows 无法启动';
+  String get confirmWindowsBootFiles =>
+      '这块磁盘上有一个 EFI 系统分区，其他磁盘上的 Windows 可能从它启动。清除它可能导致那个 Windows 无法启动';
 
   @override
   String confirmPartition(String partition) {
@@ -676,7 +682,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notesTitle => '注意事项';
 
   @override
-  String get noteBitlockerPresent => '请准备好您的 BitLocker 恢复密钥。当安全启动等固件设置改变时，Windows 会要求输入它。';
+  String get noteBitlockerPresent =>
+      '请准备好您的 BitLocker 恢复密钥。当安全启动等固件设置改变时，Windows 会要求输入它。';
 
   @override
   String noteBitlockerNoChainload(String distro) {
@@ -693,7 +700,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noteWindowsWouldBeDestroyed => '请确认可以删除这块磁盘上的 Windows。';
 
   @override
-  String get noteWindowsBootAtRisk => '其他磁盘上的 Windows 可能从这块磁盘的 EFI 系统分区启动。清除这块磁盘可能导致那个 Windows 无法启动；请确认这没有问题。';
+  String get noteWindowsBootAtRisk =>
+      '其他磁盘上的 Windows 可能从这块磁盘的 EFI 系统分区启动。清除这块磁盘可能导致那个 Windows 无法启动；请确认这没有问题。';
 
   @override
   String get noteTargetMounted => '桌面已打开这块磁盘。写入任何内容之前会将其关闭。';
@@ -824,13 +832,14 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get doneBody => '请重新启动电脑并移除安装介质，以启动您的新系统。';
+  String get doneBody => '请关闭电脑。关机后，移除安装介质（U 盘或 DVD），然后重新开机，您的新系统就会启动。';
 
   @override
   String get doneTpm => '首次启动时会再询问一次磁盘密码。之后，这台电脑的 TPM 会自动解锁系统。';
 
   @override
-  String get doneIsolatedBody => '要使用它，请在电脑的启动菜单中选择这块磁盘来启动。这台电脑的内置磁盘没有任何改动。';
+  String get doneIsolatedBody =>
+      '请关闭电脑。关机后，移除您用来启动的安装介质（U 盘或 DVD），但不要移除这块磁盘。要使用新系统，请在电脑的启动菜单中选择这块磁盘来启动。这台电脑的内置磁盘没有任何改动。';
 
   @override
   String get doneVerified => '每项设置都已检查，其他所有磁盘与之前完全一样。';
@@ -857,7 +866,8 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get secureBootStepKey => '出现“Press any key to perform MOK management”时，按任意键。';
+  String get secureBootStepKey =>
+      '出现“Press any key to perform MOK management”时，按任意键。';
 
   @override
   String get secureBootStepEnroll => '选择“Enroll MOK”，然后选择“Continue”和“Yes”。';
@@ -869,13 +879,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get secureBootStepReboot => '选择“Reboot”。';
 
   @override
-  String get secureBootWriteDown => '重启前请记下此代码。它只在这里显示。';
+  String get secureBootWriteDown => '关机前请记下此代码。它只在这里显示。';
 
   @override
-  String get secureBootMissed => '如果电脑改为显示“Verification failed”，请按回车键，然后从“Enroll MOK”继续。';
+  String get secureBootMissed =>
+      '如果电脑改为显示“Verification failed”，请按回车键，然后从“Enroll MOK”继续。';
 
   @override
-  String get secureBootFromDisk => '安全启动已开启。首次启动时电脑会显示“Verification failed”。按回车键，然后：';
+  String get secureBootFromDisk =>
+      '安全启动已开启。首次启动时电脑会显示“Verification failed”。按回车键，然后：';
 
   @override
   String secureBootStepFromDisk(String file) {
@@ -896,7 +908,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get restartNow => '立即重新启动';
+  String get shutDownNow => '立即关机';
 
   @override
   String get keepExploring => '继续体验';
@@ -965,7 +977,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
 class AppLocalizationsZhTw extends AppLocalizationsZh {
-  AppLocalizationsZhTw(): super('zh_TW');
+  AppLocalizationsZhTw() : super('zh_TW');
 
   @override
   String appTitle(String distro) {
@@ -1036,7 +1048,8 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get alreadyRunningTitle => '安裝程式已在執行';
 
   @override
-  String get alreadyRunningBody => '另一個視窗中正在進行安裝。第二個安裝程式會干擾它，因此沒有啟動。如果找不到那個視窗，請等待幾分鐘；如果仍沒有變化，請重新啟動電腦。';
+  String get alreadyRunningBody =>
+      '另一個視窗中正在進行安裝。第二個安裝程式會干擾它，因此沒有啟動。如果找不到那個視窗，請等待幾分鐘；如果仍沒有變化，請重新啟動電腦。';
 
   @override
   String get helperFailedTitle => '無法啟動安裝程式';
@@ -1172,7 +1185,8 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get choiceIsolatedTitle => '使用這顆外接磁碟';
 
   @override
-  String get choiceIsolatedDetail => '系統與其開機載入程式只會寫入這顆磁碟。這台電腦的內建磁碟與韌體設定不會改變，這顆磁碟在其他電腦上也能開機。';
+  String get choiceIsolatedDetail =>
+      '系統與其開機載入程式只會寫入這顆磁碟。這台電腦的內建磁碟與韌體設定不會改變，這顆磁碟在其他電腦上也能開機。';
 
   @override
   String get choiceFreeSpaceTitle => '與現有系統並存安裝';
@@ -1245,7 +1259,8 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get tpmUnlockTitle => '用這台電腦的 TPM 解鎖';
 
   @override
-  String get tpmUnlockBody => '只要安全開機保持開啟且開機過程沒有變化，系統開機時就不再需要密碼。如果磁碟被放進另一台電腦，或開機過程有所變化，就會再次詢問密碼。拿到電腦的人可以一直進到登入畫面，所以請為你的帳戶設定一個好密碼。';
+  String get tpmUnlockBody =>
+      '只要安全開機保持開啟且開機過程沒有變化，系統開機時就不再需要密碼。如果磁碟被放進另一台電腦，或開機過程有所變化，就會再次詢問密碼。拿到電腦的人可以一直進到登入畫面，所以請為你的帳戶設定一個好密碼。';
 
   @override
   String get tpmUnlockAutologin => '自動登入保持關閉。';
@@ -1422,7 +1437,8 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get extraMultimediaTitle => '附加媒體格式';
 
   @override
-  String get extraMultimediaBody => '讓內建影片播放器播放 H.264、H.265 與其他受專利保護的影片格式，並能開啟 RAR 封存檔。能否在沒有授權的情況下使用這些格式，取決於您所在的地區。';
+  String get extraMultimediaBody =>
+      '讓內建影片播放器播放 H.264、H.265 與其他受專利保護的影片格式，並能開啟 RAR 封存檔。能否在沒有授權的情況下使用這些格式，取決於您所在的地區。';
 
   @override
   String get extraNvidiaCurrentTitle => 'NVIDIA 顯示卡驅動程式';
@@ -1621,7 +1637,8 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get confirmWindowsThisDisk => '這會刪除這顆磁碟上安裝的 Windows';
 
   @override
-  String get confirmWindowsBootFiles => '這顆磁碟上有一個 EFI 系統分割區，其他磁碟上的 Windows 可能從它開機。清除它可能導致那個 Windows 無法開機';
+  String get confirmWindowsBootFiles =>
+      '這顆磁碟上有一個 EFI 系統分割區，其他磁碟上的 Windows 可能從它開機。清除它可能導致那個 Windows 無法開機';
 
   @override
   String confirmPartition(String partition) {
@@ -1635,7 +1652,8 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get notesTitle => '注意事項';
 
   @override
-  String get noteBitlockerPresent => '請準備好您的 BitLocker 復原金鑰。當安全開機等韌體設定改變時，Windows 會要求輸入它。';
+  String get noteBitlockerPresent =>
+      '請準備好您的 BitLocker 復原金鑰。當安全開機等韌體設定改變時，Windows 會要求輸入它。';
 
   @override
   String noteBitlockerNoChainload(String distro) {
@@ -1652,7 +1670,8 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get noteWindowsWouldBeDestroyed => '請確認可以刪除這顆磁碟上的 Windows。';
 
   @override
-  String get noteWindowsBootAtRisk => '其他磁碟上的 Windows 可能從這顆磁碟的 EFI 系統分割區開機。清除這顆磁碟可能導致那個 Windows 無法開機；請確認這沒有問題。';
+  String get noteWindowsBootAtRisk =>
+      '其他磁碟上的 Windows 可能從這顆磁碟的 EFI 系統分割區開機。清除這顆磁碟可能導致那個 Windows 無法開機；請確認這沒有問題。';
 
   @override
   String get noteTargetMounted => '桌面已開啟這顆磁碟。寫入任何內容之前會將其關閉。';
@@ -1783,13 +1802,14 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get doneBody => '請重新啟動電腦並取出安裝媒體，以啟動您的新系統。';
+  String get doneBody => '請將電腦關機。關機後，取出安裝媒體（USB 隨身碟或 DVD），然後再開機，您的新系統就會啟動。';
 
   @override
   String get doneTpm => '首次開機時會再詢問一次磁碟密碼。之後，這台電腦的 TPM 會自動解鎖系統。';
 
   @override
-  String get doneIsolatedBody => '若要使用它，請在電腦的開機選單中選擇這顆磁碟來開機。這台電腦的內建磁碟沒有任何變更。';
+  String get doneIsolatedBody =>
+      '請將電腦關機。關機後，取出您用來開機的安裝媒體（USB 隨身碟或 DVD），但不要取出這顆磁碟。若要使用新系統，請在電腦的開機選單中選擇這顆磁碟來開機。這台電腦的內建磁碟沒有任何變更。';
 
   @override
   String get doneVerified => '每項設定都已檢查，其他所有磁碟與之前完全一樣。';
@@ -1816,7 +1836,8 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get secureBootStepKey => '出現「Press any key to perform MOK management」時，按任意鍵。';
+  String get secureBootStepKey =>
+      '出現「Press any key to perform MOK management」時，按任意鍵。';
 
   @override
   String get secureBootStepEnroll => '選擇「Enroll MOK」，再選擇「Continue」和「Yes」。';
@@ -1828,13 +1849,15 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get secureBootStepReboot => '選擇「Reboot」。';
 
   @override
-  String get secureBootWriteDown => '重新開機前請記下此代碼。它只在這裡顯示。';
+  String get secureBootWriteDown => '關機前請記下此代碼。它只在這裡顯示。';
 
   @override
-  String get secureBootMissed => '如果電腦改為顯示「Verification failed」，請按 Enter 鍵，再從「Enroll MOK」繼續。';
+  String get secureBootMissed =>
+      '如果電腦改為顯示「Verification failed」，請按 Enter 鍵，再從「Enroll MOK」繼續。';
 
   @override
-  String get secureBootFromDisk => '安全開機已開啟。首次開機時電腦會顯示「Verification failed」。按 Enter 鍵，然後：';
+  String get secureBootFromDisk =>
+      '安全開機已開啟。首次開機時電腦會顯示「Verification failed」。按 Enter 鍵，然後：';
 
   @override
   String secureBootStepFromDisk(String file) {
@@ -1855,7 +1878,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get restartNow => '立即重新啟動';
+  String get shutDownNow => '立即關機';
 
   @override
   String get keepExploring => '繼續體驗';

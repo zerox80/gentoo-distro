@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -14,13 +15,15 @@ class AppLocalizationsNl extends AppLocalizations {
   }
 
   @override
-  String get sidebarSafe => 'Er verandert niets op uw schijven voordat u op de laatste pagina bevestigt.';
+  String get sidebarSafe =>
+      'Er verandert niets op uw schijven voordat u op de laatste pagina bevestigt.';
 
   @override
   String get tryLive => 'Het livesysteem uitproberen';
 
   @override
-  String get tryLiveHint => 'Alles wat u al hebt gekozen blijft bewaard. Het installatieprogramma in het dock brengt u terug.';
+  String get tryLiveHint =>
+      'Alles wat u al hebt gekozen blijft bewaard. Het installatieprogramma in het dock brengt u terug.';
 
   @override
   String get stepLanguage => 'Taal';
@@ -38,7 +41,8 @@ class AppLocalizationsNl extends AppLocalizations {
   String get stepEncryption => 'Versleuteling';
 
   @override
-  String get encryptionSubtitle => 'Kies of uw bestanden worden versleuteld en hoe het systeem bij elke start wordt geopend.';
+  String get encryptionSubtitle =>
+      'Kies of uw bestanden worden versleuteld en hoe het systeem bij elke start wordt geopend.';
 
   @override
   String get stepSoftware => 'Software';
@@ -77,13 +81,15 @@ class AppLocalizationsNl extends AppLocalizations {
   String get alreadyRunningTitle => 'Het installatieprogramma draait al';
 
   @override
-  String get alreadyRunningBody => 'Er loopt al een installatie in een ander venster. Een tweede installatieprogramma zou die verstoren, daarom is er geen gestart. Kunt u dat venster niet vinden, wacht dan een paar minuten; verandert er niets, start de computer dan opnieuw op.';
+  String get alreadyRunningBody =>
+      'Er loopt al een installatie in een ander venster. Een tweede installatieprogramma zou die verstoren, daarom is er geen gestart. Kunt u dat venster niet vinden, wacht dan een paar minuten; verandert er niets, start de computer dan opnieuw op.';
 
   @override
   String get helperFailedTitle => 'Het installatieprogramma kon niet starten';
 
   @override
-  String get helperFailedBody => 'Het deel van het installatieprogramma dat met de schijven werkt, reageerde niet. Er is niets veranderd op deze computer.';
+  String get helperFailedBody =>
+      'Het deel van het installatieprogramma dat met de schijven werkt, reageerde niet. Er is niets veranderd op deze computer.';
 
   @override
   String welcomeTitle(String distro) {
@@ -91,7 +97,8 @@ class AppLocalizationsNl extends AppLocalizations {
   }
 
   @override
-  String get welcomeSubtitle => 'Kies uw taal. Die geldt voor dit installatieprogramma en voor het geïnstalleerde systeem.';
+  String get welcomeSubtitle =>
+      'Kies uw taal. Die geldt voor dit installatieprogramma en voor het geïnstalleerde systeem.';
 
   @override
   String get languageSearchHint => 'Talen zoeken';
@@ -110,7 +117,8 @@ class AppLocalizationsNl extends AppLocalizations {
   String get keyboardTitle => 'Toetsenbordindeling';
 
   @override
-  String get keyboardSubtitle => 'Kies de indeling van uw toetsenbord. Die werkt meteen, dus u kunt haar hieronder uitproberen.';
+  String get keyboardSubtitle =>
+      'Kies de indeling van uw toetsenbord. Die werkt meteen, dus u kunt haar hieronder uitproberen.';
 
   @override
   String get keyboardSearchHint => 'Toetsenbordindelingen zoeken';
@@ -125,7 +133,8 @@ class AppLocalizationsNl extends AppLocalizations {
   String get keyboardTestLabel => 'Probeer uw toetsenbord';
 
   @override
-  String get keyboardTestHint => 'Typ een paar letters, cijfers en speciale tekens';
+  String get keyboardTestHint =>
+      'Typ een paar letters, cijfers en speciale tekens';
 
   @override
   String keyboardLatinCompanion(String layout) {
@@ -141,7 +150,8 @@ class AppLocalizationsNl extends AppLocalizations {
   String get timezoneTitle => 'Tijdzone';
 
   @override
-  String get timezoneSubtitle => 'Kies waar u bent, zodat de klok de juiste tijd toont.';
+  String get timezoneSubtitle =>
+      'Kies waar u bent, zodat de klok de juiste tijd toont.';
 
   @override
   String get timezoneSearchHint => 'Steden en landen zoeken';
@@ -190,10 +200,12 @@ class AppLocalizationsNl extends AppLocalizations {
   String get diskReadOnly => 'Schrijfbeveiligd';
 
   @override
-  String get diskMbr => 'MBR-partitietabel: de vrije ruimte kan niet worden gebruikt';
+  String get diskMbr =>
+      'MBR-partitietabel: de vrije ruimte kan niet worden gebruikt';
 
   @override
-  String get diskMounted => 'Geopend op het bureaublad; wordt vóór de installatie gesloten';
+  String get diskMounted =>
+      'Geopend op het bureaublad; wordt vóór de installatie gesloten';
 
   @override
   String get diskNoneTitle => 'Geen geschikte schijf gevonden';
@@ -213,7 +225,8 @@ class AppLocalizationsNl extends AppLocalizations {
   String get choiceIsolatedTitle => 'Deze externe schijf gebruiken';
 
   @override
-  String get choiceIsolatedDetail => 'Het systeem en zijn opstartlader komen alleen op deze schijf. De schijven in deze computer en de firmware-instellingen veranderen niet, en de schijf start ook op andere computers.';
+  String get choiceIsolatedDetail =>
+      'Het systeem en zijn opstartlader komen alleen op deze schijf. De schijven in deze computer en de firmware-instellingen veranderen niet, en de schijf start ook op andere computers.';
 
   @override
   String get choiceFreeSpaceTitle => 'Naast wat er al is installeren';
@@ -259,19 +272,22 @@ class AppLocalizationsNl extends AppLocalizations {
   String get encryptTitle => 'Het systeem versleutelen';
 
   @override
-  String get encryptBody => 'Je bestanden zijn dan alleen te lezen met een wachtwoord dat bij elke start wordt gevraagd. Ze blijven beschermd als de computer kwijtraakt of wordt gestolen.';
+  String get encryptBody =>
+      'Je bestanden zijn dan alleen te lezen met een wachtwoord dat bij elke start wordt gevraagd. Ze blijven beschermd als de computer kwijtraakt of wordt gestolen.';
 
   @override
   String get encryptionNoneTitle => 'Niet versleutelen';
 
   @override
-  String get encryptionNoneBody => 'Wie de schijf heeft, kan je bestanden lezen, bijvoorbeeld na het uitbouwen ervan.';
+  String get encryptionNoneBody =>
+      'Wie de schijf heeft, kan je bestanden lezen, bijvoorbeeld na het uitbouwen ervan.';
 
   @override
   String get encryptionPasswordTitle => 'Met een wachtwoord bij elke start';
 
   @override
-  String get encryptNoRoom => 'Hier is geen ruimte voor een versleuteld systeem: het heeft 2 GiB meer nodig, voor een eigen startpartitie.';
+  String get encryptNoRoom =>
+      'Hier is geen ruimte voor een versleuteld systeem: het heeft 2 GiB meer nodig, voor een eigen startpartitie.';
 
   @override
   String get encryptPassword => 'Wachtwoord voor de schijf';
@@ -280,13 +296,15 @@ class AppLocalizationsNl extends AppLocalizations {
   String get encryptRepeat => 'Herhaal het wachtwoord voor de schijf';
 
   @override
-  String get encryptWarning => 'Zonder dit wachtwoord kan niemand de bestanden ooit nog lezen, ook jij niet. Schrijf het op en bewaar het op een veilige plek.';
+  String get encryptWarning =>
+      'Zonder dit wachtwoord kan niemand de bestanden ooit nog lezen, ook jij niet. Schrijf het op en bewaar het op een veilige plek.';
 
   @override
   String get tpmUnlockTitle => 'Ontgrendelen met de TPM van deze computer';
 
   @override
-  String get tpmUnlockBody => 'Het systeem start dan zonder het wachtwoord, zolang Secure Boot aan blijft en er niets aan het starten verandert. Het wachtwoord wordt opnieuw gevraagd als de schijf in een andere computer komt of als er iets aan het starten verandert. Wie de computer heeft, komt tot aan het aanmelden: geef je account een goed wachtwoord.';
+  String get tpmUnlockBody =>
+      'Het systeem start dan zonder het wachtwoord, zolang Secure Boot aan blijft en er niets aan het starten verandert. Het wachtwoord wordt opnieuw gevraagd als de schijf in een andere computer komt of als er iets aan het starten verandert. Wie de computer heeft, komt tot aan het aanmelden: geef je account een goed wachtwoord.';
 
   @override
   String get tpmUnlockAutologin => 'Automatisch aanmelden blijft uit.';
@@ -300,22 +318,27 @@ class AppLocalizationsNl extends AppLocalizations {
   }
 
   @override
-  String get errorPassphraseNotLatin => 'Gebruik alleen Latijnse letters, cijfers en symbolen: bij de start typt het toetsenbord Latijnse letters.';
+  String get errorPassphraseNotLatin =>
+      'Gebruik alleen Latijnse letters, cijfers en symbolen: bij de start typt het toetsenbord Latijnse letters.';
 
   @override
-  String get errorPassphraseInvalid => 'Het wachtwoord bevat tekens die niet te typen zijn.';
+  String get errorPassphraseInvalid =>
+      'Het wachtwoord bevat tekens die niet te typen zijn.';
 
   @override
-  String get errorPassphraseMismatch => 'De twee wachtwoorden zijn niet hetzelfde.';
+  String get errorPassphraseMismatch =>
+      'De twee wachtwoorden zijn niet hetzelfde.';
 
   @override
   String get summaryEncryption => 'Versleuteling';
 
   @override
-  String get summaryEncryptionOn => 'Aan: het wachtwoord van de schijf wordt bij elke start gevraagd';
+  String get summaryEncryptionOn =>
+      'Aan: het wachtwoord van de schijf wordt bij elke start gevraagd';
 
   @override
-  String get summaryEncryptionTpm => 'Aan: de TPM van deze computer ontgrendelt; het wachtwoord wordt alleen bij de eerste start één keer gevraagd';
+  String get summaryEncryptionTpm =>
+      'Aan: de TPM van deze computer ontgrendelt; het wachtwoord wordt alleen bij de eerste start één keer gevraagd';
 
   @override
   String get recommended => 'Aanbevolen';
@@ -457,25 +480,30 @@ class AppLocalizationsNl extends AppLocalizations {
   String get softwareTitle => 'Extra software';
 
   @override
-  String get softwareSubtitle => 'Geïnstalleerd vanaf dit medium, zonder internetverbinding. Deze onderdelen zijn niet open source of vallen onder patenten.';
+  String get softwareSubtitle =>
+      'Geïnstalleerd vanaf dit medium, zonder internetverbinding. Deze onderdelen zijn niet open source of vallen onder patenten.';
 
   @override
   String get extraMultimediaTitle => 'Extra mediaformaten';
 
   @override
-  String get extraMultimediaBody => 'Speelt H.264, H.265 en andere gepatenteerde videoformaten af in de ingebouwde videospeler en opent RAR-archieven. Of u deze formaten zonder licentie mag gebruiken, hangt af van waar u woont.';
+  String get extraMultimediaBody =>
+      'Speelt H.264, H.265 en andere gepatenteerde videoformaten af in de ingebouwde videospeler en opent RAR-archieven. Of u deze formaten zonder licentie mag gebruiken, hangt af van waar u woont.';
 
   @override
   String get extraNvidiaCurrentTitle => 'NVIDIA-grafisch stuurprogramma';
 
   @override
-  String get extraNvidiaCurrentBody => 'Het eigen stuurprogramma van NVIDIA. Het is niet open source.';
+  String get extraNvidiaCurrentBody =>
+      'Het eigen stuurprogramma van NVIDIA. Het is niet open source.';
 
   @override
-  String get extraNvidia580Title => 'NVIDIA-grafisch stuurprogramma (580-serie)';
+  String get extraNvidia580Title =>
+      'NVIDIA-grafisch stuurprogramma (580-serie)';
 
   @override
-  String get extraNvidia580Body => 'Het eigen stuurprogramma van NVIDIA in de laatste serie die deze oudere grafische kaart ondersteunt. Het is niet open source.';
+  String get extraNvidia580Body =>
+      'Het eigen stuurprogramma van NVIDIA in de laatste serie die deze oudere grafische kaart ondersteunt. Het is niet open source.';
 
   @override
   String driverDetected(String device) {
@@ -501,7 +529,8 @@ class AppLocalizationsNl extends AppLocalizations {
   String get accountTitle => 'Uw account';
 
   @override
-  String get accountSubtitle => 'Dit account is een beheerder: het kan software installeren en instellingen wijzigen, bevestigd met het eigen wachtwoord.';
+  String get accountSubtitle =>
+      'Dit account is een beheerder: het kan software installeren en instellingen wijzigen, bevestigd met het eigen wachtwoord.';
 
   @override
   String get fullNameLabel => 'Volledige naam';
@@ -516,7 +545,8 @@ class AppLocalizationsNl extends AppLocalizations {
   String get hostnameLabel => 'Computernaam';
 
   @override
-  String get hostnameHelp => 'Hoe deze computer voor anderen op het netwerk verschijnt.';
+  String get hostnameHelp =>
+      'Hoe deze computer voor anderen op het netwerk verschijnt.';
 
   @override
   String get passwordLabel => 'Wachtwoord';
@@ -543,7 +573,8 @@ class AppLocalizationsNl extends AppLocalizations {
   String get passwordStrong => 'Sterk';
 
   @override
-  String get passwordWeakHint => 'Een langer wachtwoord, of een met cijfers en symbolen, is moeilijker te raden.';
+  String get passwordWeakHint =>
+      'Een langer wachtwoord, of een met cijfers en symbolen, is moeilijker te raden.';
 
   @override
   String get capsLockOn => 'Caps Lock staat aan.';
@@ -557,25 +588,31 @@ class AppLocalizationsNl extends AppLocalizations {
   String get autologinLabel => 'Automatisch aanmelden';
 
   @override
-  String get autologinHelp => 'Start het bureaublad zonder om het wachtwoord te vragen. Iedereen met toegang tot deze computer kan hem dan gebruiken.';
+  String get autologinHelp =>
+      'Start het bureaublad zonder om het wachtwoord te vragen. Iedereen met toegang tot deze computer kan hem dan gebruiken.';
 
   @override
-  String get autologinTpmOff => 'Uit zolang de TPM de schijf ontgrendelt: anders zou iedereen die de computer aanzet bij je bestanden kunnen.';
+  String get autologinTpmOff =>
+      'Uit zolang de TPM de schijf ontgrendelt: anders zou iedereen die de computer aanzet bij je bestanden kunnen.';
 
   @override
   String get errorUsernameEmpty => 'Voer een gebruikersnaam in.';
 
   @override
-  String get errorUsernameInvalid => 'Begin met een kleine letter en gebruik alleen kleine letters, cijfers, ‘-’ en ‘_’ – hoogstens 32.';
+  String get errorUsernameInvalid =>
+      'Begin met een kleine letter en gebruik alleen kleine letters, cijfers, ‘-’ en ‘_’ – hoogstens 32.';
 
   @override
-  String get errorUsernameTaken => 'Deze naam wordt al door het systeem gebruikt. Kies een andere.';
+  String get errorUsernameTaken =>
+      'Deze naam wordt al door het systeem gebruikt. Kies een andere.';
 
   @override
-  String get errorHostnameInvalid => 'Gebruik kleine letters, cijfers en ‘-’ – hoogstens 63, en geen ‘-’ aan het begin of eind.';
+  String get errorHostnameInvalid =>
+      'Gebruik kleine letters, cijfers en ‘-’ – hoogstens 63, en geen ‘-’ aan het begin of eind.';
 
   @override
-  String get errorFullnameInvalid => 'De volledige naam mag geen ‘:’ of ‘,’ bevatten.';
+  String get errorFullnameInvalid =>
+      'De volledige naam mag geen ‘:’ of ‘,’ bevatten.';
 
   @override
   String get errorPasswordEmpty => 'Voer een wachtwoord in.';
@@ -587,7 +624,8 @@ class AppLocalizationsNl extends AppLocalizations {
   String get summaryTitle => 'Klaar om te installeren';
 
   @override
-  String get summarySubtitle => 'Controleer alles nog één keer. Er is nog niets veranderd.';
+  String get summarySubtitle =>
+      'Controleer alles nog één keer. Er is nog niets veranderd.';
 
   @override
   String get summaryRegion => 'Taal en regio';
@@ -640,7 +678,8 @@ class AppLocalizationsNl extends AppLocalizations {
   }
 
   @override
-  String get untouchedFirmware => 'De opstartitems in de firmware van deze computer: niet gewijzigd';
+  String get untouchedFirmware =>
+      'De opstartitems in de firmware van deze computer: niet gewijzigd';
 
   @override
   String untouchedPartitions(String partitions) {
@@ -659,10 +698,12 @@ class AppLocalizationsNl extends AppLocalizations {
   }
 
   @override
-  String get confirmWindowsThisDisk => 'Hierdoor wordt de Windows-installatie op deze schijf verwijderd';
+  String get confirmWindowsThisDisk =>
+      'Hierdoor wordt de Windows-installatie op deze schijf verwijderd';
 
   @override
-  String get confirmWindowsBootFiles => 'Deze schijf bevat een EFI-systeempartitie waarvan een Windows op een andere schijf kan opstarten. Als die wordt gewist, start dat Windows mogelijk niet meer';
+  String get confirmWindowsBootFiles =>
+      'Deze schijf bevat een EFI-systeempartitie waarvan een Windows op een andere schijf kan opstarten. Als die wordt gewist, start dat Windows mogelijk niet meer';
 
   @override
   String confirmPartition(String partition) {
@@ -670,13 +711,15 @@ class AppLocalizationsNl extends AppLocalizations {
   }
 
   @override
-  String get confirmRecoveryKey => 'Ik heb de BitLocker-herstelsleutel voor Windows bij de hand';
+  String get confirmRecoveryKey =>
+      'Ik heb de BitLocker-herstelsleutel voor Windows bij de hand';
 
   @override
   String get notesTitle => 'Goed om te weten';
 
   @override
-  String get noteBitlockerPresent => 'Houd uw BitLocker-herstelsleutel bij de hand. Windows vraagt erom als firmware-instellingen zoals Secure Boot veranderen.';
+  String get noteBitlockerPresent =>
+      'Houd uw BitLocker-herstelsleutel bij de hand. Windows vraagt erom als firmware-instellingen zoals Secure Boot veranderen.';
 
   @override
   String noteBitlockerNoChainload(String distro) {
@@ -684,25 +727,32 @@ class AppLocalizationsNl extends AppLocalizations {
   }
 
   @override
-  String get noteBitlockerKeyUnconfirmed => 'Bevestig dat u de BitLocker-herstelsleutel hebt.';
+  String get noteBitlockerKeyUnconfirmed =>
+      'Bevestig dat u de BitLocker-herstelsleutel hebt.';
 
   @override
-  String get noteEraseNotConfirmed => 'Bevestig dat deze schijf mag worden gewist.';
+  String get noteEraseNotConfirmed =>
+      'Bevestig dat deze schijf mag worden gewist.';
 
   @override
-  String get noteWindowsWouldBeDestroyed => 'Bevestig dat Windows op deze schijf mag worden verwijderd.';
+  String get noteWindowsWouldBeDestroyed =>
+      'Bevestig dat Windows op deze schijf mag worden verwijderd.';
 
   @override
-  String get noteWindowsBootAtRisk => 'Een Windows op een andere schijf start mogelijk vanaf de EFI-systeempartitie van deze schijf. Als deze schijf wordt gewist, start dat Windows misschien niet meer; bevestig dat dat in orde is.';
+  String get noteWindowsBootAtRisk =>
+      'Een Windows op een andere schijf start mogelijk vanaf de EFI-systeempartitie van deze schijf. Als deze schijf wordt gewist, start dat Windows misschien niet meer; bevestig dat dat in orde is.';
 
   @override
-  String get noteTargetMounted => 'Het bureaublad heeft deze schijf geopend. Ze wordt gesloten voordat er iets wordt geschreven.';
+  String get noteTargetMounted =>
+      'Het bureaublad heeft deze schijf geopend. Ze wordt gesloten voordat er iets wordt geschreven.';
 
   @override
-  String get noteBiosDualboot => 'Naast Windows installeren is met het traditionele BIOS van deze computer niet mogelijk.';
+  String get noteBiosDualboot =>
+      'Naast Windows installeren is met het traditionele BIOS van deze computer niet mogelijk.';
 
   @override
-  String get noteTargetChanged => 'De schijf is niet meer de gekozen schijf: een ander station heeft nu haar naam. Bekijk de schijven opnieuw.';
+  String get noteTargetChanged =>
+      'De schijf is niet meer de gekozen schijf: een ander station heeft nu haar naam. Bekijk de schijven opnieuw.';
 
   @override
   String noteTargetTooSmall(String distro) {
@@ -710,13 +760,16 @@ class AppLocalizationsNl extends AppLocalizations {
   }
 
   @override
-  String get noteTableNotGpt => 'Deze schijf gebruikt een MBR-partitietabel. Naast wat er al is installeren vereist GPT.';
+  String get noteTableNotGpt =>
+      'Deze schijf gebruikt een MBR-partitietabel. Naast wat er al is installeren vereist GPT.';
 
   @override
-  String get noteExternalIsolated => 'Op een externe schijf kan alleen zelfstandig worden geïnstalleerd, zonder deze computer te veranderen.';
+  String get noteExternalIsolated =>
+      'Op een externe schijf kan alleen zelfstandig worden geïnstalleerd, zonder deze computer te veranderen.';
 
   @override
-  String get noteTargetInUse => 'Deze schijf wordt door het draaiende systeem gebruikt.';
+  String get noteTargetInUse =>
+      'Deze schijf wordt door het draaiende systeem gebruikt.';
 
   @override
   String noteOther(String detail) {
@@ -740,7 +793,8 @@ class AppLocalizationsNl extends AppLocalizations {
   }
 
   @override
-  String get installingSubtitle => 'Dit duurt even. U kunt de computer blijven gebruiken, maar zet hem niet uit.';
+  String get installingSubtitle =>
+      'Dit duurt even. U kunt de computer blijven gebruiken, maar zet hem niet uit.';
 
   @override
   String get phasePrepare => 'Schijf wordt voorbereid';
@@ -752,7 +806,8 @@ class AppLocalizationsNl extends AppLocalizations {
   String get phaseMount => 'Gekopieerd systeem wordt voorbereid';
 
   @override
-  String get phaseConfigure => 'Taal, toetsenbord en uw account worden ingesteld';
+  String get phaseConfigure =>
+      'Taal, toetsenbord en uw account worden ingesteld';
 
   @override
   String get phaseExtras => 'Extra software wordt geïnstalleerd';
@@ -764,7 +819,8 @@ class AppLocalizationsNl extends AppLocalizations {
   String get phaseVerify => 'Geïnstalleerde instellingen worden gecontroleerd';
 
   @override
-  String get phaseFinish => 'Er wordt gecontroleerd dat andere systemen onaangeroerd zijn';
+  String get phaseFinish =>
+      'Er wordt gecontroleerd dat andere systemen onaangeroerd zijn';
 
   @override
   String get phaseHelper => 'Verbinding met de schijven';
@@ -787,37 +843,43 @@ class AppLocalizationsNl extends AppLocalizations {
   String get estimating => 'De resterende tijd wordt geschat…';
 
   @override
-  String get cannotClose => 'Het installatieprogramma kan niet worden gesloten terwijl het installeert.';
+  String get cannotClose =>
+      'Het installatieprogramma kan niet worden gesloten terwijl het installeert.';
 
   @override
   String get slideDockTitle => 'Een dock van uzelf';
 
   @override
-  String get slideDockBody => 'GDX Dock houdt uw favoriete apps bij de hand. Vastzetten, herschikken of uitzetten in Uitbreidingen.';
+  String get slideDockBody =>
+      'GDX Dock houdt uw favoriete apps bij de hand. Vastzetten, herschikken of uitzetten in Uitbreidingen.';
 
   @override
   String get slideFlathubTitle => 'Duizenden apps van Flathub';
 
   @override
-  String get slideFlathubBody => 'De app Software installeert vanaf Flathub, en elke app draait in een eigen afgeschermde omgeving.';
+  String get slideFlathubBody =>
+      'De app Software installeert vanaf Flathub, en elke app draait in een eigen afgeschermde omgeving.';
 
   @override
   String get slidePackagesTitle => 'Software van andere distributies';
 
   @override
-  String get slidePackagesBody => 'Opent .deb- en .rpm-bestanden. Wat niet bij het systeem past, draait in een eigen container.';
+  String get slidePackagesBody =>
+      'Opent .deb- en .rpm-bestanden. Wat niet bij het systeem past, draait in een eigen container.';
 
   @override
   String get slideUpdatesTitle => 'Updates die u ongedaan kunt maken';
 
   @override
-  String get slideUpdatesBody => 'Elke update begint met een herstelpunt, en een update die door een stroomstoring werd onderbroken, maakt zichzelf af.';
+  String get slideUpdatesBody =>
+      'Elke update begint met een herstelpunt, en een update die door een stroomstoring werd onderbroken, maakt zichzelf af.';
 
   @override
   String get slideSafetyTitle => 'Veilig voor wat er al is';
 
   @override
-  String get slideSafetyBody => 'Tijdens de installatie is elke andere schijf schrijfbeveiligd, en daarna controleert het installatieprogramma dat ze precies zo zijn als voorheen.';
+  String get slideSafetyBody =>
+      'Tijdens de installatie is elke andere schijf schrijfbeveiligd, en daarna controleert het installatieprogramma dat ze precies zo zijn als voorheen.';
 
   @override
   String doneTitle(String distro) {
@@ -825,16 +887,20 @@ class AppLocalizationsNl extends AppLocalizations {
   }
 
   @override
-  String get doneBody => 'Start de computer opnieuw op en verwijder het installatiemedium om uw nieuwe systeem te starten.';
+  String get doneBody =>
+      'Schakel de computer uit. Verwijder het installatiemedium (USB-stick of dvd) zodra hij uit is. Zet hem daarna weer aan: uw nieuwe systeem start.';
 
   @override
-  String get doneTpm => 'Bij de eerste start wordt het wachtwoord van de schijf nog één keer gevraagd. Daarna ontgrendelt de TPM van deze computer het systeem zelf.';
+  String get doneTpm =>
+      'Bij de eerste start wordt het wachtwoord van de schijf nog één keer gevraagd. Daarna ontgrendelt de TPM van deze computer het systeem zelf.';
 
   @override
-  String get doneIsolatedBody => 'Start een computer vanaf deze schijf om haar te gebruiken: kies haar in het opstartmenu van de computer. De schijven in deze computer zijn niet veranderd.';
+  String get doneIsolatedBody =>
+      'Schakel de computer uit. Verwijder het installatiemedium waarvan u hebt opgestart (USB-stick of dvd) zodra hij uit is, maar niet deze schijf. Start een computer vanaf deze schijf om het nieuwe systeem te gebruiken: kies haar in het opstartmenu van de computer. De schijven in deze computer zijn niet veranderd.';
 
   @override
-  String get doneVerified => 'Elke instelling is gecontroleerd, en elke andere schijf is precies zoals voorheen.';
+  String get doneVerified =>
+      'Elke instelling is gecontroleerd, en elke andere schijf is precies zoals voorheen.';
 
   @override
   String get summarySecureBoot => 'Secure Boot';
@@ -858,10 +924,12 @@ class AppLocalizationsNl extends AppLocalizations {
   }
 
   @override
-  String get secureBootStepKey => 'Druk op een toets als ‘Press any key to perform MOK management’ verschijnt.';
+  String get secureBootStepKey =>
+      'Druk op een toets als ‘Press any key to perform MOK management’ verschijnt.';
 
   @override
-  String get secureBootStepEnroll => 'Kies ‘Enroll MOK’, daarna ‘Continue’ en ‘Yes’.';
+  String get secureBootStepEnroll =>
+      'Kies ‘Enroll MOK’, daarna ‘Continue’ en ‘Yes’.';
 
   @override
   String get secureBootStepCode => 'Typ deze code en druk op Enter:';
@@ -870,13 +938,16 @@ class AppLocalizationsNl extends AppLocalizations {
   String get secureBootStepReboot => 'Kies ‘Reboot’.';
 
   @override
-  String get secureBootWriteDown => 'Schrijf de code op voordat je herstart. Hij wordt alleen hier getoond.';
+  String get secureBootWriteDown =>
+      'Schrijf de code op voordat je uitschakelt. Hij wordt alleen hier getoond.';
 
   @override
-  String get secureBootMissed => 'Zegt de computer in plaats daarvan ‘Verification failed’, druk dan op Enter en ga verder met ‘Enroll MOK’.';
+  String get secureBootMissed =>
+      'Zegt de computer in plaats daarvan ‘Verification failed’, druk dan op Enter en ga verder met ‘Enroll MOK’.';
 
   @override
-  String get secureBootFromDisk => 'Secure Boot staat aan. Bij de eerste start meldt de computer ‘Verification failed’. Druk op Enter, daarna:';
+  String get secureBootFromDisk =>
+      'Secure Boot staat aan. Bij de eerste start meldt de computer ‘Verification failed’. Druk op Enter, daarna:';
 
   @override
   String secureBootStepFromDisk(String file) {
@@ -884,7 +955,8 @@ class AppLocalizationsNl extends AppLocalizations {
   }
 
   @override
-  String get secureBootStepConfirm => 'Kies ‘Continue’ en ‘Yes’, daarna ‘Reboot’.';
+  String get secureBootStepConfirm =>
+      'Kies ‘Continue’ en ‘Yes’, daarna ‘Reboot’.';
 
   @override
   String secureBootIsolated(String file) {
@@ -897,7 +969,7 @@ class AppLocalizationsNl extends AppLocalizations {
   }
 
   @override
-  String get restartNow => 'Nu herstarten';
+  String get shutDownNow => 'Nu uitschakelen';
 
   @override
   String get keepExploring => 'Verder verkennen';
@@ -911,7 +983,8 @@ class AppLocalizationsNl extends AppLocalizations {
   }
 
   @override
-  String get failedHelperGone => 'Het deel van het installatieprogramma dat met de schijven werkt, is onverwacht gestopt.';
+  String get failedHelperGone =>
+      'Het deel van het installatieprogramma dat met de schijven werkt, is onverwacht gestopt.';
 
   @override
   String get failedDetails => 'Wat er gebeurde';

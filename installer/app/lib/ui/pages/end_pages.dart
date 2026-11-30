@@ -164,18 +164,21 @@ class DonePage extends StatelessWidget {
       ]),
       title: l.doneTitle(state.distroName),
       body: isolated ? l.doneIsolatedBody : l.doneBody,
-      // The code for the first start comes before "Restart now": below it,
-      // it was off the screen of a laptop, and whoever restarted at once
-      // never saw it, then had no code for MokManager.
+      // The code for the first start comes before "Shut Down Now": below it,
+      // it was off the screen of a laptop, and whoever went on at once never
+      // saw it, then had no code for MokManager.
       beforeActions: steps ?? off,
       actions: [
         FilledButton.icon(
           // With steps to read first, the keyboard and a screen reader start
           // at the top of the page, not at the button.
           autofocus: steps == null,
-          onPressed: state.reboot,
-          icon: const Icon(Icons.restart_alt_rounded),
-          label: Text(l.restartNow),
+          // Off, not restarted: the installation medium can be taken out
+          // once the computer is off, and nobody has to guess the moment
+          // between restarting and the firmware starting from it again.
+          onPressed: state.powerOff,
+          icon: const Icon(Icons.power_settings_new_rounded),
+          label: Text(l.shutDownNow),
         ),
         OutlinedButton(onPressed: onClose, child: Text(l.keepExploring)),
       ],

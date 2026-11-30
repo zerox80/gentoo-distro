@@ -224,11 +224,11 @@ void main() {
     expect(find.text('4821'), findsOneWidget);
     expect(find.text('9930'), findsOneWidget);
     expect(find.text('Choose “Enroll MOK”, then “Continue” and “Yes”.'), findsOneWidget);
-    // The code is on the screen as the page opens, before "Restart Now":
-    // nobody restarts without having passed it.
+    // The code is on the screen as the page opens, before "Shut Down Now":
+    // nobody switches off without having passed it.
     final code = tester.getRect(find.byKey(const ValueKey('secure-boot-code')));
-    final restart = tester.getRect(find.text('Restart Now'));
-    expect(code.bottom, lessThan(restart.top));
+    final off = tester.getRect(find.text('Shut Down Now'));
+    expect(code.bottom, lessThan(off.top));
     expect(code.top, greaterThanOrEqualTo(0));
     expect(code.bottom, lessThanOrEqualTo(720));
     expect(find.byKey(const ValueKey('secure-boot-off')), findsNothing);
@@ -263,9 +263,9 @@ void main() {
     expect(find.byKey(const ValueKey('secure-boot-off')), findsOneWidget);
     expect(find.textContaining('Enroll key from disk'), findsOneWidget);
     expect(find.textContaining('EFI/oboro/ENROLL_THIS_KEY_IN_MOKMANAGER.cer'), findsOneWidget);
-    // On the screen, before "Restart Now".
+    // On the screen, before "Shut Down Now".
     final hint = tester.getRect(find.byKey(const ValueKey('secure-boot-off')));
-    expect(hint.bottom, lessThan(tester.getRect(find.text('Restart Now')).top));
+    expect(hint.bottom, lessThan(tester.getRect(find.text('Shut Down Now')).top));
     expect(hint.bottom, lessThanOrEqualTo(720));
     await unmount(tester);
   });
@@ -344,6 +344,23 @@ void main() {
       await unmount(tester);
     });
   }
+
+  testWidgets('at the end the computer is switched off, and the page says when the medium comes out', (tester) async {
+    final (state, backend, clock, _) = await pumpApp(tester, secureBoot: false);
+    await tester.runAsync(() => toSummary(state, clock));
+    await tester.pump();
+    clock.pass();
+    await tester.tap(find.byKey(const ValueKey('next')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+    expect(state.phase, Phase.finished);
+    expect(find.textContaining('Once it is off, remove the installation medium'), findsOneWidget);
+    expect(find.text('Restart Now'), findsNothing);
+    await tester.tap(find.text('Shut Down Now'));
+    await tester.pump();
+    expect(backend.poweredOff, isTrue);
+    await unmount(tester);
+  });
 
   testWidgets('an external disk says how it is let in on a computer with Secure Boot', (tester) async {
     final (state, _, clock, _) = await pumpApp(tester);
