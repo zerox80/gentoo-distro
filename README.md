@@ -19,7 +19,7 @@ Early. The table says what exists and how far it has been verified.
 | Boot test (`scripts/test-qemu.sh`) | Passes on UEFI and legacy BIOS, as DVD and as USB stick; checks session, sound, dock, pinned apps, Chromium and the applied scroll scale |
 | GDX Dock and scroll shim (`overlay/`) | Preinstalled and checked by the boot test. The shim is loaded through GNOME Shell's `LD_PRELOAD`, which programs started from the desktop inherit, so it is loaded into those too |
 | Scroll settings (`scroll/`) | Works in a VM with a mouse wheel: a slider moved in the window changes the scale the shim applies to the next wheel step. The touchpad and pointing stick sliders have never been tried with such a device. See below |
-| Installer (`installer/`) | Our own, written in Flutter, in 17 languages. Unit, widget and translation tests pass; **the ISO with it and its VM tests have not been run yet** (the Calamares installer before it installed on UEFI in three ways, each verified end to end in a VM). See below |
+| Installer (`installer/`) | Our own, written in Flutter, in 17 languages. Unit, widget and translation tests pass. The VM tests install with it unattended, talking to its helper the way the window does; the window itself is tested without a display. See below |
 | Installer on legacy BIOS | Layout and rules are written and unit-tested, never run |
 | Installer for `.deb` and `.rpm` files (`pkgtool/`) | Directly on the system: works in a VM for packages that fit; others are refused with the reason. See below |
 | The same in a compatibility environment (Ubuntu or Fedora container) | Written and unit-tested against a stand-in for podman; **not yet run in a VM** |
@@ -27,6 +27,7 @@ Early. The table says what exists and how far it has been verified.
 | Updater (`updater/`) | Works in a VM: finds and installs updates, resumes after a power cut, restore points can be started and kept. See below |
 | NVIDIA driver and media formats from the medium | Install and are checked in a VM; the driver has never driven a real card |
 | Secure Boot | Stays on: the ISO and installed systems start through shim, signed by Microsoft. In VMs with Secure Boot on and Microsoft's keys: the live system and an installation in each of the three ways start, and the firmware's keys stay unchanged. See below |
+| Encryption and the TPM | LUKS2, its password asked for by the initramfs. With Secure Boot and a TPM 2.0 the disk opens without the password, since 0.21 only for the system's own signed kernel images. 0.2 bound the key to PCR 7 alone, and an edited `/boot` got a shell on the opened disk; a VM test shows both. See below |
 
 Everything has only been run in virtual machines, never on real hardware.
 
@@ -300,7 +301,10 @@ anything else.
     Every image carries that signature, made with a key of the computer's own
     (`/etc/oboro/secureboot/tpm2-pcr-private.pem`), so kernel updates need no
     new binding; once the initramfs hands over, PCR 11 moves on and the TPM
-    refuses the running system. PCR 7 by value: Secure Boot on, the firmware's
+    refuses the running system. A second key (`tpm2-pcr-system-*.pem`) signs
+    every phase of the start; the images name it as the key systemd seals its
+    own secrets to (its NvPCR anchor), which it opens later in the start. The
+    disk is never bound to it. PCR 7 by value: Secure Boot on, the firmware's
     keys, the certificates of shim, GRUB and the image. PCR 12 and 13 by value:
     what systemd-stub would measure from outside the image (a command line
     from SMBIOS, credentials, add-ons, system extensions); a clean start has
@@ -356,7 +360,8 @@ never changes a firmware setting or the firmware's own keys.
 - **The chain.** The firmware starts shim, which Microsoft signed (Fedora's
   build, `sys-boot/shim`; it carries Microsoft's 2011 and 2023 signatures).
   shim starts GRUB only if it is signed by a key in its own list, the Machine
-  Owner Keys (MOK), and GRUB has shim check the kernel the same way. GRUB is
+  Owner Keys (MOK), and GRUB has shim check the kernel the same way (on a
+  system the TPM opens: the signed kernel image, see Encryption). GRUB is
   built with every module it needs, since with Secure Boot on it may load none
   from disk, and with SBAT data that says which generation of GRUB's security
   fixes it carries ([`usr/share/oboro-secureboot`](build/rootfs-overlay/usr/share/oboro-secureboot)).
@@ -433,7 +438,11 @@ them out.
     boot entries must be unchanged. On UEFI the boot chain is read back too:
     shim is the one Microsoft signed, GRUB and every kernel verify against the
     installed system's key, there is no fallback loader (it would write boot
-    entries), and with Secure Boot on the key waits for its enrolment.
+    entries), and with Secure Boot on the key waits for its enrolment. For a
+    system the TPM opens: every kernel has a signed kernel image, no bare
+    kernel carries a signature, GRUB has no `linux` command, the boot menu
+    starts images only, and the command line keeps the initramfs from opening
+    a shell.
 11. **Secure Boot is never switched off, and the firmware's keys are never
     changed.** Only shim's own list gains a key, and only at the next start,
     by the person at the computer.
@@ -480,9 +489,11 @@ the kernel that runs is signed with it, and that the NVIDIA module is
 accepted. All three ways pass, as does the live system.
 
 With `--secure-boot --encrypt <password> --tpm` the VM also gets a TPM 2.0
-(swtpm) and the system is installed to be opened with it. The first start is
-given the password and must bind the disk; the second gets no password and
-must reach the desktop, opened by the TPM; its self-test checks that it
+(swtpm) and the system is installed to be opened with it, without automatic
+login (the installer refuses that with the TPM). The first start is given the
+password and must bind the disk; the second gets no password and must reach
+the login screen, opened by the TPM, with nobody logged in; its self-test
+leaves the checks of a user's session to the other tests and checks that it
 started from one of its signed kernel images with the command line signed
 into it, that the binding is PCR 7+12+13+15 by value and PCR 11 by signature,
 that the opened volume's key went into PCR 15, that GRUB has no `linux`

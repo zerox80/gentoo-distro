@@ -81,6 +81,10 @@ KERNEL_CMDLINE = Path("etc/kernel/cmdline")
 UKI_DIR = Path("boot/oboro-uki")
 PCR_PUBLIC_KEY = Path("etc/oboro/secureboot/tpm2-pcr-public.pem")
 PCR_PRIVATE_KEY = Path("etc/oboro/secureboot/tpm2-pcr-private.pem")
+# The second key, for every phase of the start: systemd seals its own secrets
+# to it (the images name it), never the disk.
+PCR_SYSTEM_PUBLIC_KEY = Path("etc/oboro/secureboot/tpm2-pcr-system-public.pem")
+PCR_SYSTEM_PRIVATE_KEY = Path("etc/oboro/secureboot/tpm2-pcr-system-private.pem")
 # What the initramfs does when it cannot go on: start again, never a shell.
 # A shell there would run while the TPM still gives the key out.
 INITRAMFS_LOCKDOWN = ("rd.shell=0", "rd.emergency=reboot")
@@ -1099,11 +1103,11 @@ def _verify_tpm_unlock(state: dict, crypttab: str, menu: str, cmdline: str) -> l
         problems.append("the boot menu starts no kernel image")
     if (TARGET / "etc/grub.d/10_linux").exists():
         problems.append("GRUB's 10_linux is still there; it makes entries for bare kernels")
-    if not (TARGET / PCR_PUBLIC_KEY).is_file():
-        problems.append(f"/{PCR_PUBLIC_KEY} is missing")
-    private = TARGET / PCR_PRIVATE_KEY
-    if not private.is_file() or private.stat().st_mode & 0o077:
-        problems.append(f"/{PCR_PRIVATE_KEY} is missing or readable by others than root")
+    for public, private in ((PCR_PUBLIC_KEY, PCR_PRIVATE_KEY), (PCR_SYSTEM_PUBLIC_KEY, PCR_SYSTEM_PRIVATE_KEY)):
+        if not (TARGET / public).is_file():
+            problems.append(f"/{public} is missing")
+        if not (TARGET / private).is_file() or (TARGET / private).stat().st_mode & 0o077:
+            problems.append(f"/{private} is missing or readable by others than root")
     key = TARGET / TPM_KEY
     if not key.exists() or key.stat().st_mode & 0o077:
         problems.append(f"/{TPM_KEY} is missing or readable by others than root")

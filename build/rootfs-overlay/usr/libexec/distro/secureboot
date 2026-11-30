@@ -61,10 +61,17 @@ key=$dir/MOK.key
 crt=$dir/MOK.crt
 cer=$dir/MOK.cer
 conf=$dir/config
-# The key that signs what PCR 11 is when a UKI's initramfs runs. Its public
-# half goes into every UKI, and the disk is bound to it (tpm-seal).
+# Two keys sign what PCR 11 is while a UKI runs. The disk's key signs only
+# the phase in which its initramfs runs, and the disk is bound to it
+# (tpm-seal): once the initramfs hands over, nothing gets the disk's key. The
+# system's key signs every phase of the start; it goes into each UKI as the
+# key systemd seals its own secrets to (its NvPCR anchor, credentials), which
+# it unseals later in the start.
 pcr_key=$dir/tpm2-pcr-private.pem
 pcr_pub=$dir/tpm2-pcr-public.pem
+pcr_sys_key=$dir/tpm2-pcr-system-private.pem
+pcr_sys_pub=$dir/tpm2-pcr-system-public.pem
+all_phases="enter-initrd enter-initrd:leave-initrd enter-initrd:leave-initrd:sysinit enter-initrd:leave-initrd:sysinit:ready"
 share=/usr/share/oboro-secureboot
 shim=/usr/share/shim
 stub=/usr/lib/systemd/boot/efi/linuxx64.efi.stub
@@ -111,15 +118,15 @@ make_key() {
     chmod 0600 "$key"
 }
 
-make_pcr_key() {
-    [ -f "$pcr_key" ] && [ -f "$pcr_pub" ] && return 0
+make_pcr_key() { # <private> <public>
+    [ -f "$1" ] && [ -f "$2" ] && return 0
     install -d -m 0700 "$dir"
-    (umask 077 && openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$pcr_key" 2>/dev/null) ||
+    (umask 077 && openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$1" 2>/dev/null) ||
         die "the key for PCR signatures could not be made"
-    openssl pkey -in "$pcr_key" -pubout -out "$pcr_pub" 2>/dev/null ||
+    openssl pkey -in "$1" -pubout -out "$2" 2>/dev/null ||
         die "the key for PCR signatures has no public half"
-    chmod 0600 "$pcr_key"
-    chmod 0644 "$pcr_pub"
+    chmod 0600 "$1"
+    chmod 0644 "$2"
 }
 
 signed() { # <file>: signed with this computer's key?
@@ -176,7 +183,8 @@ install_chain() { # <esp> <id or empty for removable>
     if uki_mode; then
         [ -f "$stub" ] || die "systemd-stub is not installed ($stub)"
         command -v ukify >/dev/null || die "ukify is not installed"
-        make_pcr_key
+        make_pcr_key "$pcr_key" "$pcr_pub"
+        make_pcr_key "$pcr_sys_key" "$pcr_sys_pub"
     fi
     sbat=$(mktemp)
     sbat_csv > "$sbat"
@@ -288,7 +296,7 @@ check_uki() { # <uki> <command line> <work dir>: what it must be before GRUB may
     done
     [ "$(uki_cmdline "$uki")" = "$want" ] ||
         { echo "$uki starts the kernel with \"$(uki_cmdline "$uki")\", not \"$want\"" >&2; return 1; }
-    cmp -s <(uki_section "$uki" .pcrpkey -) "$pcr_pub" ||
+    cmp -s <(uki_section "$uki" .pcrpkey -) "$pcr_sys_pub" ||
         { echo "$uki carries another key for PCR signatures" >&2; return 1; }
     uki_section "$uki" .linux "$work/linux"
     if has_signature "$work/linux"; then
@@ -316,10 +324,13 @@ build_uki() { # <kernel version> <command line> <output>
                 # could be cut out and started with a command line of anyone's.
                 --signtool=sbsign "--secureboot-private-key=$key" "--secureboot-certificate=$crt"
                 --no-sign-kernel
-                # PCR 11 as it is while this initramfs runs, and only then:
-                # once it hands over to the system, the TPM gives nothing out.
-                "--pcr-private-key=$pcr_key" "--pcr-public-key=$pcr_pub"
-                --phases=enter-initrd --pcr-banks=sha256
+                # PCR 11 as it is while this initramfs runs, and only then,
+                # for the disk: once it hands over, the TPM gives nothing out.
+                "--pcr-private-key=$pcr_key" "--pcr-public-key=$pcr_pub" --phases=enter-initrd
+                # Every phase, for what systemd seals itself; its key is the
+                # one the image names.
+                "--pcr-private-key=$pcr_sys_key" "--pcr-public-key=$pcr_sys_pub" "--phases=$all_phases"
+                "--pcrpkey=$pcr_sys_pub" --pcr-banks=sha256
                 "--output=$work/uki.efi")
     [ ! -s "$work/ucode.img" ] || args+=("--microcode=$work/ucode.img")
     if ! ukify "${args[@]}" >"$work/ukify.log" 2>&1; then
@@ -345,7 +356,7 @@ uki_current() { # <uki> <kernel version> <command line>: made from what is there
     local uki=$1 file
     [ -f "$uki" ] || return 1
     for file in "/boot/kernel-$2" "/boot/initramfs-$2.img" /boot/amd-uc.img /boot/intel-uc.img \
-                /etc/os-release "$crt" "$pcr_pub" "$stub"; do
+                /etc/os-release "$crt" "$pcr_pub" "$pcr_sys_pub" "$stub"; do
         [ ! -e "$file" ] || [ "$uki" -nt "$file" ] || return 1
     done
     [ "$(uki_cmdline "$uki")" = "$3" ]

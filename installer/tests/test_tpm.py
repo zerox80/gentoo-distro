@@ -102,7 +102,8 @@ def tpm_target(tmp_path: Path, monkeypatch) -> Path:
     key.parent.mkdir(parents=True)
     key.write_bytes(b"k" * 64)
     os.chmod(key, 0o400)
-    for name, mode in ((engine.PCR_PUBLIC_KEY, 0o644), (engine.PCR_PRIVATE_KEY, 0o600)):
+    for name, mode in ((engine.PCR_PUBLIC_KEY, 0o644), (engine.PCR_PRIVATE_KEY, 0o600),
+                       (engine.PCR_SYSTEM_PUBLIC_KEY, 0o644), (engine.PCR_SYSTEM_PRIVATE_KEY, 0o600)):
         path = target / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("key")

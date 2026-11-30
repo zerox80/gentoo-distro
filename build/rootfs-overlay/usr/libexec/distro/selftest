@@ -71,7 +71,7 @@ fi
 units=$(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)
 check "system units" "$([ -z "$units" ] && echo ok || echo fail)" "failed: ${units:-none}"
 for unit in $units; do
-    say "INFO $unit: $(journalctl -b -o cat --no-pager -u "$unit" 2>/dev/null | tail -n 4 | xargs)"
+    say "INFO $unit: $(journalctl -b -o cat --no-pager -u "$unit" 2>/dev/null | tail -n 15 | xargs)"
 done
 
 # --- network ----------------------------------------------------------------
@@ -199,9 +199,11 @@ print(" / ".join("pcrs %s, signed %s, bank %s" % ("+".join(map(str, t.get("tpm2-
         "PCR 15 is ${pcr15:-unreadable}"
 
     # Now, after the initramfs: the TPM must refuse, even with the image's own
-    # PCR signature at hand.
+    # PCR signature at hand. systemd keeps a copy of it there; only if it does
+    # not is one put there for the try, and taken away again.
     signature=/run/systemd/tpm2-pcr-signature.json
-    python3 -I - "$image" "$signature" <<'PY2' 2>/dev/null
+    placed=""
+    [ -s "$signature" ] || { placed=1; python3 -I - "$image" "$signature" <<'PY2' 2>/dev/null; }
 import sys, pefile
 pe = pefile.PE(sys.argv[1], fast_load=True)
 for s in pe.sections:
@@ -213,7 +215,7 @@ PY2
     else
         check "tpm refuses after the initramfs" ok "the running system cannot get the key from the TPM$([ -s "$signature" ] || echo ' (no PCR signature found to try with)')"
     fi
-    rm -f "$signature"
+    [ -z "$placed" ] || rm -f "$signature"
     say "INFO initramfs: $(journalctl -b -o cat --no-pager -u 'systemd-cryptsetup@*' 2>/dev/null | grep -i 'tpm2\|passphrase\|unlock' | head -n2 | xargs)"
 
     # The boot menu: locked, and nothing in it that starts a bare kernel.
