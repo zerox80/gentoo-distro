@@ -106,7 +106,7 @@ class _InstallerAppState extends State<InstallerApp> {
                 duration: Duration(milliseconds: widget.animate ? 300 : 0),
                 child: status != null
                     ? KeyedSubtree(key: ValueKey(widget.state.phase), child: status)
-                    : Shell(key: const ValueKey('shell'), animate: widget.animate),
+                    : Shell(key: const ValueKey('shell'), animate: widget.animate, onClose: _close),
               ),
             );
           }),

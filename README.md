@@ -162,11 +162,14 @@ and `@home`, zstd compression) with GRUB as boot loader.
 - **The window** ([`installer/app`](installer/app)) runs as the live
   session's user, always maximised: it goes back to that whenever something
   takes it out of it. Not full screen, because the dock stays on top of
-  full-screen windows and would cover the page's buttons. "Try the live system", at the bottom of the
-  list of steps and also while it installs, gets it out of the way without
-  losing anything; the installer's launcher in the dock brings it back. It starts its privileged half through `sudo` and talks to it
-  in JSON lines. A second start raises the window that is open; while it
-  installs, the window cannot be closed.
+  full-screen windows and would cover the page's buttons. Flutter draws all
+  of it, the close button in the top corner too: next to Flutter's view
+  nothing GTK draws reaches the screen, so the window has no title bar.
+  "Try the live system", at the bottom of the list of steps and also while it
+  installs, gets it out of the way without losing anything; the installer's
+  launcher in the dock brings it back. It starts its privileged half through
+  `sudo` and talks to it in JSON lines. A second start raises the window that
+  is open; while it installs, the window cannot be closed.
 - **The helper** ([`oboro_installer/helper.py`](installer/oboro_installer/helper.py))
   runs as root. It describes the disks, judges every request again with
   diskguard, and installs ([`install.py`](installer/oboro_installer/install.py)):
