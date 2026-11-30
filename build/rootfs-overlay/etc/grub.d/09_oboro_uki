@@ -2,13 +2,16 @@
 set -e
 # Oboro OS: the boot entries of a system that starts from unified kernel
 # images (UKIs: kernel, initramfs and command line in one signed file, made by
-# /usr/libexec/distro/secureboot under /boot/oboro-uki). The installer turns
-# this on for a system the TPM opens (GRUB_OBORO_UKI); 10_linux is gone there.
+# /usr/libexec/distro/secureboot under /boot/oboro-uki), for a system the TPM
+# opens: the tool was set up with --uki, and 10_linux is gone there. It goes
+# by the tool's configuration, not by a variable in /etc/default/grub:
+# grub-mkconfig hands the scripts only the GRUB_* variables it knows, and a
+# system with no other entries must never get an empty menu.
 #
 # GRUB starts a UKI with "chainloader": shim checks its signature, and
 # systemd-stub inside it ignores a command line given from outside while
 # Secure Boot is on. The newest kernel comes first and is the default.
-[ "${GRUB_OBORO_UKI}" = "true" ] || exit 0
+grep -qx 'UKI=yes' /etc/oboro/secureboot/config 2>/dev/null || exit 0
 
 prefix="/usr"
 exec_prefix="/usr"

@@ -59,7 +59,8 @@ def test_the_boot_menu_is_locked_with_a_password_nobody_knows():
     assert first[0].startswith('GRUB_USERS="oboro;0;pbkdf2;grub.pbkdf2.sha512.10000.')
     assert first[0] != second[0]          # a new random password each time
     assert "GRUB_UNRESTRICTED_ACCESS_LEVEL=0" in first
-    assert {"GRUB_DISABLE_BOOTNEXT=true", "GRUB_OBORO_BOOTNEXT=true"} <= set(first)
+    # Exported, or grub-mkconfig would not hand it to /etc/grub.d/32_oboro_bootnext.
+    assert {"GRUB_DISABLE_BOOTNEXT=true", "export GRUB_OBORO_BOOTNEXT=true"} <= set(first)
 
 
 def test_the_tpm_is_offered_only_where_it_protects():

@@ -903,7 +903,9 @@ def grub_lock_lines() -> list[str]:
         f'GRUB_USERS="oboro;0;pbkdf2;{grub_password_hash(secrets.token_urlsafe(32))}"',
         "GRUB_UNRESTRICTED_ACCESS_LEVEL=0",
         "GRUB_DISABLE_BOOTNEXT=true",
-        "GRUB_OBORO_BOOTNEXT=true",
+        # Exported: grub-mkconfig hands the scripts only the variables it
+        # knows itself, and 32_oboro_bootnext would never see it.
+        "export GRUB_OBORO_BOOTNEXT=true",
     ]
 
 
@@ -964,8 +966,6 @@ def bootloader(distributor: str = "Oboro OS", console_keymap: str = "us") -> dic
         # With BitLocker present, Windows must be started by the firmware.
         f"GRUB_DISABLE_OS_PROBER={'false' if plan.probe_other_systems else 'true'}",
         *(grub_lock_lines() if tpm else []),
-        # The entries for the kernel images (/etc/grub.d/09_oboro_uki).
-        *(["GRUB_OBORO_UKI=true"] if uki else []),
     ]) + "\n"
     defaults.write_text(existing.split(marker)[0].rstrip("\n") + "\n\n" + block)
 
