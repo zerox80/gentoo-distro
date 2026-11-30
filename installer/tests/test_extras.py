@@ -29,3 +29,6 @@ def test_shipped_manifest_is_well_formed():
     # A legacy driver must be pinned, or the next update replaces it.
     assert manifest["nvidia-580"]["mask"].startswith(">=x11-drivers/nvidia-drivers-")
     assert "mask" not in manifest["nvidia-current"]
+    # The current driver follows Gentoo's newest series, so that a new build
+    # carries the driver for new cards without a change here.
+    assert all(":" not in atom for atom in manifest["nvidia-current"]["packages"])

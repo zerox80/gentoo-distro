@@ -237,7 +237,7 @@
    {
     "key": "nvidia-current",
     "title": "NVIDIA graphics driver",
-    "description": "NVIDIA's own driver (595 series). It is not open source.",
+    "description": "NVIDIA's own driver, in the newest series at the time the ISO was built. It is not open source.",
     "preselected": true
    },
    {

@@ -75,6 +75,10 @@ while read -r name atoms; do
     [ -n "$merged" ] || { echo "extras: $name merged nothing" >&2; exit 1; }
     echo "$merged" >> /tmp/merged
     if [ "$name" = nvidia-current ]; then
+        # Not pinned to a series: whatever Gentoo has released when the ISO is
+        # built, so that a build with --latest carries the driver for the
+        # newest cards. The log says which one it was.
+        echo ">>> extras: nvidia-current is $(portageq best_version / x11-drivers/nvidia-drivers)"
         # NVIDIA's own list of supported cards, which also names the legacy
         # series for cards the current driver has dropped. The installer reads
         # it to pick the driver for the hardware it finds.
