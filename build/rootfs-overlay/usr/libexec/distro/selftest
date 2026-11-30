@@ -114,7 +114,8 @@ if [ -n "$expect_tpm" ]; then
 
     # Started from a signed unified kernel image, with its own command line.
     stub=/sys/firmware/efi/efivars/StubPcrKernelImage-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
-    running=$(tr -d '\0\n' < /proc/cmdline)
+    words() { tr -s '[:space:]' ' ' | tr -d '\0' | sed 's/^ //; s/ $//'; }
+    running=$(words < /proc/cmdline)
     image=/boot/oboro-uki/oboro-$(uname -r).efi
     case "$(findmnt -n -o SOURCE / | sed -n 's/.*\[\(.*\)\]/\1/p')" in
         /@snapshots/*|@snapshots/*) image=$(ls /boot/oboro-restore/"$(findmnt -n -o SOURCE / | sed -n 's/.*\[\/*@snapshots\/\(.*\)\]/\1/p')"/oboro-*.efi 2>/dev/null | head -n1) ;;
@@ -127,6 +128,7 @@ for s in pe.sections:
         print(s.get_data()[:s.Misc_VirtualSize].rstrip(b"\0\n").decode())
 PY2
 )
+    inside=$(words <<<"$inside")
     if [ -e "$stub" ] && [ -n "$inside" ] && [ "$running" = "$inside" ]; then
         check "kernel image" ok "started from $image, with the command line signed into it"
     else
