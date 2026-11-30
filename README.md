@@ -36,7 +36,7 @@ Nothing needs root.
 
 ```sh
 build/build.sh            # ISO from the pinned Gentoo snapshot, into ./out
-build/build.sh --latest   # ISO from today's Gentoo
+build/build.sh --latest   # ISO from Gentoo's newest snapshot, which is then pinned in distro.conf
 scripts/test-qemu.sh         # boot the ISO headless, pass or fail
 scripts/test-qemu.sh --gui   # boot the ISO in a window
 scripts/test-qemu.sh --bios --usb   # legacy BIOS, ISO presented as a USB stick
