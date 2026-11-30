@@ -861,9 +861,10 @@ def crypt_options(tpm: bool) -> str:
 def uki_cmdline(root_uuid: str, luks_args: list[str], kernel_args: list[str]) -> str:
     """What the unified kernel images start the kernel with (/etc/kernel/cmdline):
     the same as GRUB's 10_linux would have, and an initramfs that never opens
-    a shell."""
+    a shell. console=tty0 as the kernel chose by itself before: without any
+    console=, systemd-stub adds the serial port it finds (and a login on it)."""
     return " ".join([f"root=UUID={root_uuid}", "ro", "rootflags=subvol=@", *luks_args,
-                     "quiet", *kernel_args, *INITRAMFS_LOCKDOWN])
+                     "quiet", "console=tty0", *kernel_args, *INITRAMFS_LOCKDOWN])
 
 
 def _add_tpm_enrol_key(root: str, passphrase: str) -> None:

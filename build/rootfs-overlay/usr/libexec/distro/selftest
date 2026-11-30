@@ -70,6 +70,9 @@ fi
 
 units=$(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)
 check "system units" "$([ -z "$units" ] && echo ok || echo fail)" "failed: ${units:-none}"
+for unit in $units; do
+    say "INFO $unit: $(journalctl -b -o cat --no-pager -u "$unit" 2>/dev/null | tail -n 4 | xargs)"
+done
 
 # --- network ----------------------------------------------------------------
 # Not "is the internet reachable", which depends on where the test runs, but
@@ -158,6 +161,12 @@ for s in pe.sections:
 PY2
 )
     inside=$(words <<<"$inside")
+    # systemd-stub appends console= for the consoles it finds when the image
+    # names none (unmeasured, from the hardware); nothing else may be added.
+    case " $inside " in
+        *" console="*) ;;
+        *) running=$(sed -E 's/( console=[^ ]+)+$//' <<<"$running") ;;
+    esac
     if [ -e "$stub" ] && [ -n "$inside" ] && [ "$running" = "$inside" ]; then
         check "kernel image" ok "started from $image, with the command line signed into it"
     else
