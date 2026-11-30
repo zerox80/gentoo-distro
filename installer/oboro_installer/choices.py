@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from diskguard import MIN_TARGET_DISK_BYTES, Disk, Firmware, Inventory, Scenario
 
-from .layout import ESP_SIZE_MIB, MIN_ROOT_BYTES
+from .layout import BOOT_SIZE_MIB, ESP_SIZE_MIB, MIN_ROOT_BYTES
 
 
 @dataclass(frozen=True)
@@ -160,6 +160,23 @@ def choices_for(inv: Inventory, disk_path: str, firmware: Firmware, free_bytes: 
         erases_disk=True,
     ))
     return out
+
+
+def can_encrypt(inv: Inventory, disk_path: str, choice: Choice, free_bytes: int) -> bool:
+    """Whether this way of installing leaves room for an encrypted system: a
+    /boot partition of its own beside the encrypted root."""
+    disk = inv.disk(disk_path)
+    if disk is None:
+        return False
+    boot = BOOT_SIZE_MIB * 1024**2
+    if choice.erases_disk:
+        return True                     # MIN_TARGET_DISK_BYTES leaves room for both
+    if choice.root_partition:
+        part = inv.partition(choice.root_partition)
+        # The partition is replaced by two, which needs a GPT table.
+        return bool(part) and part.size >= MIN_ROOT_BYTES + boot and disk.table == "gpt"
+    needed = MIN_ROOT_BYTES + boot + (0 if disk.esps else ESP_SIZE_MIB * 1024**2)
+    return free_bytes >= needed
 
 
 def confirmations_for(inv: Inventory, disk_path: str, choice: Choice) -> list[Confirmation]:

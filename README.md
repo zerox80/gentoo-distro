@@ -151,7 +151,7 @@ supports can be installed; the window is then shown in English.
 Its pages: language, keyboard layout (applied to the live session at once,
 with a field to try it, so that the password is typed with the keys the
 installed system will use), time zone (the live clock follows), disk and how
-to use it, optional software, the account, and a summary with the
+to use it, with encryption if wanted, optional software, the account, and a summary with the
 confirmations the choice needs. Nothing is written before the last page. The
 disk page shows each disk as it is and as it will be after the installation;
 every partition that stays has a lock on it.
@@ -230,6 +230,33 @@ and `@home`, zstd compression) with GRUB as boot loader.
   compiled into the user's settings database before the first login. GNOME
   Shell starts IBus with it; Super+Space switches. The keyboard page and the
   summary say which one is set up.
+
+### Encryption
+
+"Encrypt the system" on the disk page puts the system and the user's files
+into a LUKS2 volume (cryptsetup's own choice of cipher and key derivation,
+measured on the computer). Its password is asked for at every start, before
+anything else.
+
+- **Asked once, with the right keyboard.** GRUB reads the keyboard through the
+  firmware, which knows only the US layout, so GRUB never asks: the kernel
+  and initramfs are on a small `/boot` partition of their own (2 GiB, ext4)
+  beside the encrypted one, and the initramfs asks, with the console keymap of
+  the layout the system was installed with (`rd.vconsole.keymap`; the
+  initramfs carries them all). The password is typed on the disk page with
+  that same layout. A layout that does not type Latin letters starts the
+  console in its Latin half, so there the password is plain ASCII.
+- **What it needs.** Room for `/boot` as well: 2 GiB more than an unencrypted
+  installation. In place of a partition, the partition is replaced by the two
+  (on GPT). The disk page says where there is no room.
+- **The password** goes to `cryptsetup` on its standard input, and is in no
+  file, no log and no command line. Without it the files cannot be read
+  again; the page says so.
+- **Checked before success is reported:** the volume is LUKS, `/etc/crypttab`
+  and the boot menu open it, and the initramfs can (systemd-cryptsetup, which
+  Gentoo's binary systemd does not have, so the ISO build compiles systemd).
+- **Restore points** keep working: on an encrypted system each one keeps a
+  copy of its kernel on `/boot`, and keeping one puts that kernel back.
 
 ### Secure Boot
 
@@ -406,7 +433,9 @@ Known limits:
   is fixed for good by setting the `RealTimeIsUniversal` value in Windows'
   registry, or by telling Linux to use local time (`timedatectl set-local-rtc 1`).
   The installer does not decide this for the user.
-- No disk encryption and no manual partitioning yet.
+- No manual partitioning yet.
+- An encrypted system is unlocked with its password only: not with the TPM
+  and not with a security key.
 - The translations other than English and German have not been read by native
   speakers yet.
 - The NVIDIA driver is tested as far as a VM allows: it installs, its kernel
@@ -452,7 +481,9 @@ closing the window, logging out or restarting does not lose an update.
   offers no updates then, those are installed from the normal system. A
   restore point is only kept once the download worked: an attempt that fails
   early leaves none behind. `/home` is a separate subvolume and is never
-  rolled back.
+  rolled back. On an encrypted system, where the kernels are on a `/boot`
+  partition of their own, each restore point keeps a copy of its kernel
+  there (`/boot/oboro-restore`), and keeping it puts that kernel back.
 - **Who may do it.** Administrators at the machine start it without a
   password; anyone else is asked for an administrator's.
 - **Offline is not "up to date".** If the servers cannot be reached the app
@@ -695,7 +726,7 @@ their own, which takes the image and its `.sha256` from `out/` here.
 
 ## Planned
 
-- Disk encryption, and the disk plan on the installer's summary page.
+- The disk plan on the installer's summary page.
 - More hardware that needs a proprietary driver (for example Broadcom Wi-Fi).
 - A package server of our own with tested snapshots, so that an update has
   been installed and booted in a VM before any user is offered it.

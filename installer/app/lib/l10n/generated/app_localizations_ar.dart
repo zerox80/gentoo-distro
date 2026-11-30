@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -14,13 +15,15 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get sidebarSafe => 'لن يتغيّر شيء على أقراصك قبل أن تؤكّد في الصفحة الأخيرة.';
+  String get sidebarSafe =>
+      'لن يتغيّر شيء على أقراصك قبل أن تؤكّد في الصفحة الأخيرة.';
 
   @override
   String get tryLive => 'تجربة النظام الحي';
 
   @override
-  String get tryLiveHint => 'تبقى كل اختياراتك محفوظة. يعيدك المثبِّت الموجود في الشريط إلى هنا.';
+  String get tryLiveHint =>
+      'تبقى كل اختياراتك محفوظة. يعيدك المثبِّت الموجود في الشريط إلى هنا.';
 
   @override
   String get stepLanguage => 'اللغة';
@@ -71,13 +74,15 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alreadyRunningTitle => 'المثبِّت يعمل بالفعل';
 
   @override
-  String get alreadyRunningBody => 'هناك تثبيت جارٍ في نافذة أخرى. سيعيقه مثبِّت ثانٍ، لذلك لم يُشغَّل. إن لم تجد تلك النافذة فانتظر بضع دقائق؛ وإن لم يتغيّر شيء فأعد تشغيل الحاسوب.';
+  String get alreadyRunningBody =>
+      'هناك تثبيت جارٍ في نافذة أخرى. سيعيقه مثبِّت ثانٍ، لذلك لم يُشغَّل. إن لم تجد تلك النافذة فانتظر بضع دقائق؛ وإن لم يتغيّر شيء فأعد تشغيل الحاسوب.';
 
   @override
   String get helperFailedTitle => 'تعذّر تشغيل المثبِّت';
 
   @override
-  String get helperFailedBody => 'لم يستجب جزء المثبِّت الذي يعمل على الأقراص. لم يُغيَّر أي شيء على هذا الحاسوب.';
+  String get helperFailedBody =>
+      'لم يستجب جزء المثبِّت الذي يعمل على الأقراص. لم يُغيَّر أي شيء على هذا الحاسوب.';
 
   @override
   String welcomeTitle(String distro) {
@@ -85,7 +90,8 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get welcomeSubtitle => 'اختر لغتك. ستُستخدم في هذا المثبِّت وفي النظام المثبَّت.';
+  String get welcomeSubtitle =>
+      'اختر لغتك. ستُستخدم في هذا المثبِّت وفي النظام المثبَّت.';
 
   @override
   String get languageSearchHint => 'البحث عن لغة';
@@ -104,7 +110,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get keyboardTitle => 'تخطيط لوحة المفاتيح';
 
   @override
-  String get keyboardSubtitle => 'اختر تخطيط لوحة مفاتيحك. يسري فورًا، فيمكنك تجربته في الأسفل.';
+  String get keyboardSubtitle =>
+      'اختر تخطيط لوحة مفاتيحك. يسري فورًا، فيمكنك تجربته في الأسفل.';
 
   @override
   String get keyboardSearchHint => 'البحث عن تخطيط';
@@ -207,7 +214,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get choiceIsolatedTitle => 'استخدام هذا القرص الخارجي';
 
   @override
-  String get choiceIsolatedDetail => 'يُكتب النظام ومحمِّل الإقلاع على هذا القرص وحده. لا تتغيّر أقراص هذا الحاسوب الداخلية ولا إعدادات برنامجه الثابت، ويُقلع القرص على حواسيب أخرى أيضًا.';
+  String get choiceIsolatedDetail =>
+      'يُكتب النظام ومحمِّل الإقلاع على هذا القرص وحده. لا تتغيّر أقراص هذا الحاسوب الداخلية ولا إعدادات برنامجه الثابت، ويُقلع القرص على حواسيب أخرى أيضًا.';
 
   @override
   String get choiceFreeSpaceTitle => 'التثبيت إلى جانب ما هو موجود';
@@ -248,6 +256,52 @@ class AppLocalizationsAr extends AppLocalizations {
   String makeRoomHint(String size) {
     return 'للتثبيت إلى جانب Windows، حرِّر أولًا $size على الأقل: قلّص قسم Windows بأداة «إدارة الأقراص» في Windows، ثم ابحث مجددًا.';
   }
+
+  @override
+  String get encryptTitle => 'تشفير النظام';
+
+  @override
+  String get encryptBody =>
+      'لن يمكن قراءة ملفاتك عندها إلا بكلمة مرور تُطلب عند كل تشغيل. وتبقى محمية إذا فُقد الحاسوب أو سُرق.';
+
+  @override
+  String get encryptNoRoom =>
+      'لا توجد هنا مساحة لنظام مشفّر: يحتاج إلى 2 غيبيبايت إضافية لقسم إقلاع خاص به.';
+
+  @override
+  String get encryptPassword => 'كلمة مرور القرص';
+
+  @override
+  String get encryptRepeat => 'أعد كتابة كلمة مرور القرص';
+
+  @override
+  String get encryptWarning =>
+      'بدون كلمة المرور هذه لن يتمكن أحد من قراءة الملفات مرة أخرى، ولا حتى أنت. دوّنها واحفظها في مكان آمن.';
+
+  @override
+  String get errorPassphraseEmpty => 'أدخل كلمة مرور للقرص.';
+
+  @override
+  String errorPassphraseShort(int count) {
+    return 'استخدم $count أحرف على الأقل.';
+  }
+
+  @override
+  String get errorPassphraseNotLatin =>
+      'استخدم الحروف اللاتينية والأرقام والرموز فقط: عند التشغيل تكتب لوحة المفاتيح بالحروف اللاتينية.';
+
+  @override
+  String get errorPassphraseInvalid =>
+      'تحتوي كلمة المرور على أحرف لا يمكن كتابتها.';
+
+  @override
+  String get errorPassphraseMismatch => 'كلمتا المرور غير متطابقتين.';
+
+  @override
+  String get summaryEncryption => 'التشفير';
+
+  @override
+  String get summaryEncryptionOn => 'مفعّل: تُطلب كلمة مرور القرص عند كل تشغيل';
 
   @override
   String get diskNow => 'الآن';
@@ -292,25 +346,29 @@ class AppLocalizationsAr extends AppLocalizations {
   String get softwareTitle => 'برمجيات إضافية';
 
   @override
-  String get softwareSubtitle => 'تُثبَّت من هذا الوسيط دون اتصال بالإنترنت. هذه المكوّنات ليست مفتوحة المصدر أو تشملها براءات اختراع.';
+  String get softwareSubtitle =>
+      'تُثبَّت من هذا الوسيط دون اتصال بالإنترنت. هذه المكوّنات ليست مفتوحة المصدر أو تشملها براءات اختراع.';
 
   @override
   String get extraMultimediaTitle => 'صيغ وسائط إضافية';
 
   @override
-  String get extraMultimediaBody => 'يشغّل H.264 وH.265 وغيرها من صيغ الفيديو المحميّة ببراءات اختراع في مشغّل الفيديو المدمج، ويفتح أرشيفات RAR. يتوقّف استخدام هذه الصيغ دون ترخيص على مكان إقامتك.';
+  String get extraMultimediaBody =>
+      'يشغّل H.264 وH.265 وغيرها من صيغ الفيديو المحميّة ببراءات اختراع في مشغّل الفيديو المدمج، ويفتح أرشيفات RAR. يتوقّف استخدام هذه الصيغ دون ترخيص على مكان إقامتك.';
 
   @override
   String get extraNvidiaCurrentTitle => 'مشغّل رسوميات NVIDIA';
 
   @override
-  String get extraNvidiaCurrentBody => 'المشغّل الخاص بشركة NVIDIA. وهو ليس مفتوح المصدر.';
+  String get extraNvidiaCurrentBody =>
+      'المشغّل الخاص بشركة NVIDIA. وهو ليس مفتوح المصدر.';
 
   @override
   String get extraNvidia580Title => 'مشغّل رسوميات NVIDIA (السلسلة 580)';
 
   @override
-  String get extraNvidia580Body => 'المشغّل الخاص بشركة NVIDIA من آخر سلسلة تدعم بطاقة الرسوميات الأقدم هذه. وهو ليس مفتوح المصدر.';
+  String get extraNvidia580Body =>
+      'المشغّل الخاص بشركة NVIDIA من آخر سلسلة تدعم بطاقة الرسوميات الأقدم هذه. وهو ليس مفتوح المصدر.';
 
   @override
   String driverDetected(String device) {
@@ -339,7 +397,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get accountTitle => 'حسابك';
 
   @override
-  String get accountSubtitle => 'هذا الحساب مدير: يمكنه تثبيت البرمجيات وتغيير الإعدادات بعد التأكيد بكلمة مروره.';
+  String get accountSubtitle =>
+      'هذا الحساب مدير: يمكنه تثبيت البرمجيات وتغيير الإعدادات بعد التأكيد بكلمة مروره.';
 
   @override
   String get fullNameLabel => 'الاسم الكامل';
@@ -354,7 +413,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get hostnameLabel => 'اسم الحاسوب';
 
   @override
-  String get hostnameHelp => 'الاسم الذي يظهر به هذا الحاسوب للآخرين على الشبكة.';
+  String get hostnameHelp =>
+      'الاسم الذي يظهر به هذا الحاسوب للآخرين على الشبكة.';
 
   @override
   String get passwordLabel => 'كلمة المرور';
@@ -381,7 +441,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get passwordStrong => 'قوية';
 
   @override
-  String get passwordWeakHint => 'كلمة المرور الأطول، أو التي تحتوي على أرقام ورموز، أصعب في التخمين.';
+  String get passwordWeakHint =>
+      'كلمة المرور الأطول، أو التي تحتوي على أرقام ورموز، أصعب في التخمين.';
 
   @override
   String get capsLockOn => 'مفتاح Caps Lock مفعَّل.';
@@ -395,22 +456,27 @@ class AppLocalizationsAr extends AppLocalizations {
   String get autologinLabel => 'تسجيل الدخول تلقائيًا';
 
   @override
-  String get autologinHelp => 'يبدأ سطح المكتب دون طلب كلمة المرور. عندها يمكن لأي شخص يصل إلى هذا الحاسوب أن يستخدمه.';
+  String get autologinHelp =>
+      'يبدأ سطح المكتب دون طلب كلمة المرور. عندها يمكن لأي شخص يصل إلى هذا الحاسوب أن يستخدمه.';
 
   @override
   String get errorUsernameEmpty => 'اكتب اسم مستخدم.';
 
   @override
-  String get errorUsernameInvalid => 'ابدأ بحرف لاتيني صغير، واستخدم فقط الحروف اللاتينية الصغيرة والأرقام و«-» و«_» — 32 على الأكثر.';
+  String get errorUsernameInvalid =>
+      'ابدأ بحرف لاتيني صغير، واستخدم فقط الحروف اللاتينية الصغيرة والأرقام و«-» و«_» — 32 على الأكثر.';
 
   @override
-  String get errorUsernameTaken => 'هذا الاسم مستخدَم بالفعل في النظام. اختر اسمًا آخر.';
+  String get errorUsernameTaken =>
+      'هذا الاسم مستخدَم بالفعل في النظام. اختر اسمًا آخر.';
 
   @override
-  String get errorHostnameInvalid => 'استخدم الحروف اللاتينية الصغيرة والأرقام و«-» — 63 على الأكثر، ولا تضع «-» في البداية أو النهاية.';
+  String get errorHostnameInvalid =>
+      'استخدم الحروف اللاتينية الصغيرة والأرقام و«-» — 63 على الأكثر، ولا تضع «-» في البداية أو النهاية.';
 
   @override
-  String get errorFullnameInvalid => 'يجب ألّا يحتوي الاسم الكامل على «:» أو «,».';
+  String get errorFullnameInvalid =>
+      'يجب ألّا يحتوي الاسم الكامل على «:» أو «,».';
 
   @override
   String get errorPasswordEmpty => 'اكتب كلمة مرور.';
@@ -475,7 +541,8 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get untouchedFirmware => 'مُدخلات الإقلاع في البرنامج الثابت لهذا الحاسوب: دون تغيير';
+  String get untouchedFirmware =>
+      'مُدخلات الإقلاع في البرنامج الثابت لهذا الحاسوب: دون تغيير';
 
   @override
   String untouchedPartitions(String partitions) {
@@ -494,10 +561,12 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get confirmWindowsThisDisk => 'يحذف هذا نظام Windows المثبَّت على هذا القرص';
+  String get confirmWindowsThisDisk =>
+      'يحذف هذا نظام Windows المثبَّت على هذا القرص';
 
   @override
-  String get confirmWindowsBootFiles => 'يحتوي هذا القرص على قسم نظام EFI قد يُقلع منه Windows موجود على قرص آخر. قد يمنع مسحه ذلك الـ Windows من الإقلاع';
+  String get confirmWindowsBootFiles =>
+      'يحتوي هذا القرص على قسم نظام EFI قد يُقلع منه Windows موجود على قرص آخر. قد يمنع مسحه ذلك الـ Windows من الإقلاع';
 
   @override
   String confirmPartition(String partition) {
@@ -505,13 +574,15 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get confirmRecoveryKey => 'مفتاح استرداد BitLocker الخاص بـ Windows في متناول يدي';
+  String get confirmRecoveryKey =>
+      'مفتاح استرداد BitLocker الخاص بـ Windows في متناول يدي';
 
   @override
   String get notesTitle => 'من المفيد أن تعرف';
 
   @override
-  String get noteBitlockerPresent => 'احتفظ بمفتاح استرداد BitLocker في متناول يدك. يطلبه Windows عند تغيير إعدادات البرنامج الثابت مثل الإقلاع الآمن.';
+  String get noteBitlockerPresent =>
+      'احتفظ بمفتاح استرداد BitLocker في متناول يدك. يطلبه Windows عند تغيير إعدادات البرنامج الثابت مثل الإقلاع الآمن.';
 
   @override
   String noteBitlockerNoChainload(String distro) {
@@ -519,25 +590,31 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get noteBitlockerKeyUnconfirmed => 'أكّد أن لديك مفتاح استرداد BitLocker.';
+  String get noteBitlockerKeyUnconfirmed =>
+      'أكّد أن لديك مفتاح استرداد BitLocker.';
 
   @override
   String get noteEraseNotConfirmed => 'أكّد أنه يجوز مسح هذا القرص.';
 
   @override
-  String get noteWindowsWouldBeDestroyed => 'أكّد أنه يجوز حذف Windows الموجود على هذا القرص.';
+  String get noteWindowsWouldBeDestroyed =>
+      'أكّد أنه يجوز حذف Windows الموجود على هذا القرص.';
 
   @override
-  String get noteWindowsBootAtRisk => 'قد يُقلع Windows موجود على قرص آخر من قسم نظام EFI في هذا القرص. قد يمنع مسح هذا القرص ذلك الـ Windows من الإقلاع؛ أكّد أن هذا مقبول.';
+  String get noteWindowsBootAtRisk =>
+      'قد يُقلع Windows موجود على قرص آخر من قسم نظام EFI في هذا القرص. قد يمنع مسح هذا القرص ذلك الـ Windows من الإقلاع؛ أكّد أن هذا مقبول.';
 
   @override
-  String get noteTargetMounted => 'فتح سطح المكتب هذا القرص. سيُغلق قبل كتابة أي شيء.';
+  String get noteTargetMounted =>
+      'فتح سطح المكتب هذا القرص. سيُغلق قبل كتابة أي شيء.';
 
   @override
-  String get noteBiosDualboot => 'لا يمكن التثبيت إلى جانب Windows مع نظام BIOS التقليدي في هذا الحاسوب.';
+  String get noteBiosDualboot =>
+      'لا يمكن التثبيت إلى جانب Windows مع نظام BIOS التقليدي في هذا الحاسوب.';
 
   @override
-  String get noteTargetChanged => 'لم يعد القرص هو الذي اخترته: صار اسمه الآن لمحرّك آخر. افحص الأقراص مجددًا.';
+  String get noteTargetChanged =>
+      'لم يعد القرص هو الذي اخترته: صار اسمه الآن لمحرّك آخر. افحص الأقراص مجددًا.';
 
   @override
   String noteTargetTooSmall(String distro) {
@@ -545,10 +622,12 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get noteTableNotGpt => 'يستخدم هذا القرص جدول أقسام MBR. يتطلّب التثبيت إلى جانب ما هو موجود جدول GPT.';
+  String get noteTableNotGpt =>
+      'يستخدم هذا القرص جدول أقسام MBR. يتطلّب التثبيت إلى جانب ما هو موجود جدول GPT.';
 
   @override
-  String get noteExternalIsolated => 'لا يمكن التثبيت على قرص خارجي إلا بشكل مستقل، دون تغيير هذا الحاسوب.';
+  String get noteExternalIsolated =>
+      'لا يمكن التثبيت على قرص خارجي إلا بشكل مستقل، دون تغيير هذا الحاسوب.';
 
   @override
   String get noteTargetInUse => 'يستخدم النظام العامل هذا القرص.';
@@ -575,7 +654,8 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get installingSubtitle => 'يستغرق هذا بعض الوقت. يمكنك متابعة استخدام الحاسوب، لكن لا تطفئه.';
+  String get installingSubtitle =>
+      'يستغرق هذا بعض الوقت. يمكنك متابعة استخدام الحاسوب، لكن لا تطفئه.';
 
   @override
   String get phasePrepare => 'جارٍ تحضير القرص';
@@ -632,31 +712,36 @@ class AppLocalizationsAr extends AppLocalizations {
   String get slideDockTitle => 'شريط خاص بك';
 
   @override
-  String get slideDockBody => 'يُبقي GDX Dock تطبيقاتك المفضّلة في متناول يدك. ثبّتها أو أعد ترتيبها أو عطّله من «الامتدادات».';
+  String get slideDockBody =>
+      'يُبقي GDX Dock تطبيقاتك المفضّلة في متناول يدك. ثبّتها أو أعد ترتيبها أو عطّله من «الامتدادات».';
 
   @override
   String get slideFlathubTitle => 'آلاف التطبيقات من Flathub';
 
   @override
-  String get slideFlathubBody => 'يثبّت تطبيق «البرمجيات» من Flathub، ويعمل كل تطبيق في صندوق رمل خاص به.';
+  String get slideFlathubBody =>
+      'يثبّت تطبيق «البرمجيات» من Flathub، ويعمل كل تطبيق في صندوق رمل خاص به.';
 
   @override
   String get slidePackagesTitle => 'برمجيات من توزيعات أخرى';
 
   @override
-  String get slidePackagesBody => 'يفتح ملفات ‎.deb و‎.rpm. ما لا يناسب النظام يعمل في حاوية خاصة به.';
+  String get slidePackagesBody =>
+      'يفتح ملفات ‎.deb و‎.rpm. ما لا يناسب النظام يعمل في حاوية خاصة به.';
 
   @override
   String get slideUpdatesTitle => 'تحديثات يمكن التراجع عنها';
 
   @override
-  String get slideUpdatesBody => 'يبدأ كل تحديث بنقطة استعادة، والتحديث الذي يقطعه انقطاع الكهرباء يكتمل من تلقاء نفسه.';
+  String get slideUpdatesBody =>
+      'يبدأ كل تحديث بنقطة استعادة، والتحديث الذي يقطعه انقطاع الكهرباء يكتمل من تلقاء نفسه.';
 
   @override
   String get slideSafetyTitle => 'آمن لما هو موجود';
 
   @override
-  String get slideSafetyBody => 'أثناء التثبيت تكون جميع الأقراص الأخرى محميّة من الكتابة، وبعده يتحقّق المثبِّت من أنها بقيت تمامًا كما كانت.';
+  String get slideSafetyBody =>
+      'أثناء التثبيت تكون جميع الأقراص الأخرى محميّة من الكتابة، وبعده يتحقّق المثبِّت من أنها بقيت تمامًا كما كانت.';
 
   @override
   String doneTitle(String distro) {
@@ -664,13 +749,16 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get doneBody => 'أعد تشغيل الحاسوب وانزع وسيط التثبيت لبدء نظامك الجديد.';
+  String get doneBody =>
+      'أعد تشغيل الحاسوب وانزع وسيط التثبيت لبدء نظامك الجديد.';
 
   @override
-  String get doneIsolatedBody => 'لاستخدامه، أقلِع حاسوبًا من هذا القرص باختياره في قائمة إقلاع الحاسوب. لم تتغيّر أقراص هذا الحاسوب الداخلية.';
+  String get doneIsolatedBody =>
+      'لاستخدامه، أقلِع حاسوبًا من هذا القرص باختياره في قائمة إقلاع الحاسوب. لم تتغيّر أقراص هذا الحاسوب الداخلية.';
 
   @override
-  String get doneVerified => 'جرى التحقّق من كل إعداد، وبقيت جميع الأقراص الأخرى تمامًا كما كانت.';
+  String get doneVerified =>
+      'جرى التحقّق من كل إعداد، وبقيت جميع الأقراص الأخرى تمامًا كما كانت.';
 
   @override
   String get summarySecureBoot => 'الإقلاع الآمن';
@@ -689,7 +777,8 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get secureBootStepKey => 'عندما تظهر «Press any key to perform MOK management»، اضغط أي مفتاح.';
+  String get secureBootStepKey =>
+      'عندما تظهر «Press any key to perform MOK management»، اضغط أي مفتاح.';
 
   @override
   String get secureBootStepEnroll => 'اختر «Enroll MOK»، ثم «Continue» و«Yes».';
@@ -701,13 +790,16 @@ class AppLocalizationsAr extends AppLocalizations {
   String get secureBootStepReboot => 'اختر «Reboot».';
 
   @override
-  String get secureBootWriteDown => 'دوّن الرمز قبل إعادة التشغيل. فهو لا يظهر إلا هنا.';
+  String get secureBootWriteDown =>
+      'دوّن الرمز قبل إعادة التشغيل. فهو لا يظهر إلا هنا.';
 
   @override
-  String get secureBootMissed => 'إذا ظهرت بدلًا من ذلك «Verification failed»، فاضغط Enter وتابع من «Enroll MOK».';
+  String get secureBootMissed =>
+      'إذا ظهرت بدلًا من ذلك «Verification failed»، فاضغط Enter وتابع من «Enroll MOK».';
 
   @override
-  String get secureBootFromDisk => 'الإقلاع الآمن مفعّل. عند أول تشغيل يعرض الحاسوب «Verification failed». اضغط Enter، ثم:';
+  String get secureBootFromDisk =>
+      'الإقلاع الآمن مفعّل. عند أول تشغيل يعرض الحاسوب «Verification failed». اضغط Enter، ثم:';
 
   @override
   String secureBootStepFromDisk(String file) {
@@ -737,7 +829,8 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get failedHelperGone => 'توقّف جزء المثبِّت الذي يعمل على الأقراص على نحو غير متوقَّع.';
+  String get failedHelperGone =>
+      'توقّف جزء المثبِّت الذي يعمل على الأقراص على نحو غير متوقَّع.';
 
   @override
   String get failedDetails => 'ما الذي حدث';

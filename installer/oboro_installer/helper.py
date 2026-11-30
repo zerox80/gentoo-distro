@@ -132,6 +132,8 @@ def describe_choice(inv: Inventory, disk: Disk, choice: choices.Choice, free_byt
         "partition_size": part.size if part else None,
         "partition_fstype": part.fstype if part else None,
         "creates_esp": firmware is Firmware.UEFI and (choice.erases_disk or not disk.esps),
+        # Room for an encrypted system: /boot of its own beside the root.
+        "can_encrypt": choices.can_encrypt(inv, disk.path, choice, free_bytes),
         "confirmations": [{"key": c.key, "reason": c.reason}
                           for c in choices.confirmations_for(inv, disk.path, choice)],
         "untouched": choices.untouched_items(inv, disk.path, choice),
@@ -362,7 +364,11 @@ class Helper:
             settings = system.settings_from_raw(params.get("settings") or {})
         except system.SettingsError as exc:
             return {"problems": exc.codes}
-        return {"problems": install.check({}, settings, str(params.get("password", "")))}
+        # With "encrypt": also the disk's password, judged with the layout
+        # it will be typed with at every start.
+        request = {"encrypt": True} if params.get("encrypt") else {}
+        return {"problems": install.check(request, settings, str(params.get("password", "")),
+                                          passphrase=str(params.get("passphrase", "")))}
 
     def do_set_live_timezone(self, params) -> dict:
         """The clock of the live session follows the zone that was picked."""
@@ -381,14 +387,15 @@ class Helper:
         except system.SettingsError as exc:
             raise HelperError("settings-invalid", ", ".join(exc.codes)) from exc
         password = str(params.get("password", ""))
-        problems = install.check(raw, settings, password)
+        passphrase = str(params.get("passphrase", "")) if raw.get("encrypt") else None
+        problems = install.check(raw, settings, password, passphrase=passphrase)
         if problems:
             raise HelperError("settings-invalid", ", ".join(problems))
 
         def work() -> None:
             try:
                 state = install.run(raw, settings, password, self.send,
-                                    distributor=self.distro_name)
+                                    distributor=self.distro_name, passphrase=passphrase)
                 self.finished = {"ok": True}
                 self.send({"event": "finished", "ok": True,
                            "backup_dir": state.get("backup_dir"),

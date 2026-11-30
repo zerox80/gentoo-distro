@@ -42,6 +42,7 @@ class FakeBackend implements Backend {
   Json? installedRequest;
   Json? installedSettings;
   String? installedPassword;
+  String? installedPassphrase;
   bool rebooted = false;
   bool closed = false;
 
@@ -106,10 +107,11 @@ class FakeBackend implements Backend {
   }
 
   @override
-  Future<List<String>> checkSettings(Json settings, String password) async {
+  Future<List<String>> checkSettings(Json settings, String password, {String? passphrase}) async {
     final problems = <String>[];
     if (taken.contains(settings['username'])) problems.add('username-taken');
     if (password.isEmpty) problems.add('password-empty');
+    if (passphrase != null && passphrase.runes.length < 8) problems.add('passphrase-short');
     return problems;
   }
 
@@ -124,10 +126,11 @@ class FakeBackend implements Backend {
   }
 
   @override
-  Future<void> install(Json request, Json settings, String password) async {
+  Future<void> install(Json request, Json settings, String password, {String? passphrase}) async {
     installedRequest = request;
     installedSettings = settings;
     installedPassword = password;
+    installedPassphrase = passphrase;
     unawaited(_play(request['extras'] is List && (request['extras'] as List).isNotEmpty,
         isolated: request['scenario'] == 'isolated'));
   }

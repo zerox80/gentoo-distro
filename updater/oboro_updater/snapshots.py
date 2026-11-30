@@ -9,10 +9,17 @@ menu and starts with the kernel it was taken with.
 Going back is two steps. Starting a restore point from the boot menu only
 runs it. ``keep`` then makes it the system for good: the current ``@`` is set
 aside under ``@snapshots`` and the restore point becomes the new ``@``.
+
+An encrypted system starts from a /boot partition of its own, which GRUB can
+read without the password; the snapshot's /boot is then empty. There each
+restore point keeps a copy of the kernel it was taken with under
+/boot/oboro-restore/<name>, its boot entry starts that, and keeping it puts
+that kernel back in place of the newer ones its modules do not fit.
 """
 from __future__ import annotations
 
 import re
+import shutil
 import time
 from pathlib import Path
 
@@ -23,6 +30,9 @@ TOP = Path("/run/oboro-updater/top")
 MOUNT_OPTIONS = "subvolid=5,nosuid,nodev,noexec"
 CMDLINE_FILE = Path("/proc/cmdline")
 SUBMENU_ID = "oboro-restore"
+# The running system's /boot; on a partition of its own when encrypted.
+BOOT = Path("/boot")
+RESTORE_DIR = "oboro-restore"
 # Updater files that describe the moment of the snapshot, not the restore point.
 LEFTOVERS = ("var/lib/oboro-updater/state.json",)
 
@@ -105,21 +115,27 @@ def boot_files(names: list[str]) -> tuple[str, list[str]] | None:
     return kernel, initrds
 
 
-def custom_cfg(uuid: str, entries: list[dict], args: list[str]) -> str:
+def custom_cfg(uuid: str, entries: list[dict], args: list[str], boot_uuid: str | None = None) -> str:
     """GRUB's custom.cfg with one boot entry per restore point, newest first.
-    ``entries``: {"name", "kernel", "initrds"}."""
+    ``entries``: {"name", "kernel", "initrds"}. With ``boot_uuid`` the kernels
+    are on that /boot partition, under oboro-restore/<name>; otherwise in the
+    snapshot itself."""
     lines = ["# Written by the Oboro OS updater; replaced whenever restore points change."]
     if not entries:
         return lines[0] + "\n"
     lines.append(f'submenu "Oboro OS restore points" --id {SUBMENU_ID} {{')
     for entry in entries:
-        base = f"/{SNAPSHOTS}/{entry['name']}/boot"
+        if boot_uuid:
+            base = f"/{RESTORE_DIR}/{entry['name']}"
+            modules, search = ["part_gpt", "ext2"], boot_uuid
+        else:
+            base = f"/{SNAPSHOTS}/{entry['name']}/boot"
+            modules, search = ["part_gpt", "btrfs"], uuid
         subvol = f"{SNAPSHOTS}/{entry['name']}"
         lines += [
             f'menuentry "Before the update of {label(entry["name"])}" --id oboro-{entry["name"]} {{',
-            "    insmod part_gpt",
-            "    insmod btrfs",
-            f"    search --no-floppy --fs-uuid --set=root {uuid}",
+            *(f"    insmod {m}" for m in modules),
+            f"    search --no-floppy --fs-uuid --set=root {search}",
             f"    linux {base}/{entry['kernel']} root=UUID={uuid} ro rootflags=subvol={subvol} "
             + " ".join(args),
         ]
@@ -176,6 +192,50 @@ class Snapshots:
         if TOP.is_mount():
             self.run(["umount", str(TOP)])
 
+    def boot_partition(self) -> dict | None:
+        """The /boot partition of an encrypted system: {"device", "uuid"}. None
+        where /boot is part of the system's own subvolume."""
+        code, output = self.run(["findmnt", "-n", "-o", "SOURCE,FSTYPE,UUID", "--mountpoint", str(BOOT)])
+        fields = output.split()
+        if code != 0 or len(fields) != 3 or fields[1] == "btrfs":
+            return None
+        return {"device": fields[0], "uuid": fields[2]}
+
+    def _copy_kernel(self, name: str) -> None:
+        """Keep the kernel the restore point was taken with on /boot, where
+        GRUB reads it without the disk's password."""
+        files = boot_files([p.name for p in BOOT.iterdir()])
+        if not files:
+            raise SnapshotError("there is no kernel in /boot to keep with the restore point")
+        kernel, initrds = files
+        target = BOOT / RESTORE_DIR / name
+        target.mkdir(parents=True, exist_ok=True)
+        for file in (kernel, *initrds):
+            shutil.copy2(BOOT / file, target / file)
+
+    def _drop_kernel(self, name: str) -> None:
+        shutil.rmtree(BOOT / RESTORE_DIR / name, ignore_errors=True)
+
+    def _put_kernel_back(self, top: Path, name: str) -> None:
+        """After keeping a restore point on an encrypted system: its kernel goes
+        back into /boot, kernels whose modules the kept system does not have
+        go, and the boot menu is made again."""
+        source = BOOT / RESTORE_DIR / name
+        if source.is_dir():
+            for file in source.iterdir():
+                if re.match(r"^(kernel|vmlinuz)-|^(initramfs|initrd\.img)-", file.name):
+                    shutil.copy2(file, BOOT / file.name)
+        modules = top / "@/lib/modules"
+        present = {p.name for p in modules.iterdir()} if modules.is_dir() else set()
+        for file in BOOT.iterdir():
+            match = re.match(r"^(?:kernel|vmlinuz)-(.+)$", file.name)
+            if match and not file.name.endswith(".old") and match.group(1) not in present:
+                version = match.group(1)
+                file.unlink()
+                for initrd in (f"initramfs-{version}.img", f"initrd.img-{version}"):
+                    (BOOT / initrd).unlink(missing_ok=True)
+        self._do(["grub-mkconfig", "-o", str(BOOT / "grub/grub.cfg")])
+
     def _names(self, top: Path) -> list[str]:
         directory = top / SNAPSHOTS
         return sorted(p.name for p in directory.iterdir()) if directory.is_dir() else []
@@ -185,16 +245,18 @@ class Snapshots:
         # out as a SnapshotError: the callers decide what that means for the
         # update, and an OSError would pass them all and end the run half done.
         try:
+            partition = self.boot_partition()
             entries = []
             for name in sorted((n for n in self._names(top) if n.startswith(PREFIX)), reverse=True):
-                boot = top / SNAPSHOTS / name / "boot"
+                boot = BOOT / RESTORE_DIR / name if partition else top / SNAPSHOTS / name / "boot"
                 files = boot_files([p.name for p in boot.iterdir()]) if boot.is_dir() else None
                 if files:
                     entries.append({"name": name, "kernel": files[0], "initrds": files[1]})
             args = kernel_args(CMDLINE_FILE.read_text())
-            target = top / "@/boot/grub/custom.cfg"
+            target = BOOT / "grub/custom.cfg" if partition else top / "@/boot/grub/custom.cfg"
             if target.parent.is_dir():
-                target.write_text(custom_cfg(root["uuid"], entries, args))
+                target.write_text(custom_cfg(root["uuid"], entries, args,
+                                             boot_uuid=partition["uuid"] if partition else None))
         except OSError as exc:
             raise SnapshotError(f"the boot menu entries could not be written: {exc}") from exc
 
@@ -231,9 +293,15 @@ class Snapshots:
                     # restore point must not try to finish that update.
                     for leftover in LEFTOVERS:
                         (target / leftover).unlink(missing_ok=True)
-                except OSError as exc:
-                    # Never leave a restore point that would boot with the wrong fstab.
+                    if self.boot_partition():
+                        self._copy_kernel(name)
+                except (OSError, SnapshotError) as exc:
+                    # Never leave a restore point that would boot with the wrong
+                    # fstab, or that has no kernel to start.
                     self._delete(target)
+                    self._drop_kernel(name)
+                    if isinstance(exc, SnapshotError):
+                        raise
                     raise SnapshotError(f"the restore point could not be prepared: {exc}") from exc
             self._write_menu(top, root)
             self._do(["sync"])
@@ -251,6 +319,7 @@ class Snapshots:
             top = self._mount_top(root)
             for old in to_prune(self._names(top), running=running_snapshot(root)):
                 self._delete(top / SNAPSHOTS / old)
+                self._drop_kernel(old)
             self._write_menu(top, root)
         finally:
             self._unmount_top()
@@ -269,6 +338,7 @@ class Snapshots:
             top = self._mount_top(root)
             if (top / SNAPSHOTS / name).is_dir():
                 self._delete(top / SNAPSHOTS / name)
+                self._drop_kernel(name)
                 self._write_menu(top, root)
         finally:
             self._unmount_top()
@@ -333,6 +403,8 @@ class Snapshots:
                     for old in self._names(top):
                         if old.startswith("replaced-") and old != replaced.name:
                             self._delete(top / SNAPSHOTS / old)
+                if self.boot_partition():
+                    self._put_kernel_back(top, name)
                 self._write_menu(top, root)
                 self.clear_boot_once(top)
                 self._do(["sync"])
@@ -351,7 +423,7 @@ class Snapshots:
         mounted_here = top is None
         try:
             top = top or self._mount_top(root)
-            env = top / "@/boot/grub/grubenv"
+            env = BOOT / "grub/grubenv" if self.boot_partition() else top / "@/boot/grub/grubenv"
             if env.exists() and b"next_entry=" in env.read_bytes():
                 self.run(["grub-editenv", str(env), "unset", "next_entry"])
         finally:

@@ -294,9 +294,12 @@ class _ButtonBar extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final palette = Palette.of(context);
     final summary = state.step == WizardStep.summary;
-    // On the account page Next stays pressable: pressing it shows what is
-    // missing. Elsewhere it waits for the page to be complete.
-    final enabled = state.step == WizardStep.account || state.canLeave(state.step);
+    // Where the page is a form, Next stays pressable: pressing it shows what
+    // is missing. That is the account page, and the disk page once encryption
+    // asks for a password. Elsewhere it waits for the page to be complete.
+    final form = state.step == WizardStep.account ||
+        (state.step == WizardStep.disk && state.selectedChoice != null && state.encrypting);
+    final enabled = form || state.canLeave(state.step);
     final danger = summary && state.erases;
     final label = summary ? (danger ? l.eraseAndInstallButton : l.installButton) : l.next;
     return Container(

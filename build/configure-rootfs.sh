@@ -100,6 +100,19 @@ python3 -m compileall -q /usr/lib/oboro-updater
 python3 -m compileall -q /usr/lib/oboro-pkg
 python3 -m compileall -q /usr/lib/oboro-scroll
 
+# --- the installed system's initramfs ---------------------------------------
+# The kernel package made it before systemd could open an encrypted volume:
+# made again from what is installed now. Generic, like the first one; with
+# every console keymap, so that the password is asked for with the layout the
+# system was installed with (rd.vconsole.keymap).
+kver=$(basename "$(find /lib/modules -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)")
+initramfs=/boot/initramfs-$kver.img
+dracut --force --kver "$kver" "$initramfs"
+lsinitrd "$initramfs" | grep -q 'systemd-cryptsetup' ||
+    { echo "$initramfs cannot open an encrypted system" >&2; exit 1; }
+lsinitrd "$initramfs" | grep -q 'keymaps/i386/qwertz/de' ||
+    { echo "$initramfs has no console keymaps" >&2; exit 1; }
+
 # --- live initramfs --------------------------------------------------------
 # A second initramfs that can find and mount the squashfs on the ISO. The
 # regular one, built by the kernel package, stays for the installed system.

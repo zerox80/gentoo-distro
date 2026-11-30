@@ -543,3 +543,125 @@ def test_only_duplicates_of_the_new_entry_are_tidied_up():
 
 def test_fingerprints_of_openssl_and_mokutil_compare():
     assert engine.fingerprint("sha1 Fingerprint=AB:CD:01") == engine.fingerprint("SHA1 Fingerprint: ab:cd:01")
+
+
+# --- an encrypted system ---------------------------------------------------------
+
+PASSPHRASE = "Geheim-Platte-42"
+
+
+class Stdin:
+    """Notes what each command got on its standard input."""
+
+    def __init__(self, monkeypatch):
+        self.fed: list[tuple[list[str], str | None]] = []
+        self.inner = engine.run
+        monkeypatch.setattr(engine, "run", self.run)
+
+    def run(self, argv, *, stdin=None, check=True):
+        self.fed.append(([str(a) for a in argv], stdin))
+        return self.inner(argv, stdin=stdin, check=check)
+
+
+def _labels_on_sdb(monkeypatch):
+    def find(disk_path, label):
+        return {"esp": "/dev/sdb1", "boot": "/dev/sdb2", "root": "/dev/sdb3"}[label.split("-")[1]]
+    monkeypatch.setattr(engine, "_find_by_label", find)
+
+
+def test_the_disk_password_reaches_cryptsetup_on_its_standard_input_only(tmp_path, monkeypatch):
+    machine = FakeMachine(tmp_path, monkeypatch)
+    _labels_on_sdb(monkeypatch)
+    stdin = Stdin(monkeypatch)
+    state = engine.prepare(write_request(tmp_path, encrypt=True), passphrase=PASSPHRASE)
+    fed = {" ".join(argv[:2]): text for argv, text in stdin.fed if argv[0] == "cryptsetup"}
+    assert fed == {"cryptsetup luksFormat": PASSPHRASE, "cryptsetup open": PASSPHRASE}
+    assert all(PASSPHRASE not in " ".join(c) for c in machine.commands)
+    assert PASSPHRASE not in (tmp_path / "state" / "state.json").read_text()
+    assert state["encrypt"] and state["root_device"] == "/dev/sdb3" and state["boot_device"] == "/dev/sdb2"
+
+
+def test_an_encrypted_root_gets_btrfs_inside_and_boot_beside_it(tmp_path, monkeypatch):
+    machine = FakeMachine(tmp_path, monkeypatch)
+    _labels_on_sdb(monkeypatch)
+    engine.prepare(write_request(tmp_path, encrypt=True), passphrase=PASSPHRASE)
+    luks = machine.ran("cryptsetup", "luksFormat")[0]
+    assert "--type" in machine.commands[luks] and "luks2" in machine.commands[luks]
+    assert machine.commands[luks][-1] == "/dev/sdb3"
+    mkfs, = [c for c in machine.commands if c[0] == "mkfs.btrfs"]
+    assert mkfs[-1] == "/dev/mapper/oboro-root"
+    assert machine.ran("mkfs.ext4") and machine.commands[machine.ran("mkfs.ext4")[0]][-1] == "/dev/sdb2"
+    # /boot is mounted before the ESP that lives inside it.
+    target = str(tmp_path / "target")
+    boot = machine.ran("mount", "/dev/sdb2", target + "/boot")[0]
+    esp = machine.ran("mount", "-o", "umask=0077", "/dev/sdb1", target + "/boot/efi")[0]
+    assert boot < esp
+
+
+def test_an_encrypted_installation_needs_its_password(tmp_path, monkeypatch):
+    machine = FakeMachine(tmp_path, monkeypatch)
+    with pytest.raises(InstallError, match="password for the disk"):
+        engine.prepare(write_request(tmp_path, encrypt=True))
+    assert machine.ran("blockdev", "--setro") == [] and machine.ran("sfdisk", "--wipe") == []
+
+
+def test_an_unencrypted_installation_opens_nothing(tmp_path, monkeypatch):
+    machine = FakeMachine(tmp_path, monkeypatch)
+    state = engine.prepare(write_request(tmp_path))
+    assert machine.ran("cryptsetup") == [] and not state.get("luks_uuid")
+
+
+def test_the_encrypted_system_is_opened_at_every_start_with_its_keyboard(tmp_path, monkeypatch):
+    FakeMachine(tmp_path, monkeypatch)
+    _labels_on_sdb(monkeypatch)
+    monkeypatch.setattr(engine, "secure_boot_enabled", lambda efivars=None: False)
+    engine.prepare(write_request(tmp_path, encrypt=True), passphrase=PASSPHRASE)
+    _ready_for_the_boot_loader(tmp_path)
+    (tmp_path / "target/etc/default").mkdir(parents=True, exist_ok=True)
+    engine.bootloader(console_keymap="de-latin1-nodeadkeys")
+    target = tmp_path / "target"
+    uuid = "3F2A-91C4"                                   # what the fake blkid says
+    assert f"oboro-root  UUID={uuid}  none  luks,discard" in (target / "etc/crypttab").read_text()
+    fstab = (target / "etc/fstab").read_text()
+    assert f"UUID={uuid}  /boot  ext4" in fstab
+    assert fstab.index("/boot ") < fstab.index("/boot/efi")
+    grub = (target / "etc/default/grub").read_text()
+    assert (f'GRUB_CMDLINE_LINUX="rd.luks.name={uuid}=oboro-root rd.luks.options=discard '
+            'rd.vconsole.keymap=de-latin1-nodeadkeys"') in grub
+
+
+def test_an_unencrypted_system_has_no_crypttab(tmp_path, monkeypatch):
+    FakeMachine(tmp_path, monkeypatch)
+    monkeypatch.setattr(engine, "secure_boot_enabled", lambda efivars=None: False)
+    engine.prepare(write_request(tmp_path))
+    _ready_for_the_boot_loader(tmp_path)
+    engine.bootloader()
+    assert not (tmp_path / "target/etc/crypttab").exists()
+    assert 'GRUB_CMDLINE_LINUX=""' in (tmp_path / "target/etc/default/grub").read_text()
+
+
+def test_an_encrypted_system_replaces_a_partition_with_two_in_its_place(tmp_path, monkeypatch):
+    def machine(mounts):
+        return inventory(windows_plain_disk("sda"), disk("sdb", 465, "sata", [
+            part("sdb1", 1, "vfat", ESP), part("sdb2", 464, "ext4", LINUX)]))
+    fake = FakeMachine(tmp_path, monkeypatch, machine=machine)
+    _labels_on_sdb(monkeypatch)
+    inner = engine.run
+
+    def run(argv, *, stdin=None, check=True):
+        argv = [str(a) for a in argv]
+        if argv[:2] == ["sfdisk", "--json"] and argv[2] == "/dev/sdb":
+            fake.commands.append(argv)
+            return json.dumps({"partitiontable": {"label": "gpt", "partitions": [
+                {"node": "/dev/sdb1", "start": 2048, "size": 2097152, "type": "x", "uuid": "a"},
+                {"node": "/dev/sdb2", "start": 2099200, "size": 973000000, "type": "y", "uuid": "b"}]}})
+        return inner(argv, stdin=stdin, check=check)
+
+    monkeypatch.setattr(engine, "run", run)
+    state = engine.prepare(write_request(tmp_path, scenario="alongside", root_partition="/dev/sdb2",
+                                         confirmed_erase_of=None, encrypt=True), passphrase=PASSPHRASE)
+    sgdisk, = [c for c in fake.commands if c[0] == "sgdisk"]
+    assert "--delete=2" in sgdisk and "--new=2:2099200:" + str(2099200 + 4194304 - 1) in sgdisk
+    assert f"--new=0:{2099200 + 4194304}:{2099200 + 973000000 - 1}" in sgdisk
+    # The partition given up is not one that must stay as it was.
+    assert "/dev/sdb2" not in state["protected"] and "/dev/sdb1" in state["protected"]

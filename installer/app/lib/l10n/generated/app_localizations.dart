@@ -75,7 +75,8 @@ import 'app_localizations_zh.dart';
 /// be consistent with the languages listed in the AppLocalizations.supportedLocales
 /// property.
 abstract class AppLocalizations {
-  AppLocalizations(String locale) : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+  AppLocalizations(String locale)
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -83,7 +84,8 @@ abstract class AppLocalizations {
     return Localizations.of<AppLocalizations>(context, AppLocalizations)!;
   }
 
-  static const LocalizationsDelegate<AppLocalizations> delegate = _AppLocalizationsDelegate();
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
 
   /// A list of this localizations delegate along with the default localizations
   /// delegates.
@@ -95,12 +97,13 @@ abstract class AppLocalizations {
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
   /// of delegates is preferred or required.
-  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates = <LocalizationsDelegate<dynamic>>[
-    delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
-  ];
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
@@ -120,7 +123,7 @@ abstract class AppLocalizations {
     Locale('tr'),
     Locale('uk'),
     Locale('zh'),
-    Locale('zh', 'TW')
+    Locale('zh', 'TW'),
   ];
 
   /// No description provided for @appTitle.
@@ -548,6 +551,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'To install next to Windows, first free at least {size} of space: shrink the Windows partition with Windows’ own Disk Management, then look again.'**
   String makeRoomHint(String size);
+
+  /// No description provided for @encryptTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypt the system'**
+  String get encryptTitle;
+
+  /// No description provided for @encryptBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your files can then only be read with a password, which is asked for at every start. They stay safe if the computer is lost or stolen.'**
+  String get encryptBody;
+
+  /// No description provided for @encryptNoRoom.
+  ///
+  /// In en, this message translates to:
+  /// **'There is no room for an encrypted system here: it needs 2 GiB more, for a start partition of its own.'**
+  String get encryptNoRoom;
+
+  /// No description provided for @encryptPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Password for the disk'**
+  String get encryptPassword;
+
+  /// No description provided for @encryptRepeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat the password for the disk'**
+  String get encryptRepeat;
+
+  /// No description provided for @encryptWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Without this password nobody can read the files again, not even you. Write it down and keep it in a safe place.'**
+  String get encryptWarning;
+
+  /// No description provided for @errorPassphraseEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a password for the disk.'**
+  String get errorPassphraseEmpty;
+
+  /// No description provided for @errorPassphraseShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Use at least {count} characters.'**
+  String errorPassphraseShort(int count);
+
+  /// No description provided for @errorPassphraseNotLatin.
+  ///
+  /// In en, this message translates to:
+  /// **'Use only Latin letters, digits and symbols: at the start the keyboard types Latin letters.'**
+  String get errorPassphraseNotLatin;
+
+  /// No description provided for @errorPassphraseInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'The password contains characters that cannot be typed.'**
+  String get errorPassphraseInvalid;
+
+  /// No description provided for @errorPassphraseMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The two passwords are not the same.'**
+  String get errorPassphraseMismatch;
+
+  /// No description provided for @summaryEncryption.
+  ///
+  /// In en, this message translates to:
+  /// **'Encryption'**
+  String get summaryEncryption;
+
+  /// No description provided for @summaryEncryptionOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On: the disk’s password is asked for at every start'**
+  String get summaryEncryptionOn;
 
   /// No description provided for @diskNow.
   ///
@@ -1498,7 +1579,8 @@ abstract class AppLocalizations {
   String get diskUnnamed;
 }
 
-class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
   const _AppLocalizationsDelegate();
 
   @override
@@ -1507,53 +1589,87 @@ class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> 
   }
 
   @override
-  bool isSupported(Locale locale) => <String>['ar', 'de', 'en', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'tr', 'uk', 'zh'].contains(locale.languageCode);
+  bool isSupported(Locale locale) => <String>[
+    'ar',
+    'de',
+    'en',
+    'es',
+    'fr',
+    'it',
+    'ja',
+    'ko',
+    'nl',
+    'pl',
+    'pt',
+    'ru',
+    'tr',
+    'uk',
+    'zh',
+  ].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
 }
 
 AppLocalizations lookupAppLocalizations(Locale locale) {
-
   // Lookup logic when language+country codes are specified.
   switch (locale.languageCode) {
-    case 'pt': {
-  switch (locale.countryCode) {
-    case 'BR': return AppLocalizationsPtBr();
-   }
-  break;
-   }
-    case 'zh': {
-  switch (locale.countryCode) {
-    case 'TW': return AppLocalizationsZhTw();
-   }
-  break;
-   }
+    case 'pt':
+      {
+        switch (locale.countryCode) {
+          case 'BR':
+            return AppLocalizationsPtBr();
+        }
+        break;
+      }
+    case 'zh':
+      {
+        switch (locale.countryCode) {
+          case 'TW':
+            return AppLocalizationsZhTw();
+        }
+        break;
+      }
   }
 
   // Lookup logic when only language code is specified.
   switch (locale.languageCode) {
-    case 'ar': return AppLocalizationsAr();
-    case 'de': return AppLocalizationsDe();
-    case 'en': return AppLocalizationsEn();
-    case 'es': return AppLocalizationsEs();
-    case 'fr': return AppLocalizationsFr();
-    case 'it': return AppLocalizationsIt();
-    case 'ja': return AppLocalizationsJa();
-    case 'ko': return AppLocalizationsKo();
-    case 'nl': return AppLocalizationsNl();
-    case 'pl': return AppLocalizationsPl();
-    case 'pt': return AppLocalizationsPt();
-    case 'ru': return AppLocalizationsRu();
-    case 'tr': return AppLocalizationsTr();
-    case 'uk': return AppLocalizationsUk();
-    case 'zh': return AppLocalizationsZh();
+    case 'ar':
+      return AppLocalizationsAr();
+    case 'de':
+      return AppLocalizationsDe();
+    case 'en':
+      return AppLocalizationsEn();
+    case 'es':
+      return AppLocalizationsEs();
+    case 'fr':
+      return AppLocalizationsFr();
+    case 'it':
+      return AppLocalizationsIt();
+    case 'ja':
+      return AppLocalizationsJa();
+    case 'ko':
+      return AppLocalizationsKo();
+    case 'nl':
+      return AppLocalizationsNl();
+    case 'pl':
+      return AppLocalizationsPl();
+    case 'pt':
+      return AppLocalizationsPt();
+    case 'ru':
+      return AppLocalizationsRu();
+    case 'tr':
+      return AppLocalizationsTr();
+    case 'uk':
+      return AppLocalizationsUk();
+    case 'zh':
+      return AppLocalizationsZh();
   }
 
   throw FlutterError(
     'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
     'an issue with the localizations generation tool. Please file an issue '
     'on GitHub with a reproducible sample app and the gen-l10n configuration '
-    'that was used.'
+    'that was used.',
   );
 }

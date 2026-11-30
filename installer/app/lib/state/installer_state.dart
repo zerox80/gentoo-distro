@@ -86,6 +86,14 @@ class InstallerState extends ChangeNotifier {
   final Set<String> ticked = {};
   Verdict verdict = const Verdict.pending();
   bool checking = false;
+
+  // --- encryption ---
+  bool encrypt = false;
+  String passphrase = '';
+  String passphraseRepeat = '';
+
+  /// The same rule as the helper's (system.MIN_PASSPHRASE).
+  static const minPassphrase = 8;
   List<String> settingsProblems = const [];
 
   WizardStep step = WizardStep.language;
@@ -178,7 +186,9 @@ class InstallerState extends ChangeNotifier {
       case WizardStep.timezone:
         return catalog?.zone(timezone) != null;
       case WizardStep.disk:
-        return selectedDisk?.selectable == true && selectedChoice != null;
+        return selectedDisk?.selectable == true &&
+            selectedChoice != null &&
+            (!encrypting || (passphraseProblem == null && passphraseMatches));
       case WizardStep.software:
         return true;
       case WizardStep.account:
@@ -363,6 +373,35 @@ class InstallerState extends ChangeNotifier {
           if (extras.contains(e.key)) e.key,
       ];
 
+  // --- encryption ---
+
+  /// Encryption is asked for and the chosen way of installing has room for it.
+  bool get encrypting => encrypt && selectedChoice?.canEncrypt == true;
+
+  /// What is wrong with the disk's password, by the helper's rules
+  /// (system.check_passphrase): it is typed at every start, on the console,
+  /// with the layout of the installed system.
+  String? get passphraseProblem {
+    if (passphrase.isEmpty) return 'passphrase-empty';
+    if (passphrase.runes.any((c) => c < 32 || c == 127)) return 'passphrase-invalid';
+    if (passphrase.runes.length < minPassphrase) return 'passphrase-short';
+    if (needsLatinCompanion && passphrase.runes.any((c) => c > 127)) return 'passphrase-not-latin';
+    return null;
+  }
+
+  bool get passphraseMatches => passphrase == passphraseRepeat;
+
+  void setEncrypt(bool on) {
+    encrypt = on;
+    notifyListeners();
+  }
+
+  void updatePassphrase({String? value, String? repeat}) {
+    if (value != null) passphrase = value;
+    if (repeat != null) passphraseRepeat = repeat;
+    notifyListeners();
+  }
+
   // --- account ---
 
   void updateAccount(void Function(Account a) change) {
@@ -397,6 +436,7 @@ class InstallerState extends ChangeNotifier {
       'recovery_key_confirmed': ticked.contains('recovery-key'),
       if (choice.rootPartition != null && ticked.contains('partition')) 'root_partition': choice.rootPartition,
       if (pickedExtras.isNotEmpty) 'extras': pickedExtras,
+      if (encrypting) 'encrypt': true,
       // The drive that was confirmed, not only its name.
       'target_identity': disk.identity,
     };
@@ -433,7 +473,8 @@ class InstallerState extends ChangeNotifier {
 
   Future<void> refreshSettings() async {
     try {
-      settingsProblems = await backend.checkSettings(settings, account.password);
+      settingsProblems = await backend.checkSettings(settings, account.password,
+          passphrase: encrypting ? passphrase : null);
     } catch (_) {
       settingsProblems = const ['settings-unchecked'];
     }
@@ -461,12 +502,14 @@ class InstallerState extends ChangeNotifier {
     notifyListeners();
     _events = backend.events.listen(_onEvent);
     try {
-      await backend.install(request, settings, account.password);
+      await backend.install(request, settings, account.password, passphrase: encrypting ? passphrase : null);
     } on BackendError catch (error) {
       _onEvent(FinishedEvent.failure('prepare', '${error.code}: ${error.message}'));
     } finally {
-      // The helper has the password now; the window does not keep it.
+      // The helper has the passwords now; the window does not keep them.
       account.forgetPassword();
+      passphrase = '';
+      passphraseRepeat = '';
     }
   }
 

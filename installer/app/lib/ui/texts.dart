@@ -174,6 +174,16 @@ extension Texts on AppLocalizations {
         _ => code,
       };
 
+  String? passphraseError(String? code) => switch (code) {
+        null => null,
+        'passphrase-empty' => errorPassphraseEmpty,
+        'passphrase-short' => errorPassphraseShort(InstallerState.minPassphrase),
+        'passphrase-not-latin' => errorPassphraseNotLatin,
+        'passphrase-invalid' => errorPassphraseInvalid,
+        'passphrase-mismatch' => errorPassphraseMismatch,
+        _ => code,
+      };
+
   /// A language's name inside a sentence: French, Spanish, Italian,
   /// Portuguese, Polish, Russian and Ukrainian write it in lower case there
   /// ("en japonais"), unlike in a list.
@@ -211,6 +221,7 @@ String ltr(String text) => '\u200E$text\u200E';
 
 /// The page that a settings problem from the helper belongs to.
 WizardStep stepOfProblem(String code) {
+  if (code.startsWith('passphrase')) return WizardStep.disk;
   if (code.startsWith('locale')) return WizardStep.language;
   if (code.startsWith('layout')) return WizardStep.keyboard;
   if (code.startsWith('timezone')) return WizardStep.timezone;

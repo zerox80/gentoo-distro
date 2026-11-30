@@ -233,6 +233,40 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('switching encryption on asks for the disk password twice', (tester) async {
+    final (state, _, clock, _) = await pumpApp(tester);
+    while (state.step != WizardStep.disk) {
+      clock.pass();
+      state.next();
+    }
+    state.selectDisk('/dev/sdb');
+    await tester.pump();
+    expect(find.byKey(const ValueKey('passphrase')), findsNothing);
+    // The card is below the methods: scrolled well into view, away from the
+    // buttons at the bottom of the window.
+    await tester.scrollUntilVisible(find.text('Encrypt the system'), 300, scrollable: find.byType(Scrollable).last);
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -250));
+    await tester.pump();
+    await tester.tap(find.text('Encrypt the system'));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('passphrase')), findsOneWidget);
+    expect(find.byKey(const ValueKey('passphrase-repeat')), findsOneWidget);
+    // Next is refused and says what is missing.
+    clock.pass();
+    await tester.tap(find.byKey(const ValueKey('next')));
+    await tester.pump();
+    expect(state.step, WizardStep.disk);
+    expect(find.text('Enter a password for the disk.'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('passphrase')), 'Platte-geheim-1');
+    await tester.enterText(find.byKey(const ValueKey('passphrase-repeat')), 'Platte-geheim-1');
+    await tester.pump();
+    clock.pass();
+    await tester.tap(find.byKey(const ValueKey('next')));
+    await tester.pump();
+    expect(state.step, isNot(WizardStep.disk));
+    await unmount(tester);
+  });
+
   testWidgets('choosing German turns the window German and the title with it', (tester) async {
     final (state, _, _, window) = await pumpApp(tester);
     await tester.runAsync(() => state.selectLocale('de_DE.UTF-8'));
@@ -268,6 +302,9 @@ void main() {
           if (step == WizardStep.disk) {
             state.selectDisk('/dev/nvme0n1');
             state.selectChoice('whole-disk');
+            // The encryption card at its fullest: switched on, with its fields.
+            state.setEncrypt(true);
+            state.updatePassphrase(value: 'Platte-geheim-1', repeat: 'Platte-geheim-1');
           }
           if (step == WizardStep.account) {
             state.updateAccount((a) {

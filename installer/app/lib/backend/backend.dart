@@ -21,7 +21,9 @@ abstract class Backend {
   Future<Catalog> catalog(String uiLocale);
   Future<ScanResult> scan();
   Future<Verdict> check(Json request);
-  Future<List<String>> checkSettings(Json settings, String password);
+  /// With [passphrase], the installation is encrypted and its password is
+  /// judged too.
+  Future<List<String>> checkSettings(Json settings, String password, {String? passphrase});
 
   /// The live session's clock follows the zone that was picked.
   Future<void> setLiveTimezone(String zone);
@@ -31,8 +33,9 @@ abstract class Backend {
   /// Each source is ("xkb", "de+nodeadkeys").
   Future<void> setLiveKeyboard(List<(String, String)> sources);
 
-  /// Starts the installation; progress arrives on [events].
-  Future<void> install(Json request, Json settings, String password);
+  /// Starts the installation; progress arrives on [events]. [passphrase] is
+  /// the disk's password of an encrypted installation.
+  Future<void> install(Json request, Json settings, String password, {String? passphrase});
   Stream<InstallEvent> get events;
 
   Future<List<String>> log();

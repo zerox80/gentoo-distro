@@ -205,7 +205,8 @@ def test_the_password_never_reaches_the_log(state_dir):
 
 
 def test_invalid_settings_are_refused_before_anything_starts(state_dir, monkeypatch):
-    monkeypatch.setattr(install, "check", lambda raw, s, pw, root=Path("/"): ["hostname-invalid"])
+    monkeypatch.setattr(install, "check",
+                        lambda raw, s, pw, root=Path("/"), passphrase=None: ["hostname-invalid"])
     h = helper.Helper(io.StringIO())
     answers = talk(h, {"id": 1, "method": "install", "params": {
         "request": {"scenario": "isolated", "target_disk": "/dev/sdb"},
@@ -232,7 +233,7 @@ def test_incomplete_settings_are_reported_as_problems(state_dir):
 
 
 def test_an_installation_reports_progress_and_its_end(state_dir, monkeypatch):
-    def fake_run(raw, settings, password, report, distributor):
+    def fake_run(raw, settings, password, report, distributor, passphrase=None):
         report({"event": "progress", "step": "copy", "fraction": 0.5})
         return {"backup_dir": "/run/oboro-installer/backup/x", "extras_installed": []}
 
@@ -304,3 +305,21 @@ def test_the_live_clock_only_takes_real_zones(state_dir):
     h = helper.Helper(io.StringIO())
     answer = talk(h, {"id": 1, "method": "set-live-timezone", "params": {"timezone": "../../etc/passwd"}})
     assert answer[0]["error"]["code"] == "timezone-unknown"
+
+
+def test_the_disk_password_is_judged_only_for_an_encrypted_installation(state_dir, monkeypatch):
+    seen = {}
+
+    def check(raw, settings, password, root=None, passphrase=None):
+        seen.update(raw=raw, passphrase=passphrase)
+        return ["passphrase-short"] if raw.get("encrypt") and len(passphrase or "") < 8 else []
+
+    monkeypatch.setattr(install, "check", check)
+    settings = {"locale": "de_DE.UTF-8", "layout": "de", "timezone": "Europe/Berlin",
+                "hostname": "x", "username": "jana"}
+    h = helper.Helper(io.StringIO())
+    plain = h.do_check_settings({"settings": settings, "password": "pw"})
+    assert plain["problems"] == [] and seen["raw"] == {}
+    short = h.do_check_settings({"settings": settings, "password": "pw", "encrypt": True,
+                                 "passphrase": "kurz"})
+    assert short["problems"] == ["passphrase-short"] and seen["passphrase"] == "kurz"

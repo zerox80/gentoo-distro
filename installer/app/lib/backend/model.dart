@@ -236,6 +236,8 @@ class ChoiceInfo {
         partitionSize = _iOrNull(j['partition_size']),
         partitionFstype = j['partition_fstype'] is String ? j['partition_fstype'] as String : null,
         createsEsp = _b(j['creates_esp']),
+        // Older helpers did not say; every way of installing they offered had room.
+        canEncrypt = j['can_encrypt'] != false,
         confirmations = _list(j['confirmations']).map(ConfirmationInfo.fromJson).toList(),
         untouched = _list(j['untouched']).map(UntouchedItem.fromJson).toList();
 
@@ -247,6 +249,9 @@ class ChoiceInfo {
   final int? partitionSize;
   final String? partitionFstype;
   final bool createsEsp;
+
+  /// Room for an encrypted system: a /boot of its own beside the root.
+  final bool canEncrypt;
   final List<ConfirmationInfo> confirmations;
   final List<UntouchedItem> untouched;
 }

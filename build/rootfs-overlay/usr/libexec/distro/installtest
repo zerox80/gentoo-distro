@@ -12,6 +12,7 @@
 #   distro.installsystem  locale,layout,variant,timezone, for example
 #                         "de_DE.UTF-8,de,nodeadkeys,Europe/Berlin"
 #                         (default: en_US.UTF-8,us,,UTC)
+#   distro.installencrypt the disk's password: the system is encrypted
 #
 # The disks are found by the serial numbers the harness gives them, never by
 # guessing device names:
@@ -22,6 +23,7 @@ say() { echo "DISTRO-INSTALLTEST: $*" > "$out"; }
 
 wanted=$(cat /run/credentials/@system/distro.installtest 2>/dev/null)
 system=$(cat /run/credentials/@system/distro.installsystem 2>/dev/null)
+passphrase=$(cat /run/credentials/@system/distro.installencrypt 2>/dev/null)
 scenario=${wanted%%+*}
 extras=""
 case "$wanted" in *+*) extras=${wanted#*+} ;; esac
@@ -58,10 +60,10 @@ python3 -m diskguard | while read -r line; do say "SCAN $line"; done
 
 # The confirmations a user would give for this scenario, and no more: an
 # isolated installation gets none, and nobody ever agrees to destroy Windows.
-python3 - "$scenario" "$target" "$extras" "$system" <<'PY' 2>&1 | while IFS= read -r line; do say "$line"; done
+python3 - "$scenario" "$target" "$extras" "$system" "$passphrase" <<'PY' 2>&1 | while IFS= read -r line; do say "$line"; done
 import json, subprocess, sys
 
-scenario, target, extras, system = sys.argv[1:5]
+scenario, target, extras, system, passphrase = sys.argv[1:6]
 locale, layout, variant, timezone = (system.split(",") + ["", "", "", ""])[:4] if system else \
     ("en_US.UTF-8", "us", "", "UTC")
 settings = {"locale": locale, "layout": layout, "variant": variant, "timezone": timezone,
@@ -94,7 +96,10 @@ def call(method, params=None):
 
 hello = call("hello")
 print(f"HELLO {hello['distro_name']} {hello['distro_version']} firmware={hello['firmware']}")
-problems = call("check-settings", {"settings": settings, "password": password})["problems"]
+check = {"settings": settings, "password": password}
+if passphrase:
+    check.update(encrypt=True, passphrase=passphrase)
+problems = call("check-settings", check)["problems"]
 print(f"SETTINGS {json.dumps(settings)} problems={problems}")
 if problems:
     print(f"RESULT FAIL the settings were refused: {problems}")
@@ -121,11 +126,19 @@ request = {
 }
 if extras:
     request["extras"] = extras.split("+")
+if passphrase:
+    if not choice.get("can_encrypt"):
+        print(f"RESULT FAIL {target} has no room for an encrypted system")
+        sys.exit(0)
+    request["encrypt"] = True
 print(f"REQUEST {json.dumps(request)}")
 verdict = call("check", {"request": request})
 print(f"CHECK {json.dumps(verdict)}")
 
-call("install", {"request": request, "settings": settings, "password": password})
+install = {"request": request, "settings": settings, "password": password}
+if passphrase:
+    install["passphrase"] = passphrase
+call("install", install)
 shown = -1
 while True:
     line = helper.stdout.readline()
@@ -165,6 +178,7 @@ print("other systems in boot menu", s["bootloader"]["probe_other_systems"])
 print("protected partitions verified", len(s["protected"]))
 print("additional software", " ".join(s.get("extras_installed", [])) or "none")
 print("extra kernel arguments", " ".join(s.get("kernel_args", [])) or "none")
+print("encrypted", bool(s.get("encrypt")), "boot", s.get("boot_device") or "on the root")
 PY
     grep -a -E 'system configured|verify:' "$dir/install.log" | cut -c1-300 | while read -r line; do say "INFO $line"; done
     finish PASS "installation finished and verified"

@@ -87,3 +87,84 @@ def test_only_the_newest_restore_points_are_kept():
 
 def test_the_note_about_a_running_update_is_not_part_of_a_restore_point():
     assert "var/lib/oboro-updater/state.json" in snapshots.LEFTOVERS
+
+
+# --- an encrypted system: the kernels are on a /boot partition of its own ----------
+
+import pytest  # noqa: E402
+
+KERNEL = "6.18.9-gentoo-dist-bin"     # the kernel the fixtures in conftest.py install
+
+BOOT_UUID = "6c1b3e44-0000-4000-8000-0000000000b0"
+
+
+@pytest.fixture
+def encrypted(btrfs, paths, monkeypatch):
+    boot = paths / "bootpart"
+    (boot / "grub").mkdir(parents=True)
+    (boot / f"kernel-{KERNEL}").write_text("kernel")
+    (boot / f"initramfs-{KERNEL}.img").write_text("initramfs")
+    (boot / "intel-uc.img").write_text("microcode")
+    for name in (f"kernel-{KERNEL}", f"initramfs-{KERNEL}.img"):
+        (btrfs.top / "@/boot" / name).unlink()          # the subvolume's /boot is a mount point
+    (btrfs.top / f"@/lib/modules/{KERNEL}").mkdir(parents=True)
+    monkeypatch.setattr(snapshots, "BOOT", boot)
+    btrfs.boot_uuid = BOOT_UUID
+    return boot
+
+
+def test_a_restore_point_keeps_its_kernel_on_the_boot_partition(btrfs, encrypted):
+    snaps = snapshots.Snapshots(btrfs)
+    assert snaps.create("update-20261201-100000")
+    kept = encrypted / "oboro-restore/update-20261201-100000"
+    assert sorted(p.name for p in kept.iterdir()) == sorted([f"kernel-{KERNEL}", f"initramfs-{KERNEL}.img",
+                                                              "intel-uc.img"])
+    cfg = (encrypted / "grub/custom.cfg").read_text()
+    assert f"search --no-floppy --fs-uuid --set=root {BOOT_UUID}" in cfg and "insmod ext2" in cfg
+    assert (f"linux /oboro-restore/update-20261201-100000/kernel-{KERNEL} root=UUID={UUID} ro "
+            "rootflags=subvol=@snapshots/update-20261201-100000") in cfg
+    assert not (btrfs.top / "@/boot/grub/custom.cfg").exists()
+
+
+def test_the_boot_menu_of_an_encrypted_system_keeps_its_arguments(btrfs, encrypted, paths):
+    (paths / "cmdline").write_text(f"BOOT_IMAGE=/kernel-{KERNEL} root=UUID={UUID} ro rootflags=subvol=@ "
+                                   "rd.luks.name=abc=oboro-root rd.vconsole.keymap=de quiet")
+    snapshots.Snapshots(btrfs).create("update-20261201-100000")
+    cfg = (encrypted / "grub/custom.cfg").read_text()
+    assert "rd.luks.name=abc=oboro-root rd.vconsole.keymap=de quiet" in cfg
+
+
+def test_pruned_and_discarded_restore_points_take_their_kernel_with_them(btrfs, encrypted):
+    snaps = snapshots.Snapshots(btrfs)
+    names = [f"update-2026120{i}-100000" for i in range(1, 6)]
+    for name in names:
+        snaps.create(name)
+    snaps.prune()
+    left = sorted(p.name for p in (encrypted / "oboro-restore").iterdir())
+    assert left == names[-3:]
+    snaps.discard(names[-1])
+    assert sorted(p.name for p in (encrypted / "oboro-restore").iterdir()) == names[-3:-1]
+
+
+def test_keeping_a_restore_point_puts_its_kernel_back_and_drops_the_newer_one(btrfs, encrypted):
+    snaps = snapshots.Snapshots(btrfs)
+    snaps.create("update-20261201-100000")
+    # The update then installed a newer kernel, with its modules in @ only.
+    newer = "6.18.12-gentoo-dist-bin"
+    (encrypted / f"kernel-{newer}").write_text("new kernel")
+    (encrypted / f"initramfs-{newer}.img").write_text("new initramfs")
+    (encrypted / f"kernel-{KERNEL}").unlink()
+    (encrypted / f"initramfs-{KERNEL}.img").unlink()
+    (btrfs.top / f"@/lib/modules/{newer}").mkdir(parents=True)
+    snaps.keep("update-20261201-100000")
+    names = {p.name for p in encrypted.iterdir()}
+    assert f"kernel-{KERNEL}" in names and f"initramfs-{KERNEL}.img" in names
+    assert f"kernel-{newer}" not in names and f"initramfs-{newer}.img" not in names
+    assert btrfs.ran(f"grub-mkconfig -o {encrypted}/grub/grub.cfg")
+
+
+def test_without_a_boot_partition_nothing_is_copied(btrfs, paths, monkeypatch):
+    monkeypatch.setattr(snapshots, "BOOT", paths / "no-boot-partition")
+    snapshots.Snapshots(btrfs).create("update-20261201-100000")
+    assert not (paths / "no-boot-partition").exists()
+    assert "@snapshots/update-20261201-100000/boot/kernel-" in btrfs.read("@/boot/grub/custom.cfg")
