@@ -708,6 +708,54 @@ abstract class AppLocalizations {
   /// **'{partition} cannot be made smaller.'**
   String shrinkUnreadable(String partition);
 
+  /// No description provided for @a11yDisk.
+  ///
+  /// In en, this message translates to:
+  /// **'The disk from start to end: {parts}'**
+  String a11yDisk(String parts);
+
+  /// No description provided for @a11yPart.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, {size}'**
+  String a11yPart(String name, String size);
+
+  /// No description provided for @a11yPartKept.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, {size}, stays as it is'**
+  String a11yPartKept(String name, String size);
+
+  /// No description provided for @a11yPartNew.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, {size}, new'**
+  String a11yPartNew(String name, String size);
+
+  /// No description provided for @a11yStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {number} of {count}: {title}'**
+  String a11yStep(int number, int count, String title);
+
+  /// No description provided for @a11yStepDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {number} of {count}: {title}, done'**
+  String a11yStepDone(int number, int count, String title);
+
+  /// No description provided for @slidesPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause the slides'**
+  String get slidesPause;
+
+  /// No description provided for @slidesPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Play the slides'**
+  String get slidesPlay;
+
   /// No description provided for @diskNow.
   ///
   /// In en, this message translates to:

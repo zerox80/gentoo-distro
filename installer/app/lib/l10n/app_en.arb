@@ -303,6 +303,77 @@
       }
     }
   },
+  "a11yDisk": "The disk from start to end: {parts}",
+  "@a11yDisk": {
+    "placeholders": {
+      "parts": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yPart": "{name}, {size}",
+  "@a11yPart": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yPartKept": "{name}, {size}, stays as it is",
+  "@a11yPartKept": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yPartNew": "{name}, {size}, new",
+  "@a11yPartNew": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yStep": "Step {number} of {count}: {title}",
+  "@a11yStep": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yStepDone": "Step {number} of {count}: {title}, done",
+  "@a11yStepDone": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "slidesPause": "Pause the slides",
+  "slidesPlay": "Play the slides",
   "diskNow": "Now",
   "diskAfter": "After the installation",
   "segFree": "Free space",

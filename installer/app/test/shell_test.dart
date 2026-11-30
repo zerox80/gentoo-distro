@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oboro_installer/app.dart';
 import 'package:oboro_installer/l10n/generated/app_localizations.dart';
 import 'package:oboro_installer/ui/texts.dart';
+import 'package:oboro_installer/ui/widgets/common.dart';
 import 'package:oboro_installer/backend/fake_backend.dart';
 import 'package:oboro_installer/platform/window.dart';
 import 'package:oboro_installer/state/installer_state.dart';
@@ -38,6 +39,7 @@ Future<(InstallerState, FakeBackend, FakeClock, RecordingWindow)> pumpApp(
   String locale = 'en_US.UTF-8',
   ui.Size size = const ui.Size(1280, 800),
   String scanFile = 'scan_laptop.json',
+  bool instant = true,
   bool secureBoot = true,
 }) async {
   tester.view.physicalSize = size;
@@ -47,7 +49,7 @@ Future<(InstallerState, FakeBackend, FakeClock, RecordingWindow)> pumpApp(
   late FakeBackend backend;
   final clock = FakeClock();
   await tester.runAsync(() async {
-    backend = fakeBackend(scanFile: scanFile, secureBoot: secureBoot);
+    backend = fakeBackend(scanFile: scanFile, instant: instant, secureBoot: secureBoot);
     state = InstallerState(backend, initialLocale: locale, clock: clock.call);
     await state.start();
   });
@@ -337,6 +339,101 @@ void main() {
     await tester.pump();
     expect(state.share(choice), 200 << 30);
     await unmount(tester);
+  });
+
+  group('accessibility', () {
+    testWidgets('a screen reader hears the picture of the disk and where the user is', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final (state, _, clock, _) = await pumpApp(tester);
+      expect(find.bySemanticsLabel('Step 1 of ${state.steps.length + 1}: Language'), findsOneWidget);
+      while (state.step != WizardStep.disk) {
+        clock.pass();
+        state.next();
+      }
+      state.selectDisk('/dev/nvme0n1');
+      await tester.pump();
+      expect(find.bySemanticsLabel(RegExp(r'^Step 1 of \d+: Language, done$')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'^The disk from start to end: .*Windows.*')), findsWidgets);
+      state.selectChoice('free-space');
+      await tester.pump();
+      // The picture after the installation says what stays and what is new.
+      expect(find.bySemanticsLabel(RegExp(r'stays as it is.*Oboro OS, .*, new')), findsWidgets);
+      semantics.dispose();
+      await unmount(tester);
+    });
+
+    testWidgets('with less motion asked for, the slides stand still until played', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      // An installation that takes its time, so that its page stays up.
+      final (state, _, clock, _) = await pumpApp(tester, instant: false);
+      await tester.runAsync(() => toSummary(state, clock));
+      clock.pass();
+      state.next();
+      await tester.pump();
+      await tester.pump();
+      expect(state.phase, Phase.installing);
+      expect(find.byTooltip('Play the slides'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('slides-pause')));
+      await tester.pump();
+      expect(find.byTooltip('Pause the slides'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('slides-pause')));
+      await tester.pump();
+      // Let the made-up installation finish, so that no timer is left.
+      await tester.pump(const Duration(seconds: 30));
+      await unmount(tester);
+    });
+
+    testWidgets('a choice can be made with the keyboard alone', (tester) async {
+      final (state, _, clock, _) = await pumpApp(tester);
+      while (state.step != WizardStep.disk) {
+        clock.pass();
+        state.next();
+      }
+      state.selectDisk('/dev/nvme0n1');
+      await tester.pump();
+      final card = find.byWidgetPredicate((w) => w is ChoiceCard && w.title == 'Install next to what is there');
+      final inside = find.descendant(
+          of: find.descendant(of: card, matching: find.byType(InkWell)).first, matching: find.byType(Padding));
+      Focus.of(tester.element(inside.first)).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(state.choiceKey, 'free-space');
+      await unmount(tester);
+    });
+
+    for (final locale in ['en_US.UTF-8', 'de_DE.UTF-8', 'ja_JP.UTF-8', 'ar_EG.UTF-8']) {
+      testWidgets('every page fits with large text (1.5x) in $locale', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final (state, _, clock, _) = await pumpApp(tester, size: const ui.Size(1920, 1080));
+        await tester.runAsync(() => state.selectLocale(locale));
+        await tester.pump();
+        for (final step in WizardStep.values) {
+          if (step == WizardStep.disk) {
+            state.selectDisk('/dev/nvme0n1');
+            state.selectChoice('whole-disk');
+            state.setEncrypt(true);
+            state.updatePassphrase(value: 'Platte-geheim-1', repeat: 'Platte-geheim-1');
+          }
+          if (step == WizardStep.account) {
+            state.updateAccount((a) {
+              a.setFullname('Jana Müller');
+              a.password = 'x';
+              a.repeat = 'x';
+            });
+          }
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          expect(tester.takeException(), isNull, reason: '$step');
+          clock.pass();
+          if (step != WizardStep.summary) state.next();
+          await tester.runAsync(pumpEventQueue);
+        }
+        await unmount(tester);
+      });
+    }
   });
 
   testWidgets('choosing German turns the window German and the title with it', (tester) async {

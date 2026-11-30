@@ -372,6 +372,42 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String a11yDisk(String parts) {
+    return 'O disco do início ao fim: $parts';
+  }
+
+  @override
+  String a11yPart(String name, String size) {
+    return '$name, $size';
+  }
+
+  @override
+  String a11yPartKept(String name, String size) {
+    return '$name, $size, fica como está';
+  }
+
+  @override
+  String a11yPartNew(String name, String size) {
+    return '$name, $size, novo';
+  }
+
+  @override
+  String a11yStep(int number, int count, String title) {
+    return 'Passo $number de $count: $title';
+  }
+
+  @override
+  String a11yStepDone(int number, int count, String title) {
+    return 'Passo $number de $count: $title, concluído';
+  }
+
+  @override
+  String get slidesPause => 'Pausar as imagens';
+
+  @override
+  String get slidesPlay => 'Reproduzir as imagens';
+
+  @override
   String get diskNow => 'Agora';
 
   @override
@@ -1313,6 +1349,42 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String shrinkUnreadable(String partition) {
     return '$partition não pode ser reduzida.';
   }
+
+  @override
+  String a11yDisk(String parts) {
+    return 'O disco do começo ao fim: $parts';
+  }
+
+  @override
+  String a11yPart(String name, String size) {
+    return '$name, $size';
+  }
+
+  @override
+  String a11yPartKept(String name, String size) {
+    return '$name, $size, fica como está';
+  }
+
+  @override
+  String a11yPartNew(String name, String size) {
+    return '$name, $size, novo';
+  }
+
+  @override
+  String a11yStep(int number, int count, String title) {
+    return 'Etapa $number de $count: $title';
+  }
+
+  @override
+  String a11yStepDone(int number, int count, String title) {
+    return 'Etapa $number de $count: $title, concluída';
+  }
+
+  @override
+  String get slidesPause => 'Pausar as imagens';
+
+  @override
+  String get slidesPlay => 'Reproduzir as imagens';
 
   @override
   String get diskNow => 'Agora';

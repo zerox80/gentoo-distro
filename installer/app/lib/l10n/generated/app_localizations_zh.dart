@@ -355,6 +355,42 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String a11yDisk(String parts) {
+    return '磁盘从头到尾：$parts';
+  }
+
+  @override
+  String a11yPart(String name, String size) {
+    return '$name，$size';
+  }
+
+  @override
+  String a11yPartKept(String name, String size) {
+    return '$name，$size，保持不变';
+  }
+
+  @override
+  String a11yPartNew(String name, String size) {
+    return '$name，$size，新建';
+  }
+
+  @override
+  String a11yStep(int number, int count, String title) {
+    return '第 $number 步，共 $count 步：$title';
+  }
+
+  @override
+  String a11yStepDone(int number, int count, String title) {
+    return '第 $number 步，共 $count 步：$title，已完成';
+  }
+
+  @override
+  String get slidesPause => '暂停幻灯片';
+
+  @override
+  String get slidesPlay => '播放幻灯片';
+
+  @override
   String get diskNow => '现在';
 
   @override
@@ -1242,6 +1278,42 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String shrinkUnreadable(String partition) {
     return '$partition 無法縮小。';
   }
+
+  @override
+  String a11yDisk(String parts) {
+    return '磁碟從頭到尾：$parts';
+  }
+
+  @override
+  String a11yPart(String name, String size) {
+    return '$name，$size';
+  }
+
+  @override
+  String a11yPartKept(String name, String size) {
+    return '$name，$size，保持不變';
+  }
+
+  @override
+  String a11yPartNew(String name, String size) {
+    return '$name，$size，新建';
+  }
+
+  @override
+  String a11yStep(int number, int count, String title) {
+    return '第 $number 步，共 $count 步：$title';
+  }
+
+  @override
+  String a11yStepDone(int number, int count, String title) {
+    return '第 $number 步，共 $count 步：$title，已完成';
+  }
+
+  @override
+  String get slidesPause => '暫停投影片';
+
+  @override
+  String get slidesPlay => '播放投影片';
 
   @override
   String get diskNow => '現在';

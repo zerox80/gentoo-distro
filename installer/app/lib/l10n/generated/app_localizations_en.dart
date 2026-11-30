@@ -370,6 +370,42 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String a11yDisk(String parts) {
+    return 'The disk from start to end: $parts';
+  }
+
+  @override
+  String a11yPart(String name, String size) {
+    return '$name, $size';
+  }
+
+  @override
+  String a11yPartKept(String name, String size) {
+    return '$name, $size, stays as it is';
+  }
+
+  @override
+  String a11yPartNew(String name, String size) {
+    return '$name, $size, new';
+  }
+
+  @override
+  String a11yStep(int number, int count, String title) {
+    return 'Step $number of $count: $title';
+  }
+
+  @override
+  String a11yStepDone(int number, int count, String title) {
+    return 'Step $number of $count: $title, done';
+  }
+
+  @override
+  String get slidesPause => 'Pause the slides';
+
+  @override
+  String get slidesPlay => 'Play the slides';
+
+  @override
   String get diskNow => 'Now';
 
   @override

@@ -33,7 +33,7 @@ class PageHeader extends StatelessWidget {
 }
 
 /// A card the user picks, like a radio button with room for a description.
-class ChoiceCard extends StatelessWidget {
+class ChoiceCard extends StatefulWidget {
   const ChoiceCard({
     super.key,
     required this.selected,
@@ -63,11 +63,31 @@ class ChoiceCard extends StatelessWidget {
   final bool radio;
 
   @override
+  State<ChoiceCard> createState() => _ChoiceCardState();
+}
+
+class _ChoiceCardState extends State<ChoiceCard> {
+  // Reached with the keyboard: drawn with a ring that does not depend on
+  // colour alone, so that it shows in every theme and to people who do not
+  // tell the accent colour apart.
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
+    final selected = widget.selected;
+    final enabled = widget.enabled;
+    final radio = widget.radio;
+    final badge = widget.badge;
+    final title = widget.title;
+    final subtitle = widget.subtitle;
+    final icon = widget.icon;
+    final trailing = widget.trailing;
+    final child = widget.child;
+    final onTap = widget.onTap;
     final theme = Theme.of(context);
     final palette = Palette.of(context);
-    final accent = danger ? palette.danger : theme.colorScheme.primary;
-    final border = selected ? accent : palette.outline;
+    final accent = widget.danger ? palette.danger : theme.colorScheme.primary;
+    final border = selected || _focused ? accent : palette.outline;
     return Semantics(
       selected: selected,
       enabled: enabled,
@@ -79,17 +99,21 @@ class ChoiceCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected ? Color.alphaBlend(accent.withValues(alpha: 0.07), palette.card) : palette.card,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: border, width: selected ? 2 : 1),
+          border: Border.all(color: border, width: selected || _focused ? 2 : 1),
+          boxShadow: _focused
+              ? [BoxShadow(color: accent.withValues(alpha: 0.45), spreadRadius: 3, blurRadius: 0)]
+              : null,
         ),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: enabled ? onTap : null,
+            onFocusChange: (focused) => setState(() => _focused = focused),
             child: Opacity(
               opacity: enabled ? 1 : 0.5,
               child: Padding(
-                padding: EdgeInsets.all(selected ? 15 : 16),
+                padding: EdgeInsets.all(selected || _focused ? 15 : 16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     if (icon != null) ...[
@@ -116,7 +140,7 @@ class ChoiceCard extends StatelessWidget {
                                   color: palette.success.withValues(alpha: 0.15),
                                   borderRadius: BorderRadius.circular(20),
                                 ),
-                                child: Text(badge!,
+                                child: Text(badge,
                                     style: theme.textTheme.labelSmall?.copyWith(
                                         color: palette.success, fontWeight: FontWeight.w600)),
                               ),
@@ -124,11 +148,11 @@ class ChoiceCard extends StatelessWidget {
                         ]),
                         if (subtitle != null) ...[
                           const SizedBox(height: 3),
-                          Text(subtitle!, style: theme.textTheme.bodyMedium?.copyWith(color: palette.muted)),
+                          Text(subtitle, style: theme.textTheme.bodyMedium?.copyWith(color: palette.muted)),
                         ],
                       ]),
                     ),
-                    if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+                    if (trailing != null) ...[const SizedBox(width: 12), trailing],
                     if (radio && trailing == null)
                       Padding(
                         padding: const EdgeInsetsDirectional.only(start: 12, top: 2),
@@ -138,7 +162,7 @@ class ChoiceCard extends StatelessWidget {
                         ),
                       ),
                   ]),
-                  if (child != null) ...[const SizedBox(height: 14), child!],
+                  if (child != null) ...[const SizedBox(height: 14), child],
                 ]),
               ),
             ),

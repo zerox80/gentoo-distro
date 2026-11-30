@@ -375,6 +375,42 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String a11yDisk(String parts) {
+    return 'Le disque du début à la fin : $parts';
+  }
+
+  @override
+  String a11yPart(String name, String size) {
+    return '$name, $size';
+  }
+
+  @override
+  String a11yPartKept(String name, String size) {
+    return '$name, $size, reste tel quel';
+  }
+
+  @override
+  String a11yPartNew(String name, String size) {
+    return '$name, $size, nouveau';
+  }
+
+  @override
+  String a11yStep(int number, int count, String title) {
+    return 'Étape $number sur $count : $title';
+  }
+
+  @override
+  String a11yStepDone(int number, int count, String title) {
+    return 'Étape $number sur $count : $title, terminée';
+  }
+
+  @override
+  String get slidesPause => 'Mettre les images en pause';
+
+  @override
+  String get slidesPlay => 'Lire les images';
+
+  @override
   String get diskNow => 'Maintenant';
 
   @override

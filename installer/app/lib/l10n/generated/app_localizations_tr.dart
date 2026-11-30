@@ -366,6 +366,42 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String a11yDisk(String parts) {
+    return 'Disk baştan sona: $parts';
+  }
+
+  @override
+  String a11yPart(String name, String size) {
+    return '$name, $size';
+  }
+
+  @override
+  String a11yPartKept(String name, String size) {
+    return '$name, $size, olduğu gibi kalır';
+  }
+
+  @override
+  String a11yPartNew(String name, String size) {
+    return '$name, $size, yeni';
+  }
+
+  @override
+  String a11yStep(int number, int count, String title) {
+    return 'Adım $number/$count: $title';
+  }
+
+  @override
+  String a11yStepDone(int number, int count, String title) {
+    return 'Adım $number/$count: $title, tamamlandı';
+  }
+
+  @override
+  String get slidesPause => 'Görselleri duraklat';
+
+  @override
+  String get slidesPlay => 'Görselleri oynat';
+
+  @override
   String get diskNow => 'Şimdi';
 
   @override
