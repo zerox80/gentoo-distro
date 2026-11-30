@@ -17,12 +17,15 @@ import 'widgets/moon.dart';
 
 /// The wizard: the list of steps beside the page, and Back and Next below it.
 class Shell extends StatelessWidget {
-  const Shell({super.key, this.animate = true});
+  const Shell({super.key, this.animate = true, required this.onClose});
 
   /// The widest a page gets, however large the screen.
   static const pageWidth = 900.0;
 
   final bool animate;
+
+  /// Closes the installer (the window has no title bar of its own).
+  final VoidCallback onClose;
 
   Widget _page(WizardStep step) => switch (step) {
         WizardStep.language => const LanguagePage(),
@@ -44,7 +47,7 @@ class Shell extends StatelessWidget {
     return LayoutBuilder(builder: (context, constraints) {
           final wide = constraints.maxWidth >= 900;
           final content = Column(children: [
-            if (!wide) _TopSteps(state: state),
+            if (!wide) _TopSteps(state: state, onClose: onClose),
             Expanded(
               child: Padding(
                 // The window fills the screen; the page stays a readable
@@ -78,7 +81,15 @@ class Shell extends StatelessWidget {
           if (!wide) return content;
           return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             _Sidebar(state: state),
-            Expanded(child: content),
+            Expanded(
+              child: Stack(children: [
+                content,
+                // In the corner, where GNOME puts a window's close button,
+                // clear of the page (it keeps 40 points from the edges).
+                if (!installing)
+                  PositionedDirectional(top: 6, end: 6, child: CloseWindowButton(onClose: onClose)),
+              ]),
+            ),
           ]);
         });
   }
@@ -233,9 +244,10 @@ class _StepTile extends StatelessWidget {
 
 /// On a narrow window the steps are a thin bar above the page.
 class _TopSteps extends StatelessWidget {
-  const _TopSteps({required this.state});
+  const _TopSteps({required this.state, required this.onClose});
 
   final InstallerState state;
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -265,6 +277,7 @@ class _TopSteps extends StatelessWidget {
         Text('${index + 1} / $total', style: Theme.of(context).textTheme.labelMedium?.copyWith(color: palette.muted)),
         const SizedBox(width: 4),
         const TryLiveButton(compact: true),
+        if (!installing) CloseWindowButton(onClose: onClose),
       ]),
     );
   }
@@ -354,5 +367,25 @@ class TryLiveButton extends StatelessWidget {
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.muted)),
     ]);
+  }
+}
+
+/// The window's close button, drawn here because the window has no title
+/// bar. Not while installing: the window cannot be closed then.
+class CloseWindowButton extends StatelessWidget {
+  const CloseWindowButton({super.key, required this.onClose});
+
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      key: const ValueKey('close-window'),
+      tooltip: AppLocalizations.of(context).close,
+      onPressed: onClose,
+      iconSize: 20,
+      style: IconButton.styleFrom(minimumSize: const Size(34, 34), padding: const EdgeInsets.all(7)),
+      icon: const Icon(Icons.close_rounded),
+    );
   }
 }

@@ -5,25 +5,23 @@
 
 #include "flutter/generated_plugin_registrant.h"
 
-// The installer's window. Flutter draws all of it, up to the top edge; GTK
-// only adds the window buttons, floating in a transparent header bar over the
-// top right corner, and the shadow and rounded corners of a GNOME window.
+// The installer's window. Flutter draws all of it, the close button too: the
+// window has no title bar and no decoration of GTK's. Next to Flutter's view
+// nothing GTK draws reaches the screen (a title bar there came out as a black
+// strip, and window buttons floating over the view did not show at all).
 //
 // The window talks to Dart over the channel "org.oboro.Installer/window":
-//   setClosable(bool)  whether the close button may close it (not while
-//                      installing; a refused close is reported back as
-//                      "closeRefused")
+//   setClosable(bool)  whether Alt+F4 or the dock's Quit may close it (not
+//                      while installing; a refused close is reported back
+//                      as "closeRefused")
 //   setTitle(string)   the title the dock and the window switcher show
 //   minimize()         get out of the way, for trying the live system; the
 //                      installer's launcher in the dock brings it back
 //   close()            close it
 //
-// Light and dark follow the desktop's colour scheme, so that the window
-// buttons match the page under them.
-//
 // The window always fills the screen between the top bar and the dock: it
 // starts maximised, and goes back to it whenever something takes it out (a
-// keyboard shortcut, a double click, dragging it), unless it was minimised.
+// keyboard shortcut, say), unless it was minimised.
 // Not full screen: the dock stays on top of full-screen windows and would
 // cover the page's buttons. "Try the live system" minimises it; starting the
 // installer again from the dock raises it, maximised and as it was left.
@@ -33,33 +31,21 @@ struct _MyApplication {
   char** dart_entrypoint_arguments;
   GtkWindow* window;
   FlMethodChannel* channel;
-  GSettings* interface_settings;
-  GtkCssProvider* css;
   gboolean closable;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
-// Kept in step with OboroColors in lib/ui/theme.dart.
-static const char* kCss =
-    "headerbar.oboro-floating, headerbar.oboro-floating:backdrop {"
-    "  background: transparent; background-image: none; box-shadow: none;"
-    "  border: none; min-height: 46px; padding: 0 6px; }"
-    "headerbar.oboro-floating button.titlebutton { margin: 8px 2px; }"
-    "window.oboro-window decoration { border-radius: 12px; }";
-
-static gboolean prefers_dark(MyApplication* self) {
-  if (self->interface_settings == nullptr) return FALSE;
-  g_autofree gchar* scheme = g_settings_get_string(self->interface_settings, "color-scheme");
+// Whether the desktop is dark, for the colour the view shows before Flutter's
+// first frame (kept in step with OboroColors in lib/ui/theme.dart).
+static gboolean prefers_dark() {
+  GSettingsSchemaSource* source = g_settings_schema_source_get_default();
+  g_autoptr(GSettingsSchema) schema =
+      source ? g_settings_schema_source_lookup(source, "org.gnome.desktop.interface", TRUE) : nullptr;
+  if (schema == nullptr || !g_settings_schema_has_key(schema, "color-scheme")) return FALSE;
+  g_autoptr(GSettings) settings = g_settings_new("org.gnome.desktop.interface");
+  g_autofree gchar* scheme = g_settings_get_string(settings, "color-scheme");
   return g_strcmp0(scheme, "prefer-dark") == 0;
-}
-
-static void apply_color_scheme(MyApplication* self) {
-  g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", prefers_dark(self), nullptr);
-}
-
-static void color_scheme_changed(GSettings* settings, gchar* key, gpointer user_data) {
-  apply_color_scheme(MY_APPLICATION(user_data));
 }
 
 static gboolean window_state_cb(GtkWidget* widget, GdkEventWindowState* event, gpointer user_data) {
@@ -144,28 +130,10 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window = GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   self->window = window;
   self->closable = TRUE;
-  gtk_style_context_add_class(gtk_widget_get_style_context(GTK_WIDGET(window)), "oboro-window");
 
-  self->css = gtk_css_provider_new();
-  gtk_css_provider_load_from_data(self->css, kCss, -1, nullptr);
-  gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), GTK_STYLE_PROVIDER(self->css),
-                                            GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-
-  GSettingsSchemaSource* source = g_settings_schema_source_get_default();
-  g_autoptr(GSettingsSchema) schema =
-      source ? g_settings_schema_source_lookup(source, "org.gnome.desktop.interface", TRUE) : nullptr;
-  if (schema != nullptr && g_settings_schema_has_key(schema, "color-scheme")) {
-    self->interface_settings = g_settings_new("org.gnome.desktop.interface");
-    g_signal_connect(self->interface_settings, "changed::color-scheme", G_CALLBACK(color_scheme_changed), self);
-  }
-  apply_color_scheme(self);
-
-  // An empty title bar keeps the window a GNOME window (shadow, rounded
-  // corners, resize borders) without a bar of its own above the page.
-  GtkWidget* empty_titlebar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_size_request(empty_titlebar, -1, 0);
-  gtk_widget_show(empty_titlebar);
-  gtk_window_set_titlebar(window, empty_titlebar);
+  // No title bar, no shadow, no rounded corners: the window is maximised
+  // anyway, and Flutter draws its close button (lib/ui/shell.dart).
+  gtk_window_set_decorated(window, FALSE);
 
   int width, height;
   default_size(window, &width, &height);
@@ -181,26 +149,11 @@ static void my_application_activate(GApplication* application) {
 
   FlView* view = fl_view_new(project);
   GdkRGBA background_color;
-  gdk_rgba_parse(&background_color, prefers_dark(self) ? "#17161D" : "#F7F6FB");
+  gdk_rgba_parse(&background_color, prefers_dark() ? "#17161D" : "#F7F6FB");
   fl_view_set_background_color(view, &background_color);
   gtk_widget_set_size_request(GTK_WIDGET(view), 720, 540);
   gtk_widget_show(GTK_WIDGET(view));
-
-  // The window buttons, floating over the page; the bar they sit in also
-  // moves the window when dragged.
-  GtkWidget* header = gtk_header_bar_new();
-  gtk_header_bar_set_show_close_button(GTK_HEADER_BAR(header), TRUE);
-  gtk_header_bar_set_custom_title(GTK_HEADER_BAR(header), gtk_label_new(""));
-  gtk_style_context_add_class(gtk_widget_get_style_context(header), "oboro-floating");
-  gtk_widget_set_valign(header, GTK_ALIGN_START);
-  gtk_widget_set_halign(header, GTK_ALIGN_FILL);
-  gtk_widget_show_all(header);
-
-  GtkWidget* overlay = gtk_overlay_new();
-  gtk_container_add(GTK_CONTAINER(overlay), GTK_WIDGET(view));
-  gtk_overlay_add_overlay(GTK_OVERLAY(overlay), header);
-  gtk_widget_show(overlay);
-  gtk_container_add(GTK_CONTAINER(window), overlay);
+  gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
 
   // Show the window when Flutter renders.
   g_signal_connect_swapped(view, "first-frame", G_CALLBACK(first_frame_cb), self);
@@ -251,8 +204,6 @@ static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   g_clear_object(&self->channel);
-  g_clear_object(&self->interface_settings);
-  g_clear_object(&self->css);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 

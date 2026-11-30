@@ -80,6 +80,38 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('the close button closes the installer and its helper', (tester) async {
+    final (_, backend, _, window) = await pumpApp(tester);
+    // Top right, where GNOME puts it: the window has no title bar.
+    final button = tester.getRect(find.byKey(const ValueKey('close-window')));
+    expect(button.right, greaterThan(1280 - 48));
+    expect(button.top, lessThan(48));
+    await tester.tap(find.byKey(const ValueKey('close-window')));
+    await tester.runAsync(pumpEventQueue);
+    expect(backend.closed, isTrue);
+    expect(window.calls, contains('close'));
+    await unmount(tester);
+  });
+
+  testWidgets('on a narrow screen the close button is in the bar above the page', (tester) async {
+    final (_, backend, _, window) = await pumpApp(tester, size: const ui.Size(800, 700));
+    await tester.tap(find.byKey(const ValueKey('close-window')));
+    await tester.runAsync(pumpEventQueue);
+    expect(backend.closed, isTrue);
+    expect(window.calls, contains('close'));
+    await unmount(tester);
+  });
+
+  testWidgets('in Arabic the close button is top left', (tester) async {
+    final (state, _, _, _) = await pumpApp(tester);
+    await tester.runAsync(() => state.selectLocale('ar_EG.UTF-8'));
+    await tester.pump();
+    final button = tester.getRect(find.byKey(const ValueKey('close-window')));
+    // Left of the page, right of the sidebar, which is on the right now.
+    expect(button.left, lessThan(48));
+    await unmount(tester);
+  });
+
   testWidgets('the buttons walk through the pages', (tester) async {
     final (state, _, clock, _) = await pumpApp(tester);
     await tapNext(tester, clock);
@@ -146,6 +178,7 @@ void main() {
     await tester.pump();
     expect(state.phase, isNot(Phase.wizard));
     expect(window.calls, contains('closable:false'));
+    expect(find.byKey(const ValueKey('close-window')), findsNothing);
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     await tester.pump();
     expect(state.phase, Phase.finished);
