@@ -7,10 +7,14 @@ VM_MEMORY=${MEMORY:-4096}
 VM_CPUS=${CPUS:-4}
 VM_PID=""
 
-vm_find_firmware() { # sets VM_OVMF_CODE and VM_OVMF_VARS
-    local dir pair
+vm_find_firmware() { # [secure]; sets VM_OVMF_CODE and VM_OVMF_VARS
+    # With "secure": a build that enforces Secure Boot, and a variable store
+    # that has it switched on with Microsoft's keys enrolled, as a PC is sold.
+    local dir pair pairs="OVMF_CODE.fd:OVMF_VARS.fd OVMF_CODE_4M.fd:OVMF_VARS_4M.fd"
+    [ "${1:-}" != secure ] ||
+        pairs="OVMF_CODE.secboot.fd:OVMF_VARS.secboot.fd OVMF_CODE_4M.ms.fd:OVMF_VARS_4M.ms.fd"
     for dir in /usr/share/edk2/ovmf /usr/share/OVMF /usr/share/edk2-ovmf/x64 /usr/share/qemu; do
-        for pair in OVMF_CODE.fd:OVMF_VARS.fd OVMF_CODE_4M.fd:OVMF_VARS_4M.fd; do
+        for pair in $pairs; do
             if [ -f "$dir/${pair%%:*}" ] && [ -f "$dir/${pair##*:}" ]; then
                 VM_OVMF_CODE=$dir/${pair%%:*}
                 VM_OVMF_VARS=$dir/${pair##*:}
@@ -18,17 +22,22 @@ vm_find_firmware() { # sets VM_OVMF_CODE and VM_OVMF_VARS
             fi
         done
     done
-    echo "UEFI firmware (OVMF) not found" >&2
+    echo "UEFI firmware (OVMF${1:+ with Secure Boot}) not found" >&2
     return 1
 }
 
-# vm_args <workdir> <uefi|bios>: fills the array VM_ARGS with everything but
-# the disks. For UEFI the variable store is $workdir/OVMF_VARS.fd; an existing
-# one is kept, which is how a firmware boot entry survives into the next boot.
+# vm_args <workdir> <uefi|bios|secure-boot>: fills the array VM_ARGS with
+# everything but the disks. For UEFI the variable store is
+# $workdir/OVMF_VARS.fd; an existing one is kept, which is how a firmware boot
+# entry, and with secure-boot an enrolled key, survives into the next boot.
+# secure-boot is UEFI with Secure Boot switched on and Microsoft's keys
+# enrolled, the way PCs are sold. That firmware needs SMM: it keeps the
+# variable store out of the operating system's reach.
 vm_args() {
-    local work=$1 firmware=$2
+    local work=$1 firmware=$2 machine=q35
+    [ "$firmware" != secure-boot ] || machine=q35,smm=on
     VM_ARGS=(
-        -machine q35 -smp "$VM_CPUS" -m "$VM_MEMORY"
+        -machine "$machine" -smp "$VM_CPUS" -m "$VM_MEMORY"
         -device virtio-vga
         -device qemu-xhci,id=xhci -device usb-tablet
         -netdev user,id=net0 -device virtio-net-pci,netdev=net0
@@ -45,8 +54,13 @@ vm_args() {
         echo "warning: /dev/kvm is not usable, falling back to slow emulation" >&2
         VM_ARGS+=(-accel tcg -cpu max)
     fi
-    if [ "$firmware" = uefi ]; then
-        vm_find_firmware || return 1
+    if [ "$firmware" = uefi ] || [ "$firmware" = secure-boot ]; then
+        if [ "$firmware" = secure-boot ]; then
+            vm_find_firmware secure || return 1
+            VM_ARGS+=(-global driver=cfi.pflash01,property=secure,value=on)
+        else
+            vm_find_firmware || return 1
+        fi
         [ -f "$work/OVMF_VARS.fd" ] || cp "$VM_OVMF_VARS" "$work/OVMF_VARS.fd"
         VM_ARGS+=(-drive "if=pflash,format=raw,unit=0,readonly=on,file=$VM_OVMF_CODE"
                   -drive "if=pflash,format=raw,unit=1,file=$work/OVMF_VARS.fd")
@@ -88,6 +102,20 @@ vm_overlay() {
     mv -f "$1/overlay.tar.gz" "$1/overlay.tar"
     VM_ARGS+=(-fw_cfg "name=opt/oboro/overlay.tar,file=$1/overlay.tar")
     vm_credential distro.overlay 1
+}
+
+# vm_tpm <workdir>: a TPM 2.0 for the VM, as BitLocker uses it. Its state is
+# kept in $workdir/tpm, so that what Windows sealed in it survives a reboot.
+# Call after vm_args; the emulator ends when the VM does.
+vm_tpm() {
+    local work=$1
+    mkdir -p "$work/tpm"
+    rm -f "$work/swtpm.sock"
+    swtpm socket --tpm2 --tpmstate "dir=$work/tpm" --ctrl "type=unixio,path=$work/swtpm.sock" \
+        --terminate --daemon --log "file=$work/swtpm.log"
+    for _ in $(seq 1 50); do [ -S "$work/swtpm.sock" ] && break; sleep 0.1; done
+    VM_ARGS+=(-chardev "socket,id=chrtpm,path=$work/swtpm.sock"
+              -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-tis,tpmdev=tpm0)
 }
 
 vm_start() { # <workdir>; uses VM_ARGS
