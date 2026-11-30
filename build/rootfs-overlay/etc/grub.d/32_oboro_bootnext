@@ -1,0 +1,35 @@
+#! /bin/sh
+set -e
+# Oboro OS: Windows Boot Manager as a BootNext entry that anyone may start,
+# for a boot menu that is locked against editing.
+#
+# A system that the TPM opens has a GRUB superuser whose password nobody
+# knows (the installer sets GRUB_USERS), so that nobody can edit an entry
+# and start a shell on the opened disk. Entries then need --unrestricted to
+# be started without that password. GRUB's own 31_efi_bootnext writes none,
+# so the installer turns it off (GRUB_DISABLE_BOOTNEXT) and turns this one on
+# (GRUB_OBORO_BOOTNEXT). Next to BitLocker, Windows is started this way: by
+# the firmware, at the next start.
+[ "${GRUB_OBORO_BOOTNEXT}" = "true" ] || exit 0
+[ -d /sys/firmware/efi ] || exit 0
+command -v efibootmgr >/dev/null 2>&1 || exit 0
+
+tab="$(printf '\t')"
+efibootmgr -v 2>/dev/null |
+    sed -n "s/^Boot\([0-9A-Fa-f]\{4\}\)\*\{0,1\} *\([^${tab}]*\)${tab}\{0,1\}\(.*\)/\1${tab}\2${tab}\3/p" |
+    while IFS="${tab}" read -r number label path; do
+        case "$(printf '%s' "${path}" | tr 'A-Z' 'a-z')" in
+            *'\efi\microsoft\boot\bootmgfw.efi'*) ;;
+            *) continue ;;
+        esac
+        label="$(printf '%s' "${label}" | sed "s/'//g")"
+        cat << ENTRY
+if [ "\$grub_platform" = "efi" ]; then
+  menuentry '${label}' --class windows --class os --unrestricted \$menuentry_id_option 'oboro-bootnext-${number}' {
+    if bootnext ${number}; then
+      reboot
+    fi
+  }
+fi
+ENTRY
+    done

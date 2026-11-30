@@ -123,7 +123,7 @@ def custom_cfg(uuid: str, entries: list[dict], args: list[str], boot_uuid: str |
     lines = ["# Written by the Oboro OS updater; replaced whenever restore points change."]
     if not entries:
         return lines[0] + "\n"
-    lines.append(f'submenu "Oboro OS restore points" --id {SUBMENU_ID} {{')
+    lines.append(f'submenu "Oboro OS restore points" --unrestricted --id {SUBMENU_ID} {{')
     for entry in entries:
         if boot_uuid:
             base = f"/{RESTORE_DIR}/{entry['name']}"
@@ -133,7 +133,9 @@ def custom_cfg(uuid: str, entries: list[dict], args: list[str], boot_uuid: str |
             modules, search = ["part_gpt", "btrfs"], uuid
         subvol = f"{SNAPSHOTS}/{entry['name']}"
         lines += [
-            f'menuentry "Before the update of {label(entry["name"])}" --id oboro-{entry["name"]} {{',
+            # --unrestricted: a boot menu locked against editing (a system
+            # the TPM opens) still starts its restore points.
+            f'menuentry "Before the update of {label(entry["name"])}" --unrestricted --id oboro-{entry["name"]} {{',
             *(f"    insmod {m}" for m in modules),
             f"    search --no-floppy --fs-uuid --set=root {search}",
             f"    linux {base}/{entry['kernel']} root=UUID={uuid} ro rootflags=subvol={subvol} "

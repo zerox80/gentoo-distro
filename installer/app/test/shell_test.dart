@@ -41,6 +41,7 @@ Future<(InstallerState, FakeBackend, FakeClock, RecordingWindow)> pumpApp(
   String scanFile = 'scan_laptop.json',
   bool instant = true,
   bool secureBoot = true,
+  bool tpm2 = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -49,7 +50,7 @@ Future<(InstallerState, FakeBackend, FakeClock, RecordingWindow)> pumpApp(
   late FakeBackend backend;
   final clock = FakeClock();
   await tester.runAsync(() async {
-    backend = fakeBackend(scanFile: scanFile, instant: instant, secureBoot: secureBoot);
+    backend = fakeBackend(scanFile: scanFile, instant: instant, secureBoot: secureBoot, tpm2: tpm2);
     state = InstallerState(backend, initialLocale: locale, clock: clock.call);
     await state.start();
   });
@@ -263,6 +264,55 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('with a TPM the encrypted system is opened by it, and the last page says the first start asks once',
+      (tester) async {
+    final (state, _, clock, _) = await pumpApp(tester, size: const ui.Size(1280, 900), tpm2: true);
+    await tester.runAsync(() => toSummary(state, clock, disk: '/dev/nvme0n1', choice: 'free-space'));
+    clock.pass();
+    state.back();
+    while (state.step != WizardStep.disk) {
+      clock.pass();
+      state.back();
+    }
+    await tester.pump();
+    final tpmCard = find.byKey(const ValueKey('encryption-tpm'));
+    await tester.scrollUntilVisible(tpmCard, 300, scrollable: find.byType(Scrollable).last);
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -250));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('encryption-none')), findsOneWidget);
+    expect(find.byKey(const ValueKey('encryption-password')), findsOneWidget);
+    expect(find.text('Open with this computer’s TPM'), findsOneWidget);
+    await tester.tap(tpmCard);
+    await tester.pump();
+    expect(state.encryptionMode, 'tpm');
+    await tester.runAsync(() async {
+      state.updatePassphrase(value: 'Platte-geheim-1', repeat: 'Platte-geheim-1');
+      await settle();
+    });
+    await tester.pump();
+    while (state.step != WizardStep.summary) {
+      clock.pass();
+      state.next();
+    }
+    await tester.pump();
+    expect(find.text('On: opened by this computer’s TPM; the password is asked for once, at the first start'),
+        findsOneWidget);
+    await tester.runAsync(() async {
+      for (final c in state.confirmations) {
+        state.setTicked(c.key, true);
+      }
+      await settle();
+    });
+    await tester.pump();
+    clock.pass();
+    await tester.tap(find.byKey(const ValueKey('next')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+    expect(state.phase, Phase.finished);
+    expect(find.byKey(const ValueKey('done-tpm')), findsOneWidget);
+    await unmount(tester);
+  });
+
   testWidgets('an external disk says how it is let in on a computer with Secure Boot', (tester) async {
     final (state, _, clock, _) = await pumpApp(tester);
     await tester.runAsync(() => toSummary(state, clock));
@@ -278,7 +328,7 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('switching encryption on asks for the disk password twice', (tester) async {
+  testWidgets('choosing a password at every start asks for the disk password twice', (tester) async {
     final (state, _, clock, _) = await pumpApp(tester);
     while (state.step != WizardStep.disk) {
       clock.pass();
@@ -289,10 +339,11 @@ void main() {
     expect(find.byKey(const ValueKey('passphrase')), findsNothing);
     // The card is below the methods: scrolled well into view, away from the
     // buttons at the bottom of the window.
-    await tester.scrollUntilVisible(find.text('Encrypt the system'), 300, scrollable: find.byType(Scrollable).last);
+    final password = find.byKey(const ValueKey('encryption-password'));
+    await tester.scrollUntilVisible(password, 300, scrollable: find.byType(Scrollable).last);
     await tester.drag(find.byType(Scrollable).last, const Offset(0, -250));
     await tester.pump();
-    await tester.tap(find.text('Encrypt the system'));
+    await tester.tap(password);
     await tester.pump();
     expect(find.byKey(const ValueKey('passphrase')), findsOneWidget);
     expect(find.byKey(const ValueKey('passphrase-repeat')), findsOneWidget);

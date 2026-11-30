@@ -70,7 +70,7 @@ class SummaryPage extends StatelessWidget {
       section(l.summaryAccount, WizardStep.account, [
         row(l.summaryUser, account.fullname.trim().isEmpty ? account.username : '${account.fullname.trim()} (${account.username})'),
         row(l.summaryComputer, ltr(account.hostname)),
-        row(l.summaryAutologin, account.autologin ? l.on : l.off),
+        row(l.summaryAutologin, account.autologin && !state.autologinBlocked ? l.on : l.off),
       ]),
       const SizedBox(height: 12),
       section(l.summaryDisk, WizardStep.disk, [
@@ -87,7 +87,7 @@ class SummaryPage extends StatelessWidget {
         ),
         if (state.encrypting) ...[
           const SizedBox(height: 10),
-          row(l.summaryEncryption, l.summaryEncryptionOn),
+          row(l.summaryEncryption, state.tpmUnlocking ? l.summaryEncryptionTpm : l.summaryEncryptionOn),
         ],
         // Secure Boot stays on; the person at the computer will be asked once.
         if (state.hello?.secureBoot == true && choice.scenario != 'isolated') ...[

@@ -13,6 +13,7 @@
 #                         "de_DE.UTF-8,de,nodeadkeys,Europe/Berlin"
 #                         (default: en_US.UTF-8,us,,UTC)
 #   distro.installencrypt the disk's password: the system is encrypted
+#   distro.installtpm     with installencrypt: opened with the TPM as well
 #
 # The disks are found by the serial numbers the harness gives them, never by
 # guessing device names:
@@ -24,6 +25,7 @@ say() { echo "DISTRO-INSTALLTEST: $*" > "$out"; }
 wanted=$(cat /run/credentials/@system/distro.installtest 2>/dev/null)
 system=$(cat /run/credentials/@system/distro.installsystem 2>/dev/null)
 passphrase=$(cat /run/credentials/@system/distro.installencrypt 2>/dev/null)
+tpm=$(cat /run/credentials/@system/distro.installtpm 2>/dev/null)
 scenario=${wanted%%+*}
 extras=""
 case "$wanted" in *+*) extras=${wanted#*+} ;; esac
@@ -60,10 +62,10 @@ python3 -m diskguard | while read -r line; do say "SCAN $line"; done
 
 # The confirmations a user would give for this scenario, and no more: an
 # isolated installation gets none, and nobody ever agrees to destroy Windows.
-python3 - "$scenario" "$target" "$extras" "$system" "$passphrase" <<'PY' 2>&1 | while IFS= read -r line; do say "$line"; done
+python3 - "$scenario" "$target" "$extras" "$system" "$passphrase" "$tpm" <<'PY' 2>&1 | while IFS= read -r line; do say "$line"; done
 import json, subprocess, sys
 
-scenario, target, extras, system, passphrase = sys.argv[1:6]
+scenario, target, extras, system, passphrase, tpm = sys.argv[1:7]
 locale, layout, variant, timezone = (system.split(",") + ["", "", "", ""])[:4] if system else \
     ("en_US.UTF-8", "us", "", "UTC")
 settings = {"locale": locale, "layout": layout, "variant": variant, "timezone": timezone,
@@ -95,7 +97,8 @@ def call(method, params=None):
 
 
 hello = call("hello")
-print(f"HELLO {hello['distro_name']} {hello['distro_version']} firmware={hello['firmware']}")
+print(f"HELLO {hello['distro_name']} {hello['distro_version']} firmware={hello['firmware']} "
+      f"secure_boot={hello.get('secure_boot')} tpm2={hello.get('tpm2')}")
 check = {"settings": settings, "password": password}
 if passphrase:
     check.update(encrypt=True, passphrase=passphrase)
@@ -138,6 +141,8 @@ if passphrase:
         print(f"RESULT FAIL {target} has no room for an encrypted system")
         sys.exit(0)
     request["encrypt"] = True
+if tpm:
+    request["tpm_unlock"] = True
 print(f"REQUEST {json.dumps(request)}")
 verdict = call("check", {"request": request})
 print(f"CHECK {json.dumps(verdict)}")

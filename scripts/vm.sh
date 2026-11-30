@@ -115,12 +115,18 @@ vm_overlay() {
 # kept in $workdir/tpm, so that what Windows sealed in it survives a reboot.
 # Call after vm_args; the emulator ends when the VM does.
 vm_tpm() {
-    local work=$1
+    local work=$1 pid
     mkdir -p "$work/tpm"
+    # An emulator of the last start may still hold the state (it ends only
+    # when it sees QEMU go): a second one could not lock it and would leave
+    # no socket for QEMU.
+    for pid in $(pgrep -f -- "--tpmstate dir=$work/tpm " || true); do kill "$pid" 2>/dev/null || true; done
+    for _ in $(seq 1 50); do pgrep -f -- "--tpmstate dir=$work/tpm " >/dev/null || break; sleep 0.1; done
     rm -f "$work/swtpm.sock"
     swtpm socket --tpm2 --tpmstate "dir=$work/tpm" --ctrl "type=unixio,path=$work/swtpm.sock" \
         --terminate --daemon --log "file=$work/swtpm.log"
     for _ in $(seq 1 50); do [ -S "$work/swtpm.sock" ] && break; sleep 0.1; done
+    [ -S "$work/swtpm.sock" ] || { echo "swtpm did not start (see $work/swtpm.log)" >&2; return 1; }
     VM_ARGS+=(-chardev "socket,id=chrtpm,path=$work/swtpm.sock"
               -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-tis,tpmdev=tpm0)
 }

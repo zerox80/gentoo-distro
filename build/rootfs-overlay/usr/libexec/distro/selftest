@@ -92,6 +92,39 @@ if [ -n "$expect_crypt" ]; then
         "the initramfs asked with ${keymap:-the US layout}, expected $expect_crypt"
 fi
 
+# --- opened with the TPM ----------------------------------------------------------
+# For an installation to be opened with the TPM (credential distro.tpm):
+# "bound" for the first start, which was given the password and must have
+# bound the volume to the TPM (oboro-tpm-seal.service); "opened" for a later
+# start, which was given no password at all, so that reaching this point
+# means the TPM opened the volume.
+expect_tpm=$(cat /run/credentials/@system/distro.tpm 2>/dev/null)
+if [ -n "$expect_tpm" ]; then
+    for _ in $(seq 1 60); do
+        [ "$(systemctl is-active oboro-tpm-seal.service)" = activating ] || break
+        sleep 1
+    done
+    result=$(systemctl show -p Result --value oboro-tpm-seal.service)
+    say "INFO tpm-seal: $(journalctl -b -o cat --no-pager -u oboro-tpm-seal.service 2>/dev/null | tail -n1)"
+    check "tpm binding service" "$([ "$result" = success ] && echo ok || echo fail)" "oboro-tpm-seal ended with ${result:-nothing}"
+    uuid=$(awk '$1 == "oboro-root" { sub(/^UUID=/, "", $2); print $2 }' /etc/crypttab)
+    tokens=$(cryptsetup luksDump "/dev/disk/by-uuid/$uuid" 2>/dev/null | grep -c 'systemd-tpm2' || true)
+    check "tpm binding" "$([ "$tokens" -ge 1 ] && echo ok || echo fail)" \
+        "the volume has $tokens TPM binding(s)$(grep -q 'tpm2-device=auto' /etc/crypttab && echo ', crypttab asks the TPM')"
+    if cryptsetup open --test-passphrase --token-only --token-type systemd-tpm2 "/dev/disk/by-uuid/$uuid" 2>/dev/null; then
+        check "tpm gives the key" ok "the TPM gives out the key with this start's PCR 7"
+    else
+        check "tpm gives the key" fail "the TPM does not give out the key with this start's PCR 7"
+    fi
+    say "INFO initramfs: $(journalctl -b -o cat --no-pager 2>/dev/null | grep -i 'tpm2' | grep -iv 'tpm-seal' | head -n2 | xargs)"
+    menu_lock=$(grep -c 'set superusers="oboro"' /boot/grub/grub.cfg 2>/dev/null || true)
+    check "boot menu locked" "$([ "$menu_lock" -ge 1 ] && echo ok || echo fail)" \
+        "GRUB $([ "$menu_lock" -ge 1 ] || echo "does NOT ")lock its entries against editing"
+    if [ "$expect_tpm" = opened ]; then
+        check "opened by the tpm" ok "started without a password: the TPM opened the volume"
+    fi
+fi
+
 # --- Secure Boot --------------------------------------------------------------
 # For the tests that start the VM the way PCs are sold, with Secure Boot on
 # (credential distro.secureboot): it is still on, Microsoft's keys in the

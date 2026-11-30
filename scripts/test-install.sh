@@ -43,6 +43,11 @@
 #           The installed system's self-test then checks that Secure Boot is
 #           still on, that the firmware's keys are what they were, and that
 #           its kernel is signed with its own key.
+#   --tpm   with --secure-boot and --encrypt: the VM gets a TPM 2.0 and the
+#           system is installed to be opened with it. The first start is given
+#           the password and must bind the volume to the TPM; a second start is
+#           given no password at all and must reach the desktop, opened by the
+#           TPM. Its self-test also checks that the boot menu is locked.
 #   --dev   lay the working tree's installer and system files over the ones on
 #           the ISO, for the installation and again for the installed system's
 #           self-test, to try a change without rebuilding. A result with --dev says
@@ -62,7 +67,7 @@ cd "$(dirname "$0")/.."
 . ./distro.conf
 . scripts/vm.sh
 
-scenario="" dev=0 extras="" system="" firmware=uefi passphrase=""
+scenario="" dev=0 extras="" system="" firmware=uefi passphrase="" tpm=""
 while [ $# -gt 0 ]; do
     case "$1" in
         isolated|whole-disk|alongside|shrink-ntfs|shrink-ext4) scenario=$1 ;;
@@ -71,11 +76,15 @@ while [ $# -gt 0 ]; do
         --dev) dev=1 ;;
         --secure-boot) firmware=secure-boot ;;
         --encrypt) passphrase=$2; shift ;;
+        --tpm) tpm=1 ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
     shift
 done
-[ -n "$scenario" ] || { sed -n '2,53p' "$0" >&2; exit 2; }
+[ -n "$scenario" ] || { sed -n '2,58p' "$0" >&2; exit 2; }
+if [ -n "$tpm" ] && { [ -z "$passphrase" ] || [ "$firmware" != secure-boot ]; }; then
+    echo "--tpm needs --encrypt and --secure-boot" >&2; exit 2
+fi
 if [ -z "$system" ]; then
     case "$scenario" in
         isolated)   system="de_DE.UTF-8,de,nodeadkeys,Europe/Berlin" ;;
@@ -149,6 +158,10 @@ case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
 vm_credential distro.installtest "$installtest${extras:++$extras}"
 vm_credential distro.installsystem "$system"
 [ -z "$passphrase" ] || vm_credential distro.installencrypt "$passphrase"
+if [ -n "$tpm" ]; then
+    vm_tpm "$work"
+    vm_credential distro.installtpm 1
+fi
 if [ "$dev" = 1 ]; then
     vm_overlay "$work"
     echo "    development overlay applied: this run does not test the ISO as built"
@@ -195,6 +208,10 @@ if [ -n "$passphrase" ]; then
 fi
 if [ "$dev" = 1 ]; then vm_overlay "$work"; fi
 [ "$firmware" != secure-boot ] || vm_credential distro.secureboot "${firmware_keys:-on}"
+if [ -n "$tpm" ]; then
+    vm_tpm "$work"
+    vm_credential distro.tpm bound
+fi
 vm_start "$work"
 if [ "$firmware" = secure-boot ]; then
     if [ "$scenario" = isolated ]; then
@@ -215,6 +232,32 @@ vm_stop
 cp "$work/serial.log" "$work/serial-installed.log"
 echo "    installed system: $VM_RESULT after ${VM_ELAPSED}s"
 [ "$VM_RESULT" = pass ] || exit 1
+
+# --- 3b. start again without the password: the TPM must open the disk --------
+if [ -n "$tpm" ]; then
+    echo ">>> [$scenario] starting again without the password, to be opened by the TPM"
+    vm_args "$work" "$firmware"
+    VM_ARGS+=(-name "${DISTRO_ID}-installed-tpm-$scenario")
+    [ "$scenario" = isolated ] || add_windows
+    case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
+    vm_credential distro.selftest tester
+    vm_credential distro.expect "$system"
+    vm_credential distro.encrypted "${keymap:-us}"
+    vm_credential distro.secureboot "${firmware_keys:-on}"
+    vm_credential distro.tpm opened
+    if [ "$dev" = 1 ]; then vm_overlay "$work"; fi
+    vm_tpm "$work"
+    vm_start "$work"
+    vm_wait "$work" 600 DISTRO-SELFTEST
+    [ "$VM_RESULT" != pass ] || sleep 12
+    vm_screenshot "$work" installed-tpm
+    vm_report "$work" DISTRO-SELFTEST | sed 's/^/    /'
+    vm_stop
+    cp "$work/serial.log" "$work/serial-installed-tpm.log"
+    echo "    opened by the TPM: $VM_RESULT after ${VM_ELAPSED}s"
+    [ "$VM_RESULT" = pass ] ||
+        { echo "    (a start that waits at the password prompt means the TPM did not give out the key)"; exit 1; }
+fi
 
 # --- 4. the Windows disk after running next to it ---------------------------
 if [ "$scenario" != isolated ]; then

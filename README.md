@@ -275,6 +275,35 @@ anything else.
   Gentoo's binary systemd does not have, so the ISO build compiles systemd).
 - **Restore points** keep working: on an encrypted system each one keeps a
   copy of its kernel on `/boot`, and keeping one puts that kernel back.
+- **Opened by the TPM, if wanted.** On a computer with a TPM 2.0 and Secure
+  Boot on, a switch below the password ("Open with this computer's TPM", on by
+  default) lets the system start without the password, the way BitLocker does.
+  The key is sealed to PCR 7: the Secure Boot state, the firmware's keys and
+  the certificates that let shim, GRUB and the kernel start. A kernel update
+  changes none of it. Another system started from a stick, Secure Boot off, or
+  the disk in another computer: the TPM gives nothing out, and the password is
+  asked for as before. The password stays the way back in.
+  - **How.** The installer adds a second, random key to the volume and keeps
+    it inside the encrypted system, readable by root only
+    (`/etc/oboro/luks/tpm-enrol.key`). The first start asks for the password
+    once; then `oboro-tpm-seal.service` binds the volume to the TPM with that
+    key (`systemd-cryptenroll --tpm2-pcrs=7`). At every later start it checks
+    that the TPM still gives the key out, and binds it anew when it does not
+    (the firmware's keys changed, say, so the password was asked for again),
+    but only while Secure Boot is on. The initramfs asks the TPM first
+    (`rd.luks.options=tpm2-device=auto`, crypttab likewise) and falls back to
+    the password.
+  - **The boot menu is locked.** Whoever could edit an entry could add
+    `init=/bin/sh` and get a shell on the opened disk, so GRUB gets a
+    superuser whose password nobody knows (`GRUB_USERS`). Every entry still
+    starts without it (`GRUB_UNRESTRICTED_ACCESS_LEVEL=0`; the restore points
+    are `--unrestricted`), only editing them and GRUB's command line are
+    closed. GRUB's own BootNext entries know no access levels, so Windows next
+    to BitLocker is offered by `/etc/grub.d/32_oboro_bootnext` instead.
+  - **What it means.** Whoever has the computer gets as far as the login
+    screen, so the account's password matters; the switch says so. Not offered
+    without Secure Boot (PCR 7 would then be the same for any system started),
+    and not for an external disk.
 
 ### Secure Boot
 
@@ -498,8 +527,8 @@ Known limits:
 - No free-form partitioning: one new system, next to what is there, with the
   layout the installer chooses (btrfs for the system, `/boot` of its own when
   encrypted). Partitions are made smaller, never moved or made larger.
-- An encrypted system is unlocked with its password only: not with the TPM
-  and not with a security key.
+- An encrypted system is unlocked with its password or, with Secure Boot on,
+  by the TPM: not with a security key, and not with a TPM PIN.
 - The translations other than English and German have not been read by native
   speakers yet (`scripts/l10n-review.py` makes the sheets for it).
 - The window's accessibility is tested through its semantics tree, not yet

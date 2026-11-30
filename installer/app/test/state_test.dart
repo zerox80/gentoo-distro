@@ -396,6 +396,61 @@ void main() {
       expect(state.passphraseRepeat, isEmpty);
     });
 
+    test('with a TPM and Secure Boot the encrypted system is opened by the TPM, unless turned off', () async {
+      final (state, backend, clock) = await started(tpm2: true);
+      await toSummary(state, clock, disk: '/dev/nvme0n1', choice: 'free-space');
+      clock.pass();
+      state.back();
+      while (state.step != WizardStep.disk) {
+        clock.pass();
+        state.back();
+      }
+      expect(state.tpmAvailable, isTrue);
+      expect(state.encryptionMode, 'none');
+      expect(state.request.containsKey('tpm_unlock'), isFalse);
+      state.updateAccount((a) => a.autologin = true);
+      state.setEncryptionMode('password');
+      state.updatePassphrase(value: 'Platte-geheim-1', repeat: 'Platte-geheim-1');
+      expect(state.request['encrypt'], isTrue);
+      expect(state.request.containsKey('tpm_unlock'), isFalse);
+      expect(state.settings['autologin'], isTrue);       // the password protects the disk
+      state.setEncryptionMode('tpm');
+      expect(state.tpmUnlocking, isTrue);
+      expect(state.request['tpm_unlock'], isTrue);
+      expect(state.autologinBlocked, isTrue);
+      expect(state.settings['autologin'], isFalse);      // nobody gets in without a password
+      while (state.step != WizardStep.summary) {
+        clock.pass();
+        state.next();
+      }
+      await settle();
+      for (final c in state.confirmations) {
+        state.setTicked(c.key, true);
+      }
+      await settle();
+      clock.pass();
+      state.next();
+      await settle();
+      expect(backend.installedRequest!['tpm_unlock'], isTrue);
+      expect(backend.installedSettings!['autologin'], isFalse);
+      expect(backend.installedPassphrase, 'Platte-geheim-1');   // still the way back in
+    });
+
+    test('the TPM is not offered without Secure Boot, without a TPM, or for a disk that travels', () async {
+      for (final (sb, tpm, disk) in [
+        (false, true, '/dev/nvme0n1'),
+        (true, false, '/dev/nvme0n1'),
+        (true, true, '/dev/sdb'), // an external disk: installed isolated
+      ]) {
+        final (state, _, clock) = await started(secureBoot: sb, tpm2: tpm);
+        await toSummary(state, clock, disk: disk, choice: disk == '/dev/sdb' ? null : 'free-space');
+        state.setEncryptionMode('tpm');
+        expect(state.tpmAvailable, isFalse, reason: 'secure boot $sb, tpm $tpm, $disk');
+        expect(state.encryptionMode, 'password');
+        expect(state.request.containsKey('tpm_unlock'), isFalse);
+      }
+    });
+
     test('without encryption no password reaches the helper', () async {
       final (state, backend, clock) = await started();
       await toSummary(state, clock);
