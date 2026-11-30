@@ -28,6 +28,10 @@ class Choice:
 class Confirmation:
     key: str  # "erase", "windows", "partition" or "recovery-key"
     text: str
+    # For "windows": "this-disk" when Windows itself is on the disk to be
+    # erased, "boot-files" when only its boot files may be. The window words
+    # each one in the user's language.
+    reason: str = ""
 
 
 @dataclass(frozen=True)
@@ -166,13 +170,14 @@ def confirmations_for(inv: Inventory, disk_path: str, choice: Choice) -> list[Co
         needed.append(Confirmation("erase", f"Erase everything on {disk_name(disk)}"))
     boot_files_at_risk = choice.erases_disk and inv.may_boot_other_windows(disk)
     if choice.erases_disk and disk.has_windows:
-        needed.append(Confirmation("windows", "This deletes the Windows installation on this disk"))
+        needed.append(Confirmation("windows", "This deletes the Windows installation on this disk",
+                                   reason="this-disk"))
     elif boot_files_at_risk:
         # Same key as above: one separate "Windows" confirmation, whichever it is.
         needed.append(Confirmation(
             "windows",
             "This disk holds an EFI system partition that Windows on another disk may "
-            "start from. Erasing it can stop that Windows from starting"))
+            "start from. Erasing it can stop that Windows from starting", reason="boot-files"))
     if choice.root_partition:
         needed.append(Confirmation("partition", f"Erase the partition {choice.root_partition}"))
     if inv.has_bitlocker and (choice.scenario is not Scenario.ISOLATED or boot_files_at_risk):
@@ -196,6 +201,27 @@ def build_request(disk_path: str, choice: Choice, ticked: set[str],
     if extras:
         raw["extras"] = list(extras)
     return raw
+
+
+def untouched_items(inv: Inventory, disk_path: str, choice: Choice) -> list[dict]:
+    """What stays exactly as it is, as data for the window to word:
+    ``{"kind": "disk", "disk": path}`` for every other disk, which is
+    write-protected during the installation, ``{"kind": "firmware"}`` when the
+    firmware's boot entries are not touched, and ``{"kind": "partitions",
+    "partitions": [...]}`` for the partitions kept on the target disk."""
+    items: list[dict] = []
+    for disk in inv.disks:
+        if disk.path == disk_path or disk.is_in_use:
+            continue
+        items.append({"kind": "disk", "disk": disk.path})
+    if choice.scenario is Scenario.ISOLATED:
+        items.append({"kind": "firmware"})
+    target = inv.disk(disk_path)
+    if choice.scenario is Scenario.ALONGSIDE and target:
+        kept = [p.path for p in target.partitions if p.path != choice.root_partition]
+        if kept:
+            items.append({"kind": "partitions", "partitions": kept})
+    return items
 
 
 def untouched(inv: Inventory, disk_path: str, choice: Choice) -> list[str]:

@@ -9,3 +9,6 @@ scroll/tests
 .claude
 website
 publish
+installer/app/build
+installer/app/.dart_tool
+installer/app/test_screens

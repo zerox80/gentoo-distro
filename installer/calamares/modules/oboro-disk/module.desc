@@ -1,5 +1,0 @@
----
-type:       "job"
-name:       "oboro-disk"
-interface:  "python"
-script:     "main.py"

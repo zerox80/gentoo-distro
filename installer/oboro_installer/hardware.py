@@ -34,6 +34,11 @@ class DriverOffer:
     component: str | None
     device_name: str
     reason: str
+    # The reason as a code, for the window to word in the user's language:
+    # "detected", "unsupported-card", "legacy-series" (see ``series``) or
+    # "not-on-medium".
+    code: str = ""
+    series: str = ""
 
 
 def _read_hex(path: Path) -> int | None:
@@ -88,7 +93,8 @@ def nvidia_offer(
             f"NVIDIA graphics card {card.device:04x}")
         if not entries:
             fallback = fallback or DriverOffer(
-                None, name, "this card is not in the driver's list of supported cards")
+                None, name, "this card is not in the driver's list of supported cards",
+                code="unsupported-card")
             continue
         series = {entry.get("legacybranch") for entry in entries}
         if None in series:
@@ -99,10 +105,12 @@ def nvidia_offer(
             oldest = sorted(str(s) for s in series)[0]
             fallback = fallback or DriverOffer(
                 None, name, f"NVIDIA supports this card only in its {oldest} driver series, "
-                            "which is not provided; the open-source driver is used")
+                            "which is not provided; the open-source driver is used",
+                code="legacy-series", series=oldest)
             continue
         if component in available:
-            return DriverOffer(component, name, "detected in this computer")
+            return DriverOffer(component, name, "detected in this computer", code="detected")
         fallback = fallback or DriverOffer(
-            None, name, "the matching driver is not on this installation medium")
+            None, name, "the matching driver is not on this installation medium",
+            code="not-on-medium")
     return fallback

@@ -6,8 +6,8 @@ set -euo pipefail
 # --- locale and time -------------------------------------------------------
 # English is the default. The installer generates the locale the user picks.
 # Every UTF-8 locale glibc supports is listed as a comment in the two-column
-# form ("de_DE.UTF-8 UTF-8"), and only en_US is switched on. Calamares'
-# localecfg job can enable lines that exist here and nothing else, and so can
+# form ("de_DE.UTF-8 UTF-8"), and only en_US is switched on. The installer
+# switches on the line of the language that was picked, and so can
 # systemd-localed when a language is added later: a file holding just en_US
 # leaves the user's language ungenerated, and the installed system comes up in
 # the C locale. glibc's own file cannot be used for this since 2.43: it lists
@@ -64,19 +64,9 @@ eselect gnome-shell-extensions enable gdx-dock@zerox80.github.io
 glib-compile-schemas /usr/share/glib-2.0/schemas
 
 # --- installer ---------------------------------------------------------------
-# Calamares reads its configuration from /etc/calamares.
-# Calamares' unpackfs job insists on its own "mount" job running first. Our
-# disk job does the mounting instead, so the job is used under another name
-# with that one requirement removed; its code is untouched.
-unpack=/usr/lib/oboro-installer/calamares/modules/oboro-unpackfs
-rm -rf "$unpack"
-cp -r /usr/lib64/calamares/modules/unpackfs "$unpack"
-sed -i -E -e 's/^name:.*/name:       "oboro-unpackfs"/' -e '/^requiredModules:/d' "$unpack/module.desc"
-grep -q '^name: *"oboro-unpackfs"' "$unpack/module.desc" && ! grep -q requiredModules "$unpack/module.desc" ||
-    { echo "could not adapt the unpackfs module" >&2; exit 1; }
-
-mkdir -p /etc/calamares
-cp -r /usr/lib/oboro-installer/calamares/config/. /etc/calamares/
+# The installer's window, built from installer/app (stage installer-app).
+test -x /usr/lib/oboro-installer/app/oboro-installer ||
+    { echo "the installer's window is missing" >&2; exit 1; }
 python3 -m compileall -q /usr/lib/oboro-installer
 python3 -m compileall -q /usr/lib/oboro-updater
 python3 -m compileall -q /usr/lib/oboro-pkg

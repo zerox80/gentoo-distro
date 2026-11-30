@@ -1,0 +1,789 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Polish (`pl`).
+class AppLocalizationsPl extends AppLocalizations {
+  AppLocalizationsPl([String locale = 'pl']) : super(locale);
+
+  @override
+  String appTitle(String distro) {
+    return 'Instalacja systemu $distro';
+  }
+
+  @override
+  String get sidebarSafe =>
+      'Nic na dyskach się nie zmieni, dopóki nie potwierdzisz tego na ostatniej stronie.';
+
+  @override
+  String get tryLive => 'Wypróbuj system live';
+
+  @override
+  String get tryLiveHint =>
+      'Wszystko, co wybrano, zostanie zachowane. Instalator w doku przeniesie cię z powrotem.';
+
+  @override
+  String get stepLanguage => 'Język';
+
+  @override
+  String get stepKeyboard => 'Klawiatura';
+
+  @override
+  String get stepTimezone => 'Strefa czasowa';
+
+  @override
+  String get stepDisk => 'Dysk';
+
+  @override
+  String get stepSoftware => 'Oprogramowanie';
+
+  @override
+  String get stepAccount => 'Konto';
+
+  @override
+  String get stepSummary => 'Podsumowanie';
+
+  @override
+  String get stepInstall => 'Instalacja';
+
+  @override
+  String get back => 'Wstecz';
+
+  @override
+  String get next => 'Dalej';
+
+  @override
+  String get close => 'Zamknij';
+
+  @override
+  String get retry => 'Spróbuj ponownie';
+
+  @override
+  String get searchClear => 'Wyczyść wyszukiwanie';
+
+  @override
+  String get loadingTitle => 'Przygotowywanie…';
+
+  @override
+  String get loadingBody => 'Sprawdzanie dysków tego komputera.';
+
+  @override
+  String get alreadyRunningTitle => 'Instalator jest już uruchomiony';
+
+  @override
+  String get alreadyRunningBody =>
+      'W innym oknie trwa już instalacja. Drugi instalator by jej przeszkadzał, więc nie został uruchomiony. Jeśli nie możesz znaleźć tego okna, odczekaj kilka minut; jeśli nic się nie zmieni, uruchom komputer ponownie.';
+
+  @override
+  String get helperFailedTitle => 'Nie udało się uruchomić instalatora';
+
+  @override
+  String get helperFailedBody =>
+      'Część instalatora, która pracuje z dyskami, nie odpowiedziała. Na tym komputerze nic nie zostało zmienione.';
+
+  @override
+  String welcomeTitle(String distro) {
+    return 'Witaj w systemie $distro';
+  }
+
+  @override
+  String get welcomeSubtitle =>
+      'Wybierz język. Będzie używany w tym instalatorze i w zainstalowanym systemie.';
+
+  @override
+  String get languageSearchHint => 'Szukaj języków';
+
+  @override
+  String languageNotTranslated(String language) {
+    return 'Ten instalator nie został jeszcze przetłumaczony na język: $language, dlatego jest wyświetlany po angielsku. Zainstalowany system będzie używał języka: $language.';
+  }
+
+  @override
+  String noMatch(String query) {
+    return 'Nic nie pasuje do „$query”.';
+  }
+
+  @override
+  String get keyboardTitle => 'Układ klawiatury';
+
+  @override
+  String get keyboardSubtitle =>
+      'Wybierz układ swojej klawiatury. Działa od razu, więc możesz go wypróbować poniżej.';
+
+  @override
+  String get keyboardSearchHint => 'Szukaj układów klawiatury';
+
+  @override
+  String get keyboardVariants => 'Warianty';
+
+  @override
+  String get keyboardStandard => 'Standardowy';
+
+  @override
+  String get keyboardTestLabel => 'Wypróbuj klawiaturę';
+
+  @override
+  String get keyboardTestHint => 'Wpisz kilka liter, cyfr i znaków specjalnych';
+
+  @override
+  String keyboardLatinCompanion(String layout) {
+    return 'Obok układu $layout dodawany jest angielski (USA), aby można było wpisywać nazwy użytkowników i polecenia. Przełączaj między nimi skrótem Super+Spacja.';
+  }
+
+  @override
+  String keyboardInputMethod(String language, String engine) {
+    return 'Aby pisać w języku: $language, konfigurowana jest też metoda wprowadzania $engine. Przełączaj między nią a układem skrótem Super+Spacja.';
+  }
+
+  @override
+  String get timezoneTitle => 'Strefa czasowa';
+
+  @override
+  String get timezoneSubtitle =>
+      'Wybierz, gdzie jesteś, aby zegar pokazywał właściwą godzinę.';
+
+  @override
+  String get timezoneSearchHint => 'Szukaj miast i krajów';
+
+  @override
+  String get timezoneUtc => 'Uniwersalny czas koordynowany';
+
+  @override
+  String get diskTitle => 'Dysk instalacyjny';
+
+  @override
+  String diskSubtitle(String distro) {
+    return 'Wybierz, gdzie ma zostać zainstalowany system $distro.';
+  }
+
+  @override
+  String get diskInternal => 'Wewnętrzny';
+
+  @override
+  String get diskExternal => 'Zewnętrzny';
+
+  @override
+  String get diskEmpty => 'Pusty';
+
+  @override
+  String get diskWindows => 'Windows';
+
+  @override
+  String get diskBitlocker => 'Windows z funkcją BitLocker';
+
+  @override
+  String get diskData => 'Zawiera dane';
+
+  @override
+  String get diskLiveMedium => 'To jest nośnik instalacyjny';
+
+  @override
+  String get diskInUse => 'Używany przez działający system';
+
+  @override
+  String diskTooSmall(String size) {
+    return 'Za mały: potrzeba co najmniej $size';
+  }
+
+  @override
+  String get diskReadOnly => 'Zabezpieczony przed zapisem';
+
+  @override
+  String get diskMbr =>
+      'Tablica partycji MBR: jej wolnego miejsca nie można użyć';
+
+  @override
+  String get diskMounted =>
+      'Otwarty na pulpicie; zostanie zamknięty przed instalacją';
+
+  @override
+  String get diskNoneTitle => 'Nie znaleziono odpowiedniego dysku';
+
+  @override
+  String diskNoneBody(String distro, String size) {
+    return 'W tym komputerze nie ma dysku, na którym można zainstalować system $distro. Podłącz dysk o pojemności co najmniej $size i wyszukaj ponownie.';
+  }
+
+  @override
+  String get diskRescan => 'Szukaj ponownie';
+
+  @override
+  String get methodTitle => 'Jak użyć tego dysku?';
+
+  @override
+  String get choiceIsolatedTitle => 'Użyj tego dysku zewnętrznego';
+
+  @override
+  String get choiceIsolatedDetail =>
+      'System i jego program rozruchowy trafią tylko na ten dysk. Dyski wewnątrz komputera i ustawienia jego oprogramowania układowego nie zostaną zmienione, a dysk uruchomi się także na innych komputerach.';
+
+  @override
+  String get choiceFreeSpaceTitle => 'Zainstaluj obok tego, co już jest';
+
+  @override
+  String choiceFreeSpaceDetail(String size) {
+    return 'Używa $size nieprzydzielonego miejsca na tym dysku. Wszystkie istniejące partycje pozostaną bez zmian.';
+  }
+
+  @override
+  String choiceReplaceTitle(String partition) {
+    return 'Zastąp $partition';
+  }
+
+  @override
+  String choiceReplaceDetail(String contents, String size) {
+    return '$contents, $size. Ta partycja zostanie wymazana; wszystkie pozostałe zostaną zachowane.';
+  }
+
+  @override
+  String get choiceUnknownContents => 'Nieznana zawartość';
+
+  @override
+  String get choiceEraseTitle => 'Wymaż cały dysk';
+
+  @override
+  String choiceEraseDetail(String distro) {
+    return 'Wszystko na tym dysku zostanie usunięte, a dysk zostanie użyty dla systemu $distro.';
+  }
+
+  @override
+  String get choiceUseTitle => 'Użyj całego dysku';
+
+  @override
+  String get choiceUseDetail => 'Dysk jest pusty i zostanie użyty w całości.';
+
+  @override
+  String makeRoomHint(String size) {
+    return 'Aby zainstalować obok systemu Windows, najpierw zwolnij co najmniej $size: zmniejsz partycję Windows narzędziem Zarządzanie dyskami w systemie Windows, a potem wyszukaj ponownie.';
+  }
+
+  @override
+  String get diskNow => 'Teraz';
+
+  @override
+  String get diskAfter => 'Po instalacji';
+
+  @override
+  String get segFree => 'Wolne miejsce';
+
+  @override
+  String get segEsp => 'Partycja systemowa EFI';
+
+  @override
+  String get segMsr => 'Zastrzeżona przez Microsoft';
+
+  @override
+  String get segWindows => 'Windows';
+
+  @override
+  String get segBitlocker => 'Windows (BitLocker)';
+
+  @override
+  String get segRecovery => 'Odzyskiwanie systemu Windows';
+
+  @override
+  String get segLinux => 'Linux';
+
+  @override
+  String get segSwap => 'Pamięć wymiany';
+
+  @override
+  String get segData => 'Dane';
+
+  @override
+  String get segUnknown => 'Nieznana';
+
+  @override
+  String get segNewEsp => 'Nowa partycja systemowa EFI';
+
+  @override
+  String get softwareTitle => 'Dodatkowe oprogramowanie';
+
+  @override
+  String get softwareSubtitle =>
+      'Instalowane z tego nośnika, bez połączenia z internetem. Te składniki nie są otwartoźródłowe lub są objęte patentami.';
+
+  @override
+  String get extraMultimediaTitle => 'Dodatkowe formaty multimedialne';
+
+  @override
+  String get extraMultimediaBody =>
+      'Odtwarza H.264, H.265 i inne opatentowane formaty wideo we wbudowanym odtwarzaczu oraz otwiera archiwa RAR. To, czy wolno ich używać bez licencji, zależy od miejsca zamieszkania.';
+
+  @override
+  String get extraNvidiaCurrentTitle => 'Sterownik grafiki NVIDIA';
+
+  @override
+  String get extraNvidiaCurrentBody =>
+      'Własny sterownik firmy NVIDIA. Nie jest otwartoźródłowy.';
+
+  @override
+  String get extraNvidia580Title => 'Sterownik grafiki NVIDIA (seria 580)';
+
+  @override
+  String get extraNvidia580Body =>
+      'Własny sterownik firmy NVIDIA w ostatniej serii obsługującej tę starszą kartę graficzną. Nie jest otwartoźródłowy.';
+
+  @override
+  String driverDetected(String device) {
+    return '$device: wykryto w tym komputerze.';
+  }
+
+  @override
+  String driverUnsupported(String device) {
+    return '$device: tej karty nie ma na liście kart obsługiwanych przez firmę NVIDIA, więc używany jest otwartoźródłowy sterownik.';
+  }
+
+  @override
+  String driverLegacy(String device, String series) {
+    return '$device: NVIDIA obsługuje tę kartę tylko w serii sterowników $series, której nie dołączono, więc używany jest otwartoźródłowy sterownik.';
+  }
+
+  @override
+  String driverNotOnMedium(String device) {
+    return '$device: odpowiedniego sterownika nie ma na tym nośniku instalacyjnym, więc używany jest otwartoźródłowy sterownik.';
+  }
+
+  @override
+  String get recommended => 'Zalecane';
+
+  @override
+  String get accountTitle => 'Twoje konto';
+
+  @override
+  String get accountSubtitle =>
+      'To konto jest kontem administratora: może instalować oprogramowanie i zmieniać ustawienia po potwierdzeniu swoim hasłem.';
+
+  @override
+  String get fullNameLabel => 'Imię i nazwisko';
+
+  @override
+  String get usernameLabel => 'Nazwa użytkownika';
+
+  @override
+  String get usernameHelp => 'Do logowania i dla katalogu domowego.';
+
+  @override
+  String get hostnameLabel => 'Nazwa komputera';
+
+  @override
+  String get hostnameHelp =>
+      'Pod tą nazwą komputer jest widoczny dla innych w sieci.';
+
+  @override
+  String get passwordLabel => 'Hasło';
+
+  @override
+  String get passwordRepeatLabel => 'Powtórz hasło';
+
+  @override
+  String get passwordShow => 'Pokaż hasło';
+
+  @override
+  String get passwordHide => 'Ukryj hasło';
+
+  @override
+  String get passwordWeak => 'Słabe';
+
+  @override
+  String get passwordFair => 'Średnie';
+
+  @override
+  String get passwordGood => 'Dobre';
+
+  @override
+  String get passwordStrong => 'Silne';
+
+  @override
+  String get passwordWeakHint =>
+      'Dłuższe hasło albo hasło z cyframi i symbolami trudniej odgadnąć.';
+
+  @override
+  String get capsLockOn => 'Caps Lock jest włączony.';
+
+  @override
+  String typingWith(String layout) {
+    return 'Piszesz w układzie $layout.';
+  }
+
+  @override
+  String get autologinLabel => 'Logowanie automatyczne';
+
+  @override
+  String get autologinHelp =>
+      'Uruchamia pulpit bez pytania o hasło. Każdy, kto ma dostęp do tego komputera, będzie mógł go wtedy używać.';
+
+  @override
+  String get errorUsernameEmpty => 'Wpisz nazwę użytkownika.';
+
+  @override
+  String get errorUsernameInvalid =>
+      'Zacznij od małej litery i używaj tylko małych liter, cyfr, „-” i „_” – najwyżej 32 znaków.';
+
+  @override
+  String get errorUsernameTaken =>
+      'Ta nazwa jest już używana przez system. Wybierz inną.';
+
+  @override
+  String get errorHostnameInvalid =>
+      'Używaj małych liter, cyfr i „-” – najwyżej 63 znaków, bez „-” na początku i na końcu.';
+
+  @override
+  String get errorFullnameInvalid =>
+      'Imię i nazwisko nie mogą zawierać „:” ani „,”.';
+
+  @override
+  String get errorPasswordEmpty => 'Wpisz hasło.';
+
+  @override
+  String get errorPasswordMismatch => 'Hasła się nie zgadzają.';
+
+  @override
+  String get summaryTitle => 'Wszystko gotowe do instalacji';
+
+  @override
+  String get summarySubtitle =>
+      'Sprawdź wszystko jeszcze raz. Nic nie zostało jeszcze zmienione.';
+
+  @override
+  String get summaryRegion => 'Język i region';
+
+  @override
+  String get summaryLanguage => 'Język';
+
+  @override
+  String get summaryKeyboard => 'Klawiatura';
+
+  @override
+  String get summaryTimezone => 'Strefa czasowa';
+
+  @override
+  String get summaryAccount => 'Konto';
+
+  @override
+  String get summaryUser => 'Użytkownik';
+
+  @override
+  String get summaryComputer => 'Nazwa komputera';
+
+  @override
+  String get summaryAutologin => 'Logowanie automatyczne';
+
+  @override
+  String get on => 'Włączone';
+
+  @override
+  String get off => 'Wyłączone';
+
+  @override
+  String get summaryDisk => 'Dysk';
+
+  @override
+  String get summarySoftware => 'Dodatkowe oprogramowanie';
+
+  @override
+  String get summaryNoSoftware => 'Brak';
+
+  @override
+  String get change => 'Zmień';
+
+  @override
+  String get untouchedTitle => 'Co pozostanie nietknięte';
+
+  @override
+  String untouchedDisk(String disk) {
+    return '$disk: zabezpieczony przed zapisem podczas instalacji';
+  }
+
+  @override
+  String get untouchedFirmware =>
+      'Wpisy rozruchowe w oprogramowaniu układowym tego komputera: bez zmian';
+
+  @override
+  String untouchedPartitions(String partitions) {
+    return 'Zachowane na tym dysku: $partitions';
+  }
+
+  @override
+  String get untouchedNothing => 'W tym komputerze nie ma innego dysku.';
+
+  @override
+  String get confirmTitle => 'Potwierdź';
+
+  @override
+  String confirmErase(String disk) {
+    return 'Wymaż wszystko na dysku $disk';
+  }
+
+  @override
+  String get confirmWindowsThisDisk =>
+      'Spowoduje to usunięcie instalacji systemu Windows z tego dysku';
+
+  @override
+  String get confirmWindowsBootFiles =>
+      'Ten dysk zawiera partycję systemową EFI, z której może się uruchamiać Windows z innego dysku. Jej wymazanie może uniemożliwić uruchomienie tego systemu Windows';
+
+  @override
+  String confirmPartition(String partition) {
+    return 'Wymaż partycję $partition';
+  }
+
+  @override
+  String get confirmRecoveryKey =>
+      'Mam pod ręką klucz odzyskiwania funkcji BitLocker dla systemu Windows';
+
+  @override
+  String get notesTitle => 'Dobrze wiedzieć';
+
+  @override
+  String get noteBitlockerPresent =>
+      'Miej pod ręką klucz odzyskiwania funkcji BitLocker. Windows prosi o niego po zmianie ustawień oprogramowania układowego, takich jak Secure Boot.';
+
+  @override
+  String noteBitlockerNoChainload(String distro) {
+    return 'Windows nie pojawi się w menu rozruchowym systemu $distro, ponieważ BitLocker odblokowuje się tylko wtedy, gdy oprogramowanie układowe uruchamia Windows bezpośrednio. Uruchamiaj Windows z menu rozruchowego komputera.';
+  }
+
+  @override
+  String get noteBitlockerKeyUnconfirmed =>
+      'Potwierdź, że masz klucz odzyskiwania funkcji BitLocker.';
+
+  @override
+  String get noteEraseNotConfirmed =>
+      'Potwierdź, że ten dysk może zostać wymazany.';
+
+  @override
+  String get noteWindowsWouldBeDestroyed =>
+      'Potwierdź, że system Windows na tym dysku może zostać usunięty.';
+
+  @override
+  String get noteWindowsBootAtRisk =>
+      'Windows z innego dysku może się uruchamiać z partycji systemowej EFI tego dysku. Wymazanie tego dysku może uniemożliwić jego uruchomienie; potwierdź, że to w porządku.';
+
+  @override
+  String get noteTargetMounted =>
+      'Pulpit otworzył ten dysk. Zostanie on zamknięty, zanim cokolwiek zostanie zapisane.';
+
+  @override
+  String get noteBiosDualboot =>
+      'Instalacja obok systemu Windows nie jest możliwa z tradycyjnym BIOS-em tego komputera.';
+
+  @override
+  String get noteTargetChanged =>
+      'To już nie jest wybrany dysk: jego nazwę ma teraz inny napęd. Sprawdź dyski ponownie.';
+
+  @override
+  String noteTargetTooSmall(String distro) {
+    return 'Ten dysk jest za mały dla systemu $distro.';
+  }
+
+  @override
+  String get noteTableNotGpt =>
+      'Ten dysk używa tablicy partycji MBR. Instalacja obok tego, co już jest, wymaga GPT.';
+
+  @override
+  String get noteExternalIsolated =>
+      'Na dysku zewnętrznym można instalować tylko samodzielnie, bez zmieniania tego komputera.';
+
+  @override
+  String get noteTargetInUse =>
+      'Ten dysk jest używany przez działający system.';
+
+  @override
+  String noteOther(String detail) {
+    return 'Instalacja nie może być kontynuowana: $detail';
+  }
+
+  @override
+  String settingsNeedAttention(String page) {
+    return 'Niektóre ustawienia wymagają uwagi: wróć do strony „$page”.';
+  }
+
+  @override
+  String get installButton => 'Zainstaluj';
+
+  @override
+  String get eraseAndInstallButton => 'Wymaż i zainstaluj';
+
+  @override
+  String installingTitle(String distro) {
+    return 'Instalowanie systemu $distro';
+  }
+
+  @override
+  String get installingSubtitle =>
+      'To potrwa chwilę. Możesz dalej korzystać z komputera, ale go nie wyłączaj.';
+
+  @override
+  String get phasePrepare => 'Przygotowywanie dysku';
+
+  @override
+  String get phaseCopy => 'Kopiowanie systemu';
+
+  @override
+  String get phaseMount => 'Przygotowywanie skopiowanego systemu';
+
+  @override
+  String get phaseConfigure => 'Ustawianie języka, klawiatury i konta';
+
+  @override
+  String get phaseExtras => 'Instalowanie dodatkowego oprogramowania';
+
+  @override
+  String get phaseBootloader => 'Instalowanie programu rozruchowego';
+
+  @override
+  String get phaseVerify => 'Sprawdzanie zainstalowanych ustawień';
+
+  @override
+  String get phaseFinish => 'Sprawdzanie, czy inne systemy są nietknięte';
+
+  @override
+  String get phaseHelper => 'Komunikacja z dyskami';
+
+  @override
+  String minutesLeft(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'Zostało około $minutes minuty',
+      many: 'Zostało około $minutes minut',
+      few: 'Zostały około $minutes minuty',
+      one: 'Została około $minutes minuta',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get lessThanAMinute => 'Została niecała minuta';
+
+  @override
+  String get estimating => 'Szacowanie pozostałego czasu…';
+
+  @override
+  String get cannotClose =>
+      'Instalatora nie można zamknąć w trakcie instalacji.';
+
+  @override
+  String get slideDockTitle => 'Dok, który należy do ciebie';
+
+  @override
+  String get slideDockBody =>
+      'GDX Dock trzyma ulubione aplikacje pod ręką. Przypinaj je, zmieniaj kolejność albo wyłącz go w Rozszerzeniach.';
+
+  @override
+  String get slideFlathubTitle => 'Tysiące aplikacji z Flathub';
+
+  @override
+  String get slideFlathubBody =>
+      'Aplikacja Oprogramowanie instaluje z Flathub, a każda aplikacja działa we własnej piaskownicy.';
+
+  @override
+  String get slidePackagesTitle => 'Oprogramowanie z innych dystrybucji';
+
+  @override
+  String get slidePackagesBody =>
+      'Otwiera pliki .deb i .rpm. To, co nie pasuje do systemu, działa we własnym kontenerze.';
+
+  @override
+  String get slideUpdatesTitle => 'Aktualizacje, które można cofnąć';
+
+  @override
+  String get slideUpdatesBody =>
+      'Każda aktualizacja zaczyna się od punktu przywracania, a aktualizacja przerwana awarią zasilania sama się dokończy.';
+
+  @override
+  String get slideSafetyTitle => 'Bezpieczne dla tego, co już jest';
+
+  @override
+  String get slideSafetyBody =>
+      'Podczas instalacji każdy inny dysk jest zabezpieczony przed zapisem, a potem instalator sprawdza, czy wszystkie są dokładnie takie jak przedtem.';
+
+  @override
+  String doneTitle(String distro) {
+    return 'System $distro został zainstalowany';
+  }
+
+  @override
+  String get doneBody =>
+      'Uruchom komputer ponownie i wyjmij nośnik instalacyjny, aby uruchomić nowy system.';
+
+  @override
+  String get doneIsolatedBody =>
+      'Aby z niego korzystać, uruchom komputer z tego dysku, wybierając go w menu rozruchowym komputera. Dyski wewnątrz tego komputera nie zostały zmienione.';
+
+  @override
+  String get doneVerified =>
+      'Każde ustawienie zostało sprawdzone, a każdy inny dysk jest dokładnie taki jak przedtem.';
+
+  @override
+  String get restartNow => 'Uruchom ponownie teraz';
+
+  @override
+  String get keepExploring => 'Odkrywaj dalej';
+
+  @override
+  String get failedTitle => 'Instalacja nie została ukończona';
+
+  @override
+  String failedBody(String step) {
+    return 'Zatrzymała się na tym kroku: $step. Nic nie jest już zamontowane, a zabezpieczenie przed zapisem pozostałych dysków zostało zdjęte.';
+  }
+
+  @override
+  String get failedHelperGone =>
+      'Część instalatora, która pracuje z dyskami, nieoczekiwanie zakończyła działanie.';
+
+  @override
+  String get failedDetails => 'Co się stało';
+
+  @override
+  String get showLog => 'Pokaż dziennik';
+
+  @override
+  String get hideLog => 'Ukryj dziennik';
+
+  @override
+  String logPath(String path) {
+    return 'Pełny dziennik znajduje się w $path.';
+  }
+
+  @override
+  String sizeBytes(String size) {
+    return '$size B';
+  }
+
+  @override
+  String sizeKB(String size) {
+    return '$size kB';
+  }
+
+  @override
+  String sizeMB(String size) {
+    return '$size MB';
+  }
+
+  @override
+  String sizeGB(String size) {
+    return '$size GB';
+  }
+
+  @override
+  String sizeTB(String size) {
+    return '$size TB';
+  }
+
+  @override
+  String get listSeparator => ', ';
+
+  @override
+  String diskLabel(String model, String size) {
+    return '$model ($size)';
+  }
+
+  @override
+  String get diskUnnamed => 'Dysk';
+}

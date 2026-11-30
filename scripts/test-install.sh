@@ -13,6 +13,17 @@
 #           card in the VM: for the driver this proves that it installs, that
 #           its kernel module fits the kernel and that the system still boots,
 #           not that it drives a card.
+#   --system de_DE.UTF-8,de,nodeadkeys,Europe/Berlin
+#           the language, keyboard layout, variant and time zone to install
+#           with. Each scenario has a default of its own, so that a run of all
+#           three covers a plain layout, one with a variant and one that is
+#           not Latin (which gets US English beside it):
+#             isolated    de_DE.UTF-8,de,nodeadkeys,Europe/Berlin
+#             whole-disk  fr_FR.UTF-8,fr,,Europe/Paris
+#             alongside   ru_RU.UTF-8,ru,,Europe/Moscow
+#           Japanese (ja_JP.UTF-8,jp,,Asia/Tokyo), Chinese or Korean also get
+#           their input method, which the self-test checks too.
+#           The installed system's self-test checks every one of them.
 #   --dev   lay the working tree's installer and system files over the ones on
 #           the ISO, for the installation and again for the installed system's
 #           self-test, to try a change without rebuilding. A result with --dev says
@@ -32,17 +43,25 @@ cd "$(dirname "$0")/.."
 . ./distro.conf
 . scripts/vm.sh
 
-scenario="" dev=0 extras=""
+scenario="" dev=0 extras="" system=""
 while [ $# -gt 0 ]; do
     case "$1" in
         isolated|whole-disk|alongside) scenario=$1 ;;
         --extras) extras=$2; shift ;;
+        --system) system=$2; shift ;;
         --dev) dev=1 ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
     shift
 done
-[ -n "$scenario" ] || { sed -n '2,28p' "$0" >&2; exit 2; }
+[ -n "$scenario" ] || { sed -n '2,37p' "$0" >&2; exit 2; }
+if [ -z "$system" ]; then
+    case "$scenario" in
+        isolated)   system="de_DE.UTF-8,de,nodeadkeys,Europe/Berlin" ;;
+        whole-disk) system="fr_FR.UTF-8,fr,,Europe/Paris" ;;
+        alongside)  system="ru_RU.UTF-8,ru,,Europe/Moscow" ;;
+    esac
+fi
 
 iso=${ISO:-out/${DISTRO_ID}-${DISTRO_VERSION}-amd64.iso}
 [ -f "$iso" ] || { echo "ISO not found: $iso (run build/build.sh first)" >&2; exit 2; }
@@ -84,7 +103,7 @@ in_tools python3 scripts/verify-windows-disk.py snapshot "$work/windows.img" "$w
 [ "$scenario" = alongside ] || truncate -s 32G "$work/target.img"
 
 # --- 1. install -------------------------------------------------------------
-echo ">>> [$scenario] installing from $iso${extras:+ with $extras}"
+echo ">>> [$scenario] installing from $iso${extras:+ with $extras} as $system"
 vm_args "$work" uefi
 VM_ARGS+=(-name "${DISTRO_ID}-install-$scenario"
           -drive "if=none,id=live,media=cdrom,readonly=on,file=$iso"
@@ -92,6 +111,7 @@ VM_ARGS+=(-name "${DISTRO_ID}-install-$scenario"
 add_windows
 [ "$scenario" = alongside ] || add_target
 vm_credential distro.installtest "$scenario${extras:++$extras}"
+vm_credential distro.installsystem "$system"
 if [ "$dev" = 1 ]; then
     vm_overlay "$work"
     echo "    development overlay applied: this run does not test the ISO as built"
@@ -120,6 +140,7 @@ VM_ARGS+=(-name "${DISTRO_ID}-installed-$scenario")
 [ "$scenario" = isolated ] || add_windows
 [ "$scenario" = alongside ] || add_target
 vm_credential distro.selftest tester
+vm_credential distro.expect "$system"
 if [ "$dev" = 1 ]; then vm_overlay "$work"; fi
 vm_start "$work"
 vm_wait "$work" 600 DISTRO-SELFTEST

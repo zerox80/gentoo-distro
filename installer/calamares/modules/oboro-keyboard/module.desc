@@ -1,5 +1,0 @@
----
-type:       "job"
-name:       "oboro-keyboard"
-interface:  "python"
-script:     "main.py"

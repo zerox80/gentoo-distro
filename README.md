@@ -19,7 +19,7 @@ Early. The table says what exists and how far it has been verified.
 | Boot test (`scripts/test-qemu.sh`) | Passes on UEFI and legacy BIOS, as DVD and as USB stick; checks session, sound, dock, pinned apps, Chromium and the applied scroll scale |
 | GDX Dock and scroll shim (`overlay/`) | Preinstalled and checked by the boot test. The shim is loaded through GNOME Shell's `LD_PRELOAD`, which programs started from the desktop inherit, so it is loaded into those too |
 | Scroll settings (`scroll/`) | Works in a VM with a mouse wheel: a slider moved in the window changes the scale the shim applies to the next wheel step. The touchpad and pointing stick sliders have never been tried with such a device. See below |
-| Installer (`installer/`) | Installs on UEFI in three ways, each verified end to end in a VM: see below |
+| Installer (`installer/`) | Our own, written in Flutter, in 17 languages. Unit, widget and translation tests pass; **the ISO with it and its VM tests have not been run yet** (the Calamares installer before it installed on UEFI in three ways, each verified end to end in a VM). See below |
 | Installer on legacy BIOS | Layout and rules are written and unit-tested, never run |
 | Installer for `.deb` and `.rpm` files (`pkgtool/`) | Directly on the system: works in a VM for packages that fit; others are refused with the reason. See below |
 | The same in a compatibility environment (Ubuntu or Fedora container) | Written and unit-tested against a stand-in for podman; **not yet run in a VM** |
@@ -46,6 +46,21 @@ scripts/test-update.sh       # updater: power cut in mid-update, resume, restore
 scripts/test-pkg.sh          # .deb/.rpm installer: real packages from Debian and Fedora
 scripts/test-pkg.sh --env    # the same in compatibility environments (Ubuntu, Fedora)
 python3 -m pytest installer/tests updater/tests pkgtool/tests scroll/tests
+scripts/image-data.sh        # the live system's locale, keyboard and zone data, for:
+OBORO_TEST_ROOT=out/image-data python3 -m pytest installer/tests
+scripts/flutter.sh test      # the installer window's unit, widget and translation tests
+scripts/flutter.sh test --update-goldens test_screens   # pictures of every page
+```
+
+The installer's window is a Flutter application. `scripts/flutter.sh` runs
+Flutter in the same container the ISO build uses (stage `flutter-sdk`, the SDK
+pinned with its checksum in `distro.conf`), so nothing is installed on the
+host. After `scripts/flutter.sh build linux --release` the window can be tried
+on the desktop against a made-up machine, without root and without touching
+any disk:
+
+```sh
+installer/app/build/linux/x64/release/bundle/oboro-installer --demo installer/app/test/fixtures
 ```
 
 Almost every package comes as a signed binary from the official Gentoo binary
@@ -113,11 +128,21 @@ the same bound, so a GNOME upgrade is held back until the dock supports it.
 
 ## The installer
 
-"Install Oboro OS" in the live session's dock opens a short disk wizard and
-then [Calamares](https://calamares.io) for language, keyboard, time zone and
-the user account. The wizard asks which disk, how to use it, and for the
-confirmations that choice needs; it writes nothing. The installation itself
-starts only after Calamares' own final confirmation.
+"Install Oboro OS" in the live session's dock opens the installer: one
+window, always filling the screen between the top bar and the dock, from the
+language to the restart, in English, German, French,
+Spanish, Italian, Portuguese (Portugal and Brazil), Dutch, Polish, Turkish,
+Russian, Ukrainian, Japanese, Chinese (simplified and traditional), Korean
+and Arabic, which is laid out from right to left. Any other language glibc
+supports can be installed; the window is then shown in English.
+
+Its pages: language, keyboard layout (applied to the live session at once,
+with a field to try it, so that the password is typed with the keys the
+installed system will use), time zone (the live clock follows), disk and how
+to use it, optional software, the account, and a summary with the
+confirmations the choice needs. Nothing is written before the last page. The
+disk page shows each disk as it is and as it will be after the installation;
+every partition that stays has a lock on it.
 
 Three ways of installing exist:
 
@@ -126,23 +151,67 @@ Three ways of installing exist:
 - **Whole internal disk.**
 - **Next to what is there**, in unallocated space of a disk or in place of a
   partition the user picks. There is no resizing of existing partitions: space
-  is freed beforehand, for Windows from inside Windows.
+  is freed beforehand, for Windows from inside Windows. The disk page says so
+  when a disk with Windows has no room.
 
 The installed system is a copy of the live system on btrfs (subvolumes `@`
 and `@home`, zstd compression) with GRUB as boot loader.
 
-The language and keyboard layout picked in Calamares need two corrections of
-our own to reach the installed desktop:
+### How it is built
 
-- Calamares writes the X11 keyboard file with an empty `XkbVariant` option.
-  systemd-localed rejects the file over it and reports no layout, and GNOME
-  takes the login screen's layout from localed and copies it into a user's
-  settings at the first login. The `oboro-keyboard` job removes such options,
-  so the login screen and the desktop start on the layout that was picked.
-- A desktop session starts through a login shell, which takes its language
-  from `/etc/profile.env`. The installer runs `env-update` after the language
-  is set, so that file carries it; the image build does the same for the live
-  system.
+- **The window** ([`installer/app`](installer/app)) runs as the live
+  session's user, always maximised: it goes back to that whenever something
+  takes it out of it. Not full screen, because the dock stays on top of
+  full-screen windows and would cover the page's buttons. "Try the live system", at the bottom of the
+  list of steps and also while it installs, gets it out of the way without
+  losing anything; the installer's launcher in the dock brings it back. It starts its privileged half through `sudo` and talks to it
+  in JSON lines. A second start raises the window that is open; while it
+  installs, the window cannot be closed.
+- **The helper** ([`oboro_installer/helper.py`](installer/oboro_installer/helper.py))
+  runs as root. It describes the disks, judges every request again with
+  diskguard, and installs ([`install.py`](installer/oboro_installer/install.py)):
+  prepare the disk, copy the system (`unsquashfs`, with its progress),
+  configure it, add the optional software, install the boot loader, check the
+  settings, check that nothing else changed. It answers with codes, which the
+  window words in the user's language. Only one helper runs at a time; one
+  whose window goes away finishes a running installation and otherwise
+  unmounts and lifts the write protection.
+- **Languages, layouts and zones** ([`catalog.py`](installer/oboro_installer/catalog.py))
+  come from the live system's own data: glibc's list of locales, each named in
+  its own language and script by glibc itself, xkeyboard-config's layouts and
+  tzdata's zones, all translated into the window's language through iso-codes,
+  xkeyboard-config and GNOME's catalogs. Each locale preselects the layout and
+  zone most of its speakers use.
+- **The settings** ([`system.py`](installer/oboro_installer/system.py)) are
+  written the way their readers expect them, and read back the same way before
+  the installation is reported as done:
+  - the language is switched on in `/etc/locale.gen`, generated, written to
+    `/etc/locale.conf`, and carried into `/etc/profile.env`, where the login
+    shell that starts the desktop takes it from;
+  - the keyboard file is written exactly as systemd-localed writes it itself
+    (an option without a value makes localed reject the whole file, and the
+    login screen and every new user's desktop take their layout from
+    localed). A layout that does not type Latin letters gets US English
+    beside it, switched with Super+Space. The text console gets the keymap
+    systemd itself would pick, and only one that exists;
+  - the user joins `wheel`, `users`, `audio`, `video` and `lp`, gets a private
+    home folder, and administers with their own password (`sudo`, polkit).
+    The password is hashed with yescrypt by the system's libcrypt and handed
+    to `chpasswd` on its standard input: it is in no file, no log and no
+    command line;
+  - the time zone, the computer name, automatic login if chosen, a machine ID
+    of its own, and the networks the live session saved.
+- **Fonts.** The ISO carries Noto for every script, so that every language in
+  the list, and every installed system set to one, shows its letters rather
+  than empty boxes.
+- **Input methods.** Japanese, Chinese and Korean characters cannot be typed
+  key by key. The ISO carries the IBus engines for them (Anthy for Japanese,
+  pinyin and zhuyin from ibus-libpinyin for simplified and traditional
+  Chinese, Hangul for Korean), and for these languages the installer puts the
+  engine into the first user's input sources beside the keyboard layout,
+  compiled into the user's settings database before the first login. GNOME
+  Shell starts IBus with it; Super+Space switches. The keyboard page and the
+  summary say which one is set up.
 
 ### Safety rules
 
@@ -211,24 +280,29 @@ with a snapshot taken before:
 | Whole second disk, with the 580 series NVIDIA driver | every byte identical | boots through its firmware entry |
 | Next to Windows | partitions byte-identical, every existing ESP file identical, one new partition, new files only under `EFI/oboro` | boots through its firmware entry |
 
-The unattended test runs the Calamares jobs that carry out the disk plan,
-without the pages: disk, unpacking, extras, boot loader and the final check.
-It does not run Calamares' own jobs for language, keyboard, user account and
-display manager; it creates its test user with a script instead, and writes the
-keyboard file exactly as Calamares' keyboard job leaves it for someone who
-picked German. Our job that corrects that file does run, and the installed
-system's self-test checks that systemd-localed reports the layout, that the
-session starts with it, and that the session runs in the system's language.
-Calamares' own jobs and the pages themselves have been clicked through by hand
-in a VM, not by an automated test. The wizard's page logic is tested with real
-GTK widgets where a display is available (`installer/tests/test_wizard.py`);
-window mapping and transitions are not.
+The unattended test talks to the installer's helper exactly the way the
+window does, with the same requests and the same checks; only the clicks are
+left out. Each scenario installs with a language, layout and time zone of its
+own (`--system` to pick others): German with the "no dead keys" variant,
+French, and Russian, which gets US English beside it. The installed system's
+self-test then checks that each of them is what the system uses: the language
+of `/etc/locale.conf` and of the running desktop, that it was generated and
+that the desktop is translated into it; the layout systemd-localed reports,
+the input sources the desktop started with, and a console keymap that exists;
+the time zone, the computer name, that the password given to the installer
+opens the account, that the account administers, and that every script has a
+font. A Japanese, Chinese or Korean installation (`--system
+ja_JP.UTF-8,jp,,Asia/Tokyo`) also has its input method checked: installed, in
+the user's input sources, and IBus running in the session.
 
-Only one installer session runs at a time: the launcher holds a lock in
-`/run/oboro-installer` for the whole installation, and a second start only
-shows a notice. A session that was killed leaves its mounts and write
-protection in place; the next start undoes them. The wizard's messages are
-kept in `/run/oboro-installer/wizard.log`.
+The window itself is tested without a display: its state and page logic, its
+buttons, the account rules (the same as the helper's), the picture of the
+disk after the installation, that each of the 17 translations has every
+message with the same placeholders, and that every page fits, in every
+language, on a 1024×768 and a 1920×1080 screen (`scripts/flutter.sh test`). These tests also run in the ISO
+build, which stops if one fails. Pictures of every page in English, German,
+Japanese and Arabic, light and dark, are made with
+`scripts/flutter.sh test --update-goldens test_screens`.
 
 Known limits:
 
@@ -236,15 +310,15 @@ Known limits:
   Installing next to what is there needs a GPT disk.
 - The ISO is not signed for Secure Boot. Turning Secure Boot off on a machine
   with BitLocker makes Windows ask for the recovery key at its next start.
-- Calamares' summary page does not list the disk plan; the wizard's last page
-  does.
-- Calamares' clock job stores the time in the computer's hardware clock as UTC,
+- The installed system keeps the time in the computer's hardware clock as UTC,
   as Linux expects. Windows expects local time there. After installing next to
   Windows, Windows can show the wrong time until it synchronises its clock. It
   is fixed for good by setting the `RealTimeIsUniversal` value in Windows'
   registry, or by telling Linux to use local time (`timedatectl set-local-rtc 1`).
   The installer does not decide this for the user.
 - No disk encryption and no manual partitioning yet.
+- The translations other than English and German have not been read by native
+  speakers yet.
 - The NVIDIA driver is tested as far as a VM allows: it installs, its kernel
   module is built for the installed kernel, the open-source driver is kept
   from loading, and the system still boots. No NVIDIA card was involved. With
@@ -551,9 +625,8 @@ build/rootfs-overlay/   files copied into the system as they are
 overlay/                Portage repository with our own packages
 build/build.sh          image -> squashfs -> hybrid ISO
 installer/diskguard/    safety rules for the installer
-installer/oboro_installer/  partitioning, boot loader and final verification
-installer/wizard/       disk wizard (GTK 4)
-installer/calamares/    Calamares jobs and configuration
+installer/oboro_installer/  the installer's helper: disks, settings, installation, verification
+installer/app/          the installer's window (Flutter), in 17 languages
 installer/tests/        unit tests
 updater/oboro_updater/  the updater's service: looking, installing, restore points
 updater/gui/            the "Updates" window (GTK 4)
@@ -567,6 +640,8 @@ scroll/tests/           unit tests
 scripts/test-qemu.sh    boot test
 scripts/test-install.sh installation tests against a simulated Windows disk
 scripts/try-installer.sh  the same VM with a window, for trying by hand
+scripts/flutter.sh      Flutter for the installer's window, in the build's container
+scripts/image-data.sh   the live system's locale, keyboard and zone data for the tests
 scripts/test-update.sh  updater tests on an installed system
 scripts/test-pkg.sh     .deb/.rpm installer tests on an installed system
 ```

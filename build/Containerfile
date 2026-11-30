@@ -8,6 +8,56 @@ ARG PORTAGE_TAG=latest
 FROM docker.io/gentoo/portage:${PORTAGE_TAG} AS portage
 
 # ---------------------------------------------------------------------------
+# flutter-sdk: the tools that build the installer's window. Never shipped.
+# Flutter's own build for Linux expects a Debian-like system with clang, so it
+# runs on Debian. What it makes links only against GTK 3, GLib and the C and
+# C++ libraries, which the live system carries in newer versions.
+# scripts/flutter.sh runs the same image for development and tests.
+# The tag and digest are written out here, not in distro.conf, so that
+# Dependabot can propose newer ones (it cannot read build arguments).
+# ---------------------------------------------------------------------------
+FROM docker.io/library/debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS flutter-sdk
+ARG FLUTTER_VERSION
+ARG FLUTTER_SHA256
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates curl git xz-utils unzip file \
+        clang cmake ninja-build pkg-config g++ libgtk-3-dev liblzma-dev \
+    && rm -rf /var/lib/apt/lists/*
+RUN test -n "$FLUTTER_VERSION" && test -n "$FLUTTER_SHA256" \
+    && curl -fL --retry 3 -o /tmp/flutter.tar.xz \
+        "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz" \
+    && echo "${FLUTTER_SHA256}  /tmp/flutter.tar.xz" | sha256sum -c - \
+    && tar -C /opt -xJf /tmp/flutter.tar.xz \
+    && rm /tmp/flutter.tar.xz
+ENV PATH=/opt/flutter/bin:/opt/flutter/bin/cache/dart-sdk/bin:$PATH \
+    PUB_CACHE=/var/cache/pub \
+    FLUTTER_SUPPRESS_ANALYTICS=true \
+    CI=true
+RUN git config --global --add safe.directory '*' \
+    && flutter config --no-analytics --no-cli-animations --enable-linux-desktop \
+        --no-enable-android --no-enable-web --no-enable-ios --no-enable-macos-desktop \
+    && dart --disable-analytics \
+    && flutter precache --linux \
+    && flutter --version
+
+# ---------------------------------------------------------------------------
+# installer-app: the installer's window, built and tested. Its unit and widget
+# tests run here, so an ISO is never built from an app whose tests fail.
+# ---------------------------------------------------------------------------
+FROM flutter-sdk AS installer-app
+COPY installer/app/ /src/
+WORKDIR /src
+RUN --mount=type=cache,target=/var/cache/pub \
+    rm -rf build .dart_tool \
+    && flutter pub get --enforce-lockfile \
+    && flutter analyze --no-fatal-infos \
+    && flutter test \
+    && flutter build linux --release \
+    && mkdir -p /bundle \
+    && cp -a build/linux/x64/release/bundle/. /bundle/
+
+# ---------------------------------------------------------------------------
 # packages: every package of the live system, before any configuration
 # ---------------------------------------------------------------------------
 FROM docker.io/gentoo/stage3:${STAGE3_TAG} AS packages
@@ -71,7 +121,7 @@ RUN flatpak install --system --noninteractive -y flathub \
     && update-desktop-database -q /var/lib/flatpak/exports/share/applications \
     && { gtk-update-icon-cache -q -t -f /var/lib/flatpak/exports/share/icons/hicolor || true; }
 
-# --- installer: Calamares and the tools our disk code calls -------------------
+# --- installer: the tools our disk code calls ----------------------------------
 COPY build/portage/package.use/30-installer /etc/portage/package.use/30-installer
 COPY build/portage/sets/distro-installer /etc/portage/sets/distro-installer
 RUN --mount=type=cache,target=/var/cache/binhost \
@@ -108,6 +158,31 @@ RUN --mount=type=cache,target=/var/cache/binhost \
     --mount=type=cache,target=/var/cache/distfiles \
     MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-containers
 
+# --- fonts: every script of every language the installer offers. Without them
+# Japanese, Chinese, Arabic, Hindi and others show as empty boxes, in the
+# installer's list of languages and in an installed system set to them. -------
+# One package at a time: extracting several large font packages at once
+# deadlocked Portage's binary package reader with xz (both waited on each
+# other for an hour).
+COPY build/portage/package.use/60-fonts /etc/portage/package.use/60-fonts
+COPY build/portage/sets/distro-fonts /etc/portage/sets/distro-fonts
+RUN --mount=type=cache,target=/var/cache/binhost \
+    --mount=type=cache,target=/var/cache/distfiles \
+    MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --jobs=1 --load-average=${JOBS} @distro-fonts
+
+# --- input methods: IBus engines for Japanese, Chinese and Korean, whose
+# characters no keyboard layout types. The installer sets the one of the
+# language up for the first user; GNOME Shell starts IBus with it. -----------
+COPY build/portage/sets/distro-input-methods /etc/portage/sets/distro-input-methods
+COPY build/rootfs-overlay/usr/libexec/distro/ibus-engines /usr/libexec/distro/ibus-engines
+RUN --mount=type=cache,target=/var/cache/binhost \
+    --mount=type=cache,target=/var/cache/distfiles \
+    MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-input-methods \
+    && bash /usr/libexec/distro/ibus-engines > /tmp/engines \
+    && for engine in anthy libpinyin libbopomofo hangul; do \
+        grep -qx "$engine" /tmp/engines || { echo "IBus engine $engine is missing" >&2; exit 1; }; done \
+    && rm /tmp/engines
+
 # --- audio: ALSA's own tools. alsactl sets a sound card up when it appears
 # (the switches and levels its profile asks for, such as a laptop's built-in
 # microphones) and keeps the mixer across reboots; alsamixer and aplay are for
@@ -122,6 +197,8 @@ RUN --mount=type=cache,target=/var/cache/binhost \
 # rootfs: exactly what ends up in the squashfs of the ISO
 # ---------------------------------------------------------------------------
 FROM system AS rootfs
+# The installer's window, built and tested in its own stage.
+COPY --from=installer-app /bundle/ /usr/lib/oboro-installer/app/
 # Two steps for all of it: a build step costs about two minutes on an image
 # this big, whatever it does, so our files are not copied one COPY line at a
 # time. The COPY is what makes a changed file rebuild the step; a bind mount
