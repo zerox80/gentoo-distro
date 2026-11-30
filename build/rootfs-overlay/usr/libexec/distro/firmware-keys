@@ -1,0 +1,12 @@
+#!/bin/bash
+# Prints short fingerprints of the Secure Boot keys in the firmware's
+# variables (PK, KEK, db, dbx), on one line. Windows is started against these
+# keys, so the VM tests check that an installation leaves them as they were.
+for v in PK KEK db dbx; do
+    f=$(ls /sys/firmware/efi/efivars/"$v"-8be4df61-* /sys/firmware/efi/efivars/"$v"-d719b2cb-* 2>/dev/null | head -n1)
+    if [ -n "$f" ]; then
+        printf '%s:%s ' "$v" "$(sha256sum "$f" | cut -c1-12)"
+    else
+        printf '%s:none ' "$v"
+    fi
+done | xargs

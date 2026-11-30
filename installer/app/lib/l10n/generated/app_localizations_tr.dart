@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -15,15 +14,13 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get sidebarSafe =>
-      'Son sayfada onaylayana kadar disklerinizde hiçbir şey değişmez.';
+  String get sidebarSafe => 'Son sayfada onaylayana kadar disklerinizde hiçbir şey değişmez.';
 
   @override
   String get tryLive => 'Canlı sistemi dene';
 
   @override
-  String get tryLiveHint =>
-      'Şimdiye kadar seçtikleriniz korunur. Rıhtımdaki kurulum programı sizi geri getirir.';
+  String get tryLiveHint => 'Şimdiye kadar seçtikleriniz korunur. Rıhtımdaki kurulum programı sizi geri getirir.';
 
   @override
   String get stepLanguage => 'Dil';
@@ -74,15 +71,13 @@ class AppLocalizationsTr extends AppLocalizations {
   String get alreadyRunningTitle => 'Kurulum programı zaten çalışıyor';
 
   @override
-  String get alreadyRunningBody =>
-      'Başka bir pencerede bir kurulum sürüyor. İkinci bir kurulum programı onu bozacağı için başlatılmadı. O pencereyi bulamıyorsanız birkaç dakika bekleyin; hiçbir şey değişmezse bilgisayarı yeniden başlatın.';
+  String get alreadyRunningBody => 'Başka bir pencerede bir kurulum sürüyor. İkinci bir kurulum programı onu bozacağı için başlatılmadı. O pencereyi bulamıyorsanız birkaç dakika bekleyin; hiçbir şey değişmezse bilgisayarı yeniden başlatın.';
 
   @override
   String get helperFailedTitle => 'Kurulum programı başlatılamadı';
 
   @override
-  String get helperFailedBody =>
-      'Kurulum programının disklerle çalışan bölümü yanıt vermedi. Bu bilgisayarda hiçbir şey değiştirilmedi.';
+  String get helperFailedBody => 'Kurulum programının disklerle çalışan bölümü yanıt vermedi. Bu bilgisayarda hiçbir şey değiştirilmedi.';
 
   @override
   String welcomeTitle(String distro) {
@@ -90,8 +85,7 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get welcomeSubtitle =>
-      'Dilinizi seçin. Bu dil hem kurulum programında hem de kurulan sistemde kullanılır.';
+  String get welcomeSubtitle => 'Dilinizi seçin. Bu dil hem kurulum programında hem de kurulan sistemde kullanılır.';
 
   @override
   String get languageSearchHint => 'Dil ara';
@@ -110,8 +104,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get keyboardTitle => 'Klavye Düzeni';
 
   @override
-  String get keyboardSubtitle =>
-      'Klavyenizin düzenini seçin. Hemen etkin olur, aşağıda deneyebilirsiniz.';
+  String get keyboardSubtitle => 'Klavyenizin düzenini seçin. Hemen etkin olur, aşağıda deneyebilirsiniz.';
 
   @override
   String get keyboardSearchHint => 'Klavye düzeni ara';
@@ -142,8 +135,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get timezoneTitle => 'Saat Dilimi';
 
   @override
-  String get timezoneSubtitle =>
-      'Saatin doğru zamanı göstermesi için nerede olduğunuzu seçin.';
+  String get timezoneSubtitle => 'Saatin doğru zamanı göstermesi için nerede olduğunuzu seçin.';
 
   @override
   String get timezoneSearchHint => 'Şehir ve ülke ara';
@@ -215,8 +207,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get choiceIsolatedTitle => 'Bu harici diski kullan';
 
   @override
-  String get choiceIsolatedDetail =>
-      'Sistem ve önyükleyicisi yalnızca bu diske gider. Bu bilgisayarın içindeki diskler ve ürün yazılımı ayarları değişmez; disk başka bilgisayarlarda da açılır.';
+  String get choiceIsolatedDetail => 'Sistem ve önyükleyicisi yalnızca bu diske gider. Bu bilgisayarın içindeki diskler ve ürün yazılımı ayarları değişmez; disk başka bilgisayarlarda da açılır.';
 
   @override
   String get choiceFreeSpaceTitle => 'Mevcut olanın yanına kur';
@@ -301,29 +292,25 @@ class AppLocalizationsTr extends AppLocalizations {
   String get softwareTitle => 'Ek Yazılımlar';
 
   @override
-  String get softwareSubtitle =>
-      'İnternet bağlantısı olmadan bu ortamdan kurulur. Bu bileşenler açık kaynak değildir ya da patentlerle korunur.';
+  String get softwareSubtitle => 'İnternet bağlantısı olmadan bu ortamdan kurulur. Bu bileşenler açık kaynak değildir ya da patentlerle korunur.';
 
   @override
   String get extraMultimediaTitle => 'Ek ortam biçimleri';
 
   @override
-  String get extraMultimediaBody =>
-      'Yerleşik video oynatıcıda H.264, H.265 ve patentli diğer video biçimlerini oynatır, RAR arşivlerini açar. Bu biçimlerin lisanssız kullanılıp kullanılamayacağı yaşadığınız yere bağlıdır.';
+  String get extraMultimediaBody => 'Yerleşik video oynatıcıda H.264, H.265 ve patentli diğer video biçimlerini oynatır, RAR arşivlerini açar. Bu biçimlerin lisanssız kullanılıp kullanılamayacağı yaşadığınız yere bağlıdır.';
 
   @override
   String get extraNvidiaCurrentTitle => 'NVIDIA grafik sürücüsü';
 
   @override
-  String get extraNvidiaCurrentBody =>
-      'NVIDIA’nın kendi sürücüsü. Açık kaynak değildir.';
+  String get extraNvidiaCurrentBody => 'NVIDIA’nın kendi sürücüsü. Açık kaynak değildir.';
 
   @override
   String get extraNvidia580Title => 'NVIDIA grafik sürücüsü (580 serisi)';
 
   @override
-  String get extraNvidia580Body =>
-      'Bu eski grafik kartını destekleyen son serideki NVIDIA sürücüsü. Açık kaynak değildir.';
+  String get extraNvidia580Body => 'Bu eski grafik kartını destekleyen son serideki NVIDIA sürücüsü. Açık kaynak değildir.';
 
   @override
   String driverDetected(String device) {
@@ -352,8 +339,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get accountTitle => 'Hesabınız';
 
   @override
-  String get accountSubtitle =>
-      'Bu hesap bir yöneticidir: kendi parolasıyla onaylayarak yazılım kurabilir ve ayarları değiştirebilir.';
+  String get accountSubtitle => 'Bu hesap bir yöneticidir: kendi parolasıyla onaylayarak yazılım kurabilir ve ayarları değiştirebilir.';
 
   @override
   String get fullNameLabel => 'Ad soyad';
@@ -395,8 +381,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get passwordStrong => 'Güçlü';
 
   @override
-  String get passwordWeakHint =>
-      'Daha uzun ya da rakam ve simge içeren bir parolayı tahmin etmek daha zordur.';
+  String get passwordWeakHint => 'Daha uzun ya da rakam ve simge içeren bir parolayı tahmin etmek daha zordur.';
 
   @override
   String get capsLockOn => 'Caps Lock açık.';
@@ -410,23 +395,19 @@ class AppLocalizationsTr extends AppLocalizations {
   String get autologinLabel => 'Otomatik oturum aç';
 
   @override
-  String get autologinHelp =>
-      'Masaüstünü parola sormadan başlatır. Bu bilgisayara erişen herkes onu kullanabilir.';
+  String get autologinHelp => 'Masaüstünü parola sormadan başlatır. Bu bilgisayara erişen herkes onu kullanabilir.';
 
   @override
   String get errorUsernameEmpty => 'Bir kullanıcı adı girin.';
 
   @override
-  String get errorUsernameInvalid =>
-      'Küçük harfle başlayın; yalnızca küçük harf, rakam, “-” ve “_” kullanın, en fazla 32.';
+  String get errorUsernameInvalid => 'Küçük harfle başlayın; yalnızca küçük harf, rakam, “-” ve “_” kullanın, en fazla 32.';
 
   @override
-  String get errorUsernameTaken =>
-      'Bu ad sistem tarafından zaten kullanılıyor. Başka bir ad seçin.';
+  String get errorUsernameTaken => 'Bu ad sistem tarafından zaten kullanılıyor. Başka bir ad seçin.';
 
   @override
-  String get errorHostnameInvalid =>
-      'Küçük harf, rakam ve “-” kullanın, en fazla 63; başta ya da sonda “-” olmasın.';
+  String get errorHostnameInvalid => 'Küçük harf, rakam ve “-” kullanın, en fazla 63; başta ya da sonda “-” olmasın.';
 
   @override
   String get errorFullnameInvalid => 'Ad soyad “:” ya da “,” içeremez.';
@@ -441,8 +422,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get summaryTitle => 'Kuruluma Hazır';
 
   @override
-  String get summarySubtitle =>
-      'Her şeyi bir kez daha gözden geçirin. Henüz hiçbir şey değiştirilmedi.';
+  String get summarySubtitle => 'Her şeyi bir kez daha gözden geçirin. Henüz hiçbir şey değiştirilmedi.';
 
   @override
   String get summaryRegion => 'Dil ve bölge';
@@ -495,8 +475,7 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get untouchedFirmware =>
-      'Bu bilgisayarın ürün yazılımındaki önyükleme girdileri: değişmez';
+  String get untouchedFirmware => 'Bu bilgisayarın ürün yazılımındaki önyükleme girdileri: değişmez';
 
   @override
   String untouchedPartitions(String partitions) {
@@ -515,12 +494,10 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get confirmWindowsThisDisk =>
-      'Bu, bu diskteki Windows kurulumunu siler';
+  String get confirmWindowsThisDisk => 'Bu, bu diskteki Windows kurulumunu siler';
 
   @override
-  String get confirmWindowsBootFiles =>
-      'Bu diskte, başka bir diskteki Windows’un açılabileceği bir EFI sistem bölümü var. Silinmesi o Windows’un açılmasını engelleyebilir';
+  String get confirmWindowsBootFiles => 'Bu diskte, başka bir diskteki Windows’un açılabileceği bir EFI sistem bölümü var. Silinmesi o Windows’un açılmasını engelleyebilir';
 
   @override
   String confirmPartition(String partition) {
@@ -528,15 +505,13 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get confirmRecoveryKey =>
-      'Windows için BitLocker kurtarma anahtarım elimin altında';
+  String get confirmRecoveryKey => 'Windows için BitLocker kurtarma anahtarım elimin altında';
 
   @override
   String get notesTitle => 'Bilmekte yarar var';
 
   @override
-  String get noteBitlockerPresent =>
-      'BitLocker kurtarma anahtarınızı yakınınızda tutun. Güvenli Önyükleme gibi ürün yazılımı ayarları değiştiğinde Windows bunu ister.';
+  String get noteBitlockerPresent => 'BitLocker kurtarma anahtarınızı yakınınızda tutun. Güvenli Önyükleme gibi ürün yazılımı ayarları değiştiğinde Windows bunu ister.';
 
   @override
   String noteBitlockerNoChainload(String distro) {
@@ -544,31 +519,25 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get noteBitlockerKeyUnconfirmed =>
-      'BitLocker kurtarma anahtarınız olduğunu onaylayın.';
+  String get noteBitlockerKeyUnconfirmed => 'BitLocker kurtarma anahtarınız olduğunu onaylayın.';
 
   @override
   String get noteEraseNotConfirmed => 'Bu diskin silinebileceğini onaylayın.';
 
   @override
-  String get noteWindowsWouldBeDestroyed =>
-      'Bu diskteki Windows’un silinebileceğini onaylayın.';
+  String get noteWindowsWouldBeDestroyed => 'Bu diskteki Windows’un silinebileceğini onaylayın.';
 
   @override
-  String get noteWindowsBootAtRisk =>
-      'Başka bir diskteki Windows, bu diskin EFI sistem bölümünden açılıyor olabilir. Bu diski silmek o Windows’un açılmasını engelleyebilir; bunun sorun olmadığını onaylayın.';
+  String get noteWindowsBootAtRisk => 'Başka bir diskteki Windows, bu diskin EFI sistem bölümünden açılıyor olabilir. Bu diski silmek o Windows’un açılmasını engelleyebilir; bunun sorun olmadığını onaylayın.';
 
   @override
-  String get noteTargetMounted =>
-      'Masaüstü bu diski açtı. Herhangi bir şey yazılmadan önce kapatılır.';
+  String get noteTargetMounted => 'Masaüstü bu diski açtı. Herhangi bir şey yazılmadan önce kapatılır.';
 
   @override
-  String get noteBiosDualboot =>
-      'Bu bilgisayarın eski BIOS’uyla Windows’un yanına kurulum yapılamaz.';
+  String get noteBiosDualboot => 'Bu bilgisayarın eski BIOS’uyla Windows’un yanına kurulum yapılamaz.';
 
   @override
-  String get noteTargetChanged =>
-      'Disk artık seçilen disk değil: adını şimdi başka bir sürücü taşıyor. Disklere yeniden bakın.';
+  String get noteTargetChanged => 'Disk artık seçilen disk değil: adını şimdi başka bir sürücü taşıyor. Disklere yeniden bakın.';
 
   @override
   String noteTargetTooSmall(String distro) {
@@ -576,16 +545,13 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get noteTableNotGpt =>
-      'Bu disk MBR bölüm tablosu kullanıyor. Mevcut olanın yanına kurmak GPT gerektirir.';
+  String get noteTableNotGpt => 'Bu disk MBR bölüm tablosu kullanıyor. Mevcut olanın yanına kurmak GPT gerektirir.';
 
   @override
-  String get noteExternalIsolated =>
-      'Harici bir diske yalnızca bu bilgisayarı değiştirmeden, bağımsız olarak kurulum yapılabilir.';
+  String get noteExternalIsolated => 'Harici bir diske yalnızca bu bilgisayarı değiştirmeden, bağımsız olarak kurulum yapılabilir.';
 
   @override
-  String get noteTargetInUse =>
-      'Bu disk çalışan sistem tarafından kullanılıyor.';
+  String get noteTargetInUse => 'Bu disk çalışan sistem tarafından kullanılıyor.';
 
   @override
   String noteOther(String detail) {
@@ -609,8 +575,7 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get installingSubtitle =>
-      'Bu biraz sürer. Bilgisayarı kullanmaya devam edebilirsiniz ama kapatmayın.';
+  String get installingSubtitle => 'Bu biraz sürer. Bilgisayarı kullanmaya devam edebilirsiniz ama kapatmayın.';
 
   @override
   String get phasePrepare => 'Disk hazırlanıyor';
@@ -663,36 +628,31 @@ class AppLocalizationsTr extends AppLocalizations {
   String get slideDockTitle => 'Size ait bir rıhtım';
 
   @override
-  String get slideDockBody =>
-      'GDX Dock sevdiğiniz uygulamaları elinizin altında tutar. Sabitleyin, yeniden sıralayın ya da Uzantılar’dan kapatın.';
+  String get slideDockBody => 'GDX Dock sevdiğiniz uygulamaları elinizin altında tutar. Sabitleyin, yeniden sıralayın ya da Uzantılar’dan kapatın.';
 
   @override
   String get slideFlathubTitle => 'Flathub’dan binlerce uygulama';
 
   @override
-  String get slideFlathubBody =>
-      'Yazılım uygulaması Flathub’dan kurar ve her uygulama kendi korumalı alanında çalışır.';
+  String get slideFlathubBody => 'Yazılım uygulaması Flathub’dan kurar ve her uygulama kendi korumalı alanında çalışır.';
 
   @override
   String get slidePackagesTitle => 'Diğer dağıtımların yazılımları';
 
   @override
-  String get slidePackagesBody =>
-      '.deb ve .rpm dosyalarını açar. Sisteme uymayan, kendi kapsayıcısında çalışır.';
+  String get slidePackagesBody => '.deb ve .rpm dosyalarını açar. Sisteme uymayan, kendi kapsayıcısında çalışır.';
 
   @override
   String get slideUpdatesTitle => 'Geri alınabilen güncellemeler';
 
   @override
-  String get slideUpdatesBody =>
-      'Her güncelleme bir geri yükleme noktasıyla başlar; elektrik kesintisiyle yarıda kalan bir güncelleme kendiliğinden tamamlanır.';
+  String get slideUpdatesBody => 'Her güncelleme bir geri yükleme noktasıyla başlar; elektrik kesintisiyle yarıda kalan bir güncelleme kendiliğinden tamamlanır.';
 
   @override
   String get slideSafetyTitle => 'Var olan için güvenli';
 
   @override
-  String get slideSafetyBody =>
-      'Kurulum sırasında diğer her disk yazmaya karşı korunur ve ardından kurulum programı hepsinin tam olarak önceki gibi olduğunu denetler.';
+  String get slideSafetyBody => 'Kurulum sırasında diğer her disk yazmaya karşı korunur ve ardından kurulum programı hepsinin tam olarak önceki gibi olduğunu denetler.';
 
   @override
   String doneTitle(String distro) {
@@ -700,16 +660,63 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get doneBody =>
-      'Yeni sisteminizi başlatmak için bilgisayarı yeniden başlatın ve kurulum ortamını çıkarın.';
+  String get doneBody => 'Yeni sisteminizi başlatmak için bilgisayarı yeniden başlatın ve kurulum ortamını çıkarın.';
 
   @override
-  String get doneIsolatedBody =>
-      'Kullanmak için bir bilgisayarı bu diskten başlatın: bilgisayarın önyükleme menüsünden bu diski seçin. Bu bilgisayarın içindeki diskler değiştirilmedi.';
+  String get doneIsolatedBody => 'Kullanmak için bir bilgisayarı bu diskten başlatın: bilgisayarın önyükleme menüsünden bu diski seçin. Bu bilgisayarın içindeki diskler değiştirilmedi.';
 
   @override
-  String get doneVerified =>
-      'Her ayar denetlendi ve diğer her disk tam olarak önceki gibi.';
+  String get doneVerified => 'Her ayar denetlendi ve diğer her disk tam olarak önceki gibi.';
+
+  @override
+  String get summarySecureBoot => 'Secure Boot';
+
+  @override
+  String summarySecureBootOn(String distro) {
+    return 'Açık kalır. İlk açılışta, sonda gösterilen bir kodla $distro sistemine bir kez izin verirsiniz.';
+  }
+
+  @override
+  String get secureBootTitle => 'Bir kez, ilk açılışta';
+
+  @override
+  String secureBootQueued(String distro) {
+    return 'Secure Boot açık kalır; Windows da eskisi gibi açılır. İlk açılışta mavi bir ekran, $distro anahtarının kaydedilmesini bir kez ister:';
+  }
+
+  @override
+  String get secureBootStepKey => '“Press any key to perform MOK management” göründüğünde bir tuşa basın.';
+
+  @override
+  String get secureBootStepEnroll => '“Enroll MOK”, ardından “Continue” ve “Yes” seçin.';
+
+  @override
+  String get secureBootStepCode => 'Bu kodu yazıp Enter’a basın:';
+
+  @override
+  String get secureBootStepReboot => '“Reboot” seçin.';
+
+  @override
+  String get secureBootWriteDown => 'Yeniden başlatmadan önce kodu not edin. Kod yalnızca burada gösterilir.';
+
+  @override
+  String get secureBootMissed => 'Bilgisayar bunun yerine “Verification failed” derse Enter’a basın ve “Enroll MOK” ile devam edin.';
+
+  @override
+  String get secureBootFromDisk => 'Secure Boot açık. İlk açılışta bilgisayar “Verification failed” der. Enter’a basın, ardından:';
+
+  @override
+  String secureBootStepFromDisk(String file) {
+    return '“Enroll key from disk”, sonra diski ve $file dosyasını seçin.';
+  }
+
+  @override
+  String get secureBootStepConfirm => '“Continue” ve “Yes”, ardından “Reboot” seçin.';
+
+  @override
+  String secureBootIsolated(String file) {
+    return 'Secure Boot açık bir bilgisayarda bu disk, ilk açılışında anahtarının kaydedilmesini bir kez ister: “Verification failed” sonrasında Enter’a basın, “Enroll key from disk” ve diskin en üstündeki $file dosyasını seçin.';
+  }
 
   @override
   String get restartNow => 'Şimdi Yeniden Başlat';
@@ -726,8 +733,7 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
-  String get failedHelperGone =>
-      'Kurulum programının disklerle çalışan bölümü beklenmedik biçimde durdu.';
+  String get failedHelperGone => 'Kurulum programının disklerle çalışan bölümü beklenmedik biçimde durdu.';
 
   @override
   String get failedDetails => 'Ne oldu';

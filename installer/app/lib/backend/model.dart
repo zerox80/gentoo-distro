@@ -19,6 +19,7 @@ class Hello {
         distroName = _s(j['distro_name']).isEmpty ? 'Oboro OS' : _s(j['distro_name']),
         distroVersion = _s(j['distro_version']),
         firmware = _s(j['firmware']),
+        secureBoot = _b(j['secure_boot']),
         ramBytes = _i(j['ram_bytes']),
         takenNames = _strings(j['taken_names']).toSet(),
         installing = _b(j['installing']);
@@ -27,6 +28,9 @@ class Hello {
   final String distroName;
   final String distroVersion;
   final String firmware;
+
+  /// Whether this computer runs with Secure Boot on. It stays on.
+  final bool secureBoot;
   final int ramBytes;
   final Set<String> takenNames;
   final bool installing;
@@ -407,16 +411,48 @@ class FinishedEvent extends InstallEvent {
         step = _s(j['step']),
         message = _s(j['message']),
         log = _s(j['log']),
-        backupDir = _s(j['backup_dir']);
+        backupDir = _s(j['backup_dir']),
+        secureBoot = j['secure_boot'] is Map ? SecureBootResult.fromJson(_map(j['secure_boot'])) : null;
 
   FinishedEvent.failure(this.step, this.message)
       : ok = false,
         log = '',
-        backupDir = '';
+        backupDir = '',
+        secureBoot = null;
 
   final bool ok;
   final String step;
   final String message;
   final String log;
   final String backupDir;
+
+  /// What the first start asks for, on UEFI; null on BIOS.
+  final SecureBootResult? secureBoot;
+}
+
+/// The key of the installed system and shim's list of keys (MOK). With
+/// Secure Boot on, the person at the computer enrols the key once, at the
+/// first start, in shim's MokManager.
+class SecureBootResult {
+  SecureBootResult.fromJson(Json j)
+      : enabled = _b(j['enabled']),
+        enrolment = _s(j['enrolment']),
+        code = _s(j['code']),
+        keyFile = _s(j['key_file']).isEmpty ? 'ENROLL_THIS_KEY_IN_MOKMANAGER.cer' : _s(j['key_file']);
+
+  final bool enabled;
+
+  /// "queued": MokManager asks at the next start, and wants [code].
+  /// "from-disk": the key is enrolled from the ESP after "Verification failed".
+  /// "none": nothing to do (Secure Boot is off).
+  final String enrolment;
+
+  /// The one-time code MokManager asks for; empty unless queued.
+  final String code;
+
+  /// Where "Enroll key from disk" finds the key on the ESP.
+  final String keyFile;
+
+  bool get queued => enrolment == 'queued' && code.isNotEmpty;
+  bool get fromDisk => enrolment == 'from-disk';
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../backend/model.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../state/installer_state.dart';
 import '../scope.dart';
@@ -150,7 +151,150 @@ class DonePage extends StatelessWidget {
         ),
         OutlinedButton(onPressed: onClose, child: Text(l.keepExploring)),
       ],
-      below: InfoBanner(text: l.doneVerified, kind: BannerKind.success, icon: Icons.verified_user_outlined),
+      below: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (state.finished?.secureBoot case final secure?)
+          if (SecureBootSteps.needed(secure, isolated: isolated)) ...[
+            SecureBootSteps(result: secure, isolated: isolated, distro: state.distroName),
+            const SizedBox(height: 14),
+          ],
+        InfoBanner(text: l.doneVerified, kind: BannerKind.success, icon: Icons.verified_user_outlined),
+      ]),
+    );
+  }
+}
+
+/// What the person at the computer does once, at the first start with Secure
+/// Boot on: enrol the installed system's key in shim's MokManager. Its screens
+/// are the firmware's, in English, so their labels are quoted as they appear.
+class SecureBootSteps extends StatelessWidget {
+  const SecureBootSteps({super.key, required this.result, required this.isolated, required this.distro});
+
+  final SecureBootResult result;
+  final bool isolated;
+  final String distro;
+
+  static bool needed(SecureBootResult result, {required bool isolated}) =>
+      isolated || result.queued || result.fromDisk;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final palette = Palette.of(context);
+    if (isolated) {
+      // Whichever computer it meets first with Secure Boot on.
+      return InfoBanner(text: l.secureBootIsolated(ltr(result.keyFile)), icon: Icons.key_rounded);
+    }
+    final steps = result.queued
+        ? <Widget>[
+            _Step(1, l.secureBootStepKey),
+            _Step(2, l.secureBootStepEnroll),
+            _Step(3, l.secureBootStepCode, below: _Code(result.code)),
+            _Step(4, l.secureBootStepReboot),
+          ]
+        : <Widget>[
+            _Step(1, l.secureBootStepFromDisk(ltr(result.keyFile))),
+            _Step(2, l.secureBootStepConfirm),
+          ];
+    return Card(
+      key: const ValueKey('secure-boot-steps'),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.key_rounded, color: theme.colorScheme.primary),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Semantics(header: true, child: Text(l.secureBootTitle, style: theme.textTheme.titleMedium)),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Text(result.queued ? l.secureBootQueued(distro) : l.secureBootFromDisk),
+          const SizedBox(height: 12),
+          ...steps,
+          if (result.queued) ...[
+            const SizedBox(height: 6),
+            Text(l.secureBootMissed, style: theme.textTheme.bodySmall?.copyWith(color: palette.muted)),
+            const SizedBox(height: 12),
+            InfoBanner(text: l.secureBootWriteDown, kind: BannerKind.warning, icon: Icons.edit_note_rounded),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+class _Step extends StatelessWidget {
+  const _Step(this.number, this.text, {this.below});
+
+  final int number;
+  final String text;
+  final Widget? below;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        ExcludeSemantics(
+          child: Container(
+            width: 26,
+            height: 26,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: theme.colorScheme.primary.withValues(alpha: 0.14), shape: BoxShape.circle),
+            child: Text('$number', style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary)),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(padding: const EdgeInsets.only(top: 3), child: Text(text)),
+            if (below != null) ...[const SizedBox(height: 8), below!],
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// The enrolment code, large, in two groups of four for reading it off the
+/// screen; typed without the gap. A screen reader spells it digit by digit.
+class _Code extends StatelessWidget {
+  const _Code(this.code);
+
+  final String code;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.headlineMedium?.copyWith(
+      fontFamily: 'Adwaita Mono',
+      fontWeight: FontWeight.w600,
+      letterSpacing: 3,
+      color: theme.colorScheme.primary,
+    );
+    final half = code.length ~/ 2;
+    return Semantics(
+      container: true,
+      label: code.split('').join(' '),
+      excludeSemantics: true,
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Container(
+          key: const ValueKey('secure-boot-code'),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: theme.colorScheme.primary.withValues(alpha: 0.4)),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text(code.substring(0, half), style: style),
+            const SizedBox(width: 18),
+            Text(code.substring(half), style: style),
+          ]),
+        ),
+      ),
     );
   }
 }

@@ -1,0 +1,13 @@
+# Built into the signed GRUB, for the live medium and for installed systems.
+# With Secure Boot on GRUB may not load a module from disk; an "insmod" of one
+# that is built in succeeds without loading anything.
+# Disks and file systems
+part_gpt part_msdos fat btrfs ext2 xfs iso9660 ntfs
+search search_fs_uuid search_fs_file search_label
+# What grub.cfg, custom.cfg (restore points) and os-prober's entries call
+normal configfile linux boot chain echo test true sleep loadenv regexp
+cat ls minicmd halt reboot probe smbios keystatus efifwsetup gettext
+gzio zstd
+# Screen and fonts
+all_video video efi_gop video_bochs video_cirrus font gfxterm
+gfxterm_background gfxmenu png jpeg terminal serial

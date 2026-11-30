@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . ./distro.conf
-image=${IMAGE:-localhost/${DISTRO_ID}-rootfs:latest}
+image=${IMAGE:-localhost/${DISTRO_ID}-rootfs:${IMAGE_TAG:-latest}}
 dest=out/image-data
 rm -rf "$dest"
 mkdir -p "$dest"

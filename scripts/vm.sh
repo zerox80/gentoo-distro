@@ -7,17 +7,22 @@ VM_MEMORY=${MEMORY:-4096}
 VM_CPUS=${CPUS:-4}
 VM_PID=""
 
-vm_find_firmware() { # [secure]; sets VM_OVMF_CODE and VM_OVMF_VARS
+vm_find_firmware() { # [secure]; sets VM_OVMF_CODE, VM_OVMF_VARS and VM_OVMF_FORMAT
     # With "secure": a build that enforces Secure Boot, and a variable store
     # that has it switched on with Microsoft's keys enrolled, as a PC is sold.
-    local dir pair pairs="OVMF_CODE.fd:OVMF_VARS.fd OVMF_CODE_4M.fd:OVMF_VARS_4M.fd"
+    # Fedora's 4 MiB builds come first: its 2 MiB ones have no TPM support,
+    # and without the firmware's part Windows sees no TPM.
+    local dir pair format pairs="raw:OVMF_CODE.fd:OVMF_VARS.fd raw:OVMF_CODE_4M.fd:OVMF_VARS_4M.fd"
     [ "${1:-}" != secure ] ||
-        pairs="OVMF_CODE.secboot.fd:OVMF_VARS.secboot.fd OVMF_CODE_4M.ms.fd:OVMF_VARS_4M.ms.fd"
+        pairs="qcow2:OVMF_CODE_4M.secboot.qcow2:OVMF_VARS_4M.secboot.qcow2 raw:OVMF_CODE_4M.ms.fd:OVMF_VARS_4M.ms.fd raw:OVMF_CODE.secboot.fd:OVMF_VARS.secboot.fd"
     for dir in /usr/share/edk2/ovmf /usr/share/OVMF /usr/share/edk2-ovmf/x64 /usr/share/qemu; do
         for pair in $pairs; do
+            format=${pair%%:*}
+            pair=${pair#*:}
             if [ -f "$dir/${pair%%:*}" ] && [ -f "$dir/${pair##*:}" ]; then
                 VM_OVMF_CODE=$dir/${pair%%:*}
                 VM_OVMF_VARS=$dir/${pair##*:}
+                VM_OVMF_FORMAT=$format
                 return 0
             fi
         done
@@ -61,9 +66,11 @@ vm_args() {
         else
             vm_find_firmware || return 1
         fi
+        # The variable store lives in the work directory under one name,
+        # whatever its format.
         [ -f "$work/OVMF_VARS.fd" ] || cp "$VM_OVMF_VARS" "$work/OVMF_VARS.fd"
-        VM_ARGS+=(-drive "if=pflash,format=raw,unit=0,readonly=on,file=$VM_OVMF_CODE"
-                  -drive "if=pflash,format=raw,unit=1,file=$work/OVMF_VARS.fd")
+        VM_ARGS+=(-drive "if=pflash,format=$VM_OVMF_FORMAT,unit=0,readonly=on,file=$VM_OVMF_CODE"
+                  -drive "if=pflash,format=$VM_OVMF_FORMAT,unit=1,file=$work/OVMF_VARS.fd")
     fi
 }
 

@@ -68,8 +68,10 @@ VM_ARGS+=(-name "${DISTRO_ID}-windows-setup"
           -device ide-cd,drive=unattend,bus=ide.1)
 vm_start "$work"
 
-# Windows' DVD only starts after "Press any key to boot from CD or DVD".
-for _ in $(seq 1 60); do
+# Windows' DVD only starts after "Press any key to boot from CD or DVD",
+# which shows for a few seconds. Not longer: the same key would then land
+# on Setup's "Cancel" button.
+for _ in $(seq 1 16); do
     scripts/qmp.py "$work/qmp.sock" send-key '{"keys": [{"type": "qcode", "data": "ret"}]}' >/dev/null 2>&1 || true
     sleep 0.5
 done

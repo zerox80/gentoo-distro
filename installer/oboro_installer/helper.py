@@ -307,6 +307,8 @@ class Helper:
             "distro_name": self.distro_name,
             "distro_version": self.distro_version,
             "firmware": self.firmware.value,
+            # Whether this computer runs with Secure Boot on (UEFI only).
+            "secure_boot": self.firmware is Firmware.UEFI and engine.secure_boot_enabled(),
             "ram_bytes": ram,
             "taken_names": sorted(system.names_in_use(Path("/"))),
             "installing": self.install_thread is not None and self.install_thread.is_alive(),
@@ -390,7 +392,10 @@ class Helper:
                 self.finished = {"ok": True}
                 self.send({"event": "finished", "ok": True,
                            "backup_dir": state.get("backup_dir"),
-                           "extras": state.get("extras_installed", [])})
+                           "extras": state.get("extras_installed", []),
+                           # {"enabled", "enrolment": queued|from-disk|none,
+                           #  "code" when queued}
+                           "secure_boot": state.get("secure_boot")})
             except install.StepFailed as exc:
                 self.finished = {"ok": False}
                 self.send({"event": "finished", "ok": False, "step": exc.step,

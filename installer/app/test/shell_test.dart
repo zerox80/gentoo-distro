@@ -187,6 +187,52 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('with Secure Boot on, the last page shows the code for the first start', (tester) async {
+    final (state, _, clock, _) = await pumpApp(tester);
+    await tester.runAsync(() => toSummary(state, clock, disk: '/dev/nvme0n1', choice: 'free-space'));
+    await tester.pump();
+    // Said before anything is written, too.
+    expect(find.text('Stays on. At the first start you let Oboro OS in once, with a code shown at the end.'),
+        findsOneWidget);
+    await tester.runAsync(() async {
+      for (final c in state.confirmations) {
+        state.setTicked(c.key, true);
+      }
+      await settle();
+    });
+    await tester.pump();
+    clock.pass();
+    await tester.tap(find.byKey(const ValueKey('next')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+    expect(state.phase, Phase.finished);
+    expect(find.byKey(const ValueKey('secure-boot-steps')), findsOneWidget);
+    expect(find.text('4821'), findsOneWidget);
+    expect(find.text('9930'), findsOneWidget);
+    expect(find.text('Choose “Enroll MOK”, then “Continue” and “Yes”.'), findsOneWidget);
+    // A screen reader spells the code.
+    final semantics = tester.ensureSemantics();
+    await tester.pump();
+    expect(find.bySemanticsLabel('4 8 2 1 9 9 3 0'), findsOneWidget);
+    semantics.dispose();
+    await unmount(tester);
+  });
+
+  testWidgets('an external disk says how it is let in on a computer with Secure Boot', (tester) async {
+    final (state, _, clock, _) = await pumpApp(tester);
+    await tester.runAsync(() => toSummary(state, clock));
+    await tester.pump();
+    clock.pass();
+    await tester.tap(find.byKey(const ValueKey('next')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+    expect(state.phase, Phase.finished);
+    expect(find.byKey(const ValueKey('secure-boot-code')), findsNothing);
+    expect(find.textContaining('Enroll key from disk'), findsOneWidget);
+    expect(find.textContaining('ENROLL_THIS_KEY_IN_MOKMANAGER.cer'), findsOneWidget);
+    await unmount(tester);
+  });
+
   testWidgets('choosing German turns the window German and the title with it', (tester) async {
     final (state, _, _, window) = await pumpApp(tester);
     await tester.runAsync(() => state.selectLocale('de_DE.UTF-8'));

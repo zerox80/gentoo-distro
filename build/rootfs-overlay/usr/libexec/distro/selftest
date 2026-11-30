@@ -74,6 +74,56 @@ else
         "no sound card in this machine, sound server: ${server:-not running}"
 fi
 
+# --- Secure Boot --------------------------------------------------------------
+# For the tests that start the VM the way PCs are sold, with Secure Boot on
+# (credential distro.secureboot): it is still on, Microsoft's keys in the
+# firmware are untouched (the harness passes the fingerprints the live system
+# saw, for the installed one to compare), and on an installed system this
+# computer's key is enrolled and signs the kernel that runs.
+expect_sb=$(cat /run/credentials/@system/distro.secureboot 2>/dev/null)
+if [ -n "$expect_sb" ]; then
+    sb_state=$(mokutil --sb-state 2>/dev/null | head -n1)
+    check "secure boot" "$([ "$sb_state" = "SecureBoot enabled" ] && echo ok || echo fail)" \
+        "${sb_state:-mokutil gave no answer}"
+    firmware_keys=$(/usr/libexec/distro/firmware-keys)
+    say "INFO firmware keys $firmware_keys"
+    case "$expect_sb" in
+        on) ;;
+        *) check "firmware keys" "$([ "$firmware_keys" = "$expect_sb" ] && echo ok || echo fail)" \
+               "PK, KEK, db and dbx are $([ "$firmware_keys" = "$expect_sb" ] || echo "NOT ")what they were" ;;
+    esac
+    say "INFO module signatures enforced: $(cat /sys/module/module/parameters/sig_enforce 2>/dev/null || echo unknown)"
+    if [ -f /etc/oboro/secureboot/config ]; then
+        status=$(/usr/libexec/distro/secureboot status 2>/dev/null | xargs)
+        say "INFO secureboot $status"
+        check "machine key" "$(echo "$status" | grep -q 'enrolled=yes' && echo ok || echo fail)" \
+            "this computer's key is $(echo "$status" | grep -q 'enrolled=yes' || echo "NOT ")in shim's list"
+        kernel=/boot/kernel-$(uname -r)
+        if sbverify --cert /etc/oboro/secureboot/MOK.crt "$kernel" >/dev/null 2>&1; then
+            check "signed kernel" ok "$kernel is signed with this computer's key"
+        else
+            check "signed kernel" fail "$kernel is not signed with this computer's key"
+        fi
+        # Whether the kernel took the key from shim's list (into its machine
+        # keyring, which it checks modules against: shim says so in
+        # MokListTrustedRT).
+        cn=$(openssl x509 -in /etc/oboro/secureboot/MOK.crt -noout -subject -nameopt multiline | sed -n 's/^ *commonName *= *//p')
+        say "INFO kernel: $(journalctl -k -b --no-pager 2>/dev/null | grep -F "$cn" | sed 's/.*\] //' | head -n2 | xargs)"
+        say "INFO shim lets the kernel trust its keys: $([ -e /sys/firmware/efi/mok-variables/MokListTrustedRT ] && echo yes || echo no)"
+        # A module that did not come with the kernel (the NVIDIA driver):
+        # with Secure Boot on it loads only when signed with a key the kernel
+        # trusts. Without an NVIDIA card it then stops at "No such device".
+        if modinfo nvidia >/dev/null 2>&1; then
+            answer=$(modprobe nvidia 2>&1 | tail -n1)
+            if echo "$answer" | grep -q -i 'key was rejected\|required key not available'; then
+                check "signed modules" fail "nvidia: $answer"
+            else
+                check "signed modules" ok "nvidia is accepted by the kernel (${answer:-loaded})"
+            fi
+        fi
+    fi
+fi
+
 # --- dock -------------------------------------------------------------------
 dock_state() { as_user gnome-extensions info "$dock" 2>/dev/null | sed -n 's/^ *State: *//p'; }
 dock_active() { [ "$(dock_state)" = ACTIVE ]; }
@@ -303,6 +353,20 @@ for extra in $(cat /var/lib/oboro-installer/extras 2>/dev/null); do
         *) check "extra $extra" fail "no check for this component" ;;
     esac
 done
+
+# --- the next start ------------------------------------------------------------
+# For the dual boot test (credential distro.bootnext): start the firmware entry
+# with this description once at the next start, the way choosing it in the
+# firmware's boot menu does. It changes no boot entry and not the boot order.
+bootnext=$(cat /run/credentials/@system/distro.bootnext 2>/dev/null)
+if [ -n "$bootnext" ]; then
+    number=$(efibootmgr | sed -n "s/^Boot\([0-9A-Fa-f]\{4\}\)\*\{0,1\} $bootnext\(\t.*\)\{0,1\}\$/\1/p" | head -n1)
+    if [ -n "$number" ] && efibootmgr --bootnext "$number" >/dev/null 2>&1; then
+        say "INFO the next start is Boot$number ($bootnext), once"
+    else
+        check "next start" fail "no firmware entry \"$bootnext\" to start next"
+    fi
+fi
 
 if [ "$failed" = 0 ]; then
     say "PASS all checks"

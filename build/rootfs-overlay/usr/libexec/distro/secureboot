@@ -1,0 +1,244 @@
+#!/bin/bash
+# Secure Boot for an installed system: the boot chain on the EFI system
+# partition, and the signatures that keep it starting through updates.
+#
+# The firmware trusts Microsoft's keys and nothing of ours, and Secure Boot is
+# left on: switching it off makes a BitLocker Windows on the same computer ask
+# for its recovery key. What the firmware starts is shim, signed by Microsoft
+# (sys-boot/shim, Fedora's build). shim trusts the keys in its own list, the
+# Machine Owner Keys, and this computer's key is enrolled there once, at the
+# first start after the installation, by the person at the computer. With that
+# key the computer signs what it builds or updates itself: GRUB, with every
+# module it needs built in (with Secure Boot on it may load no more from
+# disk), and every kernel.
+#
+#   secureboot install --esp=DIR (--id=NAME | --removable)
+#       put shim, MokManager, a signed GRUB and the key to enrol on the ESP
+#       mounted at DIR: under EFI/NAME, or in the removable media path EFI/BOOT,
+#       where shim is BOOTX64.EFI. Makes the key first if there is none. Writes
+#       no firmware variable: the boot entry and the enrolment request are the
+#       installer's (oboro_installer.engine).
+#   secureboot sign-kernel FILE
+#       sign a kernel image with this computer's key, unless it already is.
+#       The kernel-install plugin 91-oboro-secureboot.install calls it.
+#   secureboot sign-modules
+#       sign the kernel modules that did not come with the kernel (the NVIDIA
+#       driver's): with Secure Boot on, the kernel loads no unsigned module.
+#   secureboot refresh
+#       after an update: sign every kernel in /boot, and put a new GRUB or shim
+#       on the ESP when their packages have changed.
+#   secureboot status
+#       what is set up, in key=value lines.
+set -euo pipefail
+
+dir=/etc/oboro/secureboot
+key=$dir/MOK.key
+crt=$dir/MOK.crt
+cer=$dir/MOK.cer
+conf=$dir/config
+share=/usr/share/oboro-secureboot
+shim=/usr/share/shim
+# The name MokManager's file browser shows when the key is enrolled from disk.
+enrol_name=ENROLL_THIS_KEY_IN_MOKMANAGER.cer
+
+die() { echo "secureboot: $*" >&2; exit 1; }
+
+make_key() {
+    [ -f "$key" ] && [ -f "$crt" ] && [ -f "$cer" ] && return 0
+    local name host
+    name=$(. /etc/os-release 2>/dev/null; echo "${NAME:-Linux}")
+    host=$(cat /etc/hostname 2>/dev/null || echo computer)
+    install -d -m 0700 "$dir"
+    # RSA 2048 is what every shim and MokManager reads. Code signing is its
+    # only extended key usage: shim refuses a boot loader signed with a key
+    # that also says "kernel modules" (1.3.6.1.4.1.2312.16.1.2), and the
+    # kernel takes a code signing key for modules as well.
+    (umask 077 && openssl req -new -x509 -newkey rsa:2048 -nodes -sha256 -days 36500 \
+        -subj "/CN=$name Secure Boot key of $host/" \
+        -addext "basicConstraints=critical,CA:FALSE" \
+        -addext "keyUsage=digitalSignature" \
+        -addext "extendedKeyUsage=codeSigning" \
+        -keyout "$key" -out "$crt" 2>/dev/null) || die "the key could not be made"
+    openssl x509 -in "$crt" -outform DER -out "$cer"
+    chmod 0600 "$key"
+}
+
+signed() { # <file>: signed with this computer's key?
+    sbverify --cert "$crt" "$1" >/dev/null 2>&1
+}
+
+sign() { # <file>
+    signed "$1" && return 0
+    sbsign --key "$key" --cert "$crt" --output "$1.signed" "$1" >/dev/null ||
+        { rm -f "$1.signed"; die "$1 could not be signed"; }
+    mv -f "$1.signed" "$1"
+    signed "$1" || die "$1 does not verify after signing"
+}
+
+grub_version() {
+    grub-install --version | awk '{print $NF}'
+}
+
+sbat_csv() { # GRUB's SBAT metadata: which generation of security fixes it carries
+    sed "s/@GRUB_VERSION@/$(grub_version)/g" "$share/sbat.csv.in"
+}
+
+grub_modules() {
+    grep -v -E '^[[:space:]]*(#|$)' "$share/grub-modules" | tr '\n' ' '
+}
+
+install_chain() { # <esp> <id or empty for removable>
+    local esp=$1 id=$2 out loader sbat
+    [ -d "$esp" ] || die "$esp is not a directory"
+    mountpoint -q "$esp" || die "no EFI system partition is mounted at $esp"
+    [ -f "$shim/BOOTX64.EFI" ] && [ -f "$shim/mmx64.efi" ] || die "shim is not installed (sys-boot/shim)"
+    make_key
+    sbat=$(mktemp)
+    trap 'rm -f "$sbat"' RETURN
+    sbat_csv > "$sbat"
+    local args=(--target=x86_64-efi "--efi-directory=$esp" --boot-directory=/boot --no-nvram
+                "--modules=$(grub_modules)" "--sbat=$sbat")
+    if [ -n "$id" ]; then
+        out=$esp/EFI/$id
+        loader=shimx64.efi
+        grub-install "${args[@]}" "--bootloader-id=$id"
+    else
+        out=$esp/EFI/BOOT
+        loader=BOOTX64.EFI
+        grub-install "${args[@]}" --removable
+        # grub-install put GRUB where the firmware looks; shim goes there and
+        # starts GRUB under the name it looks for.
+        mv -f "$out/BOOTX64.EFI" "$out/grubx64.efi"
+    fi
+    [ -f "$out/grubx64.efi" ] || die "grub-install made no $out/grubx64.efi"
+    sign "$out/grubx64.efi"
+    cp "$shim/BOOTX64.EFI" "$out/$loader.new" && mv -f "$out/$loader.new" "$out/$loader"
+    cp "$shim/mmx64.efi" "$out/mmx64.efi.new" && mv -f "$out/mmx64.efi.new" "$out/mmx64.efi"
+    # Never a fallback loader: it would write boot entries into the firmware.
+    rm -f "$out/fbx64.efi"
+    cp "$cer" "$out/$enrol_name"
+    # On a disk of its own the key also lies at the top of the ESP, where it is
+    # found first in MokManager's "Enroll key from disk".
+    [ -n "$id" ] || cp "$cer" "$esp/$enrol_name"
+    cat > "$conf" <<EOF
+# Written by "secureboot install"; read by "secureboot refresh".
+ESP=$esp
+ID=$id
+LOADER=$out/$loader
+GRUB_VERSION=$(grub_version)
+SHIM=$(sha256sum "$shim/BOOTX64.EFI" | cut -d' ' -f1)
+EOF
+    sign_kernels
+    sign_modules
+    portage_signs_modules
+}
+
+sign_kernels() {
+    local kernel
+    for kernel in /boot/kernel-* /boot/vmlinuz-*; do
+        [ -f "$kernel" ] || continue
+        sign "$kernel"
+    done
+}
+
+# Modules built apart from the kernel: Portage puts them under video/ and
+# extra/ (linux-mod-r1). The kernel's own are signed by Gentoo's build and
+# trusted through the kernel's built-in key.
+sign_modules() {
+    local module signer
+    for module in /lib/modules/*/video/*.ko /lib/modules/*/extra/*.ko /lib/modules/*/misc/*.ko; do
+        [ -f "$module" ] || continue
+        signer=$(modinfo -F signer "$module" 2>/dev/null || true)
+        [ "$signer" = "$(key_name)" ] && continue
+        local version
+        version=$(basename "$(dirname "$(dirname "$module")")")
+        local tool=/usr/src/linux-$version/scripts/sign-file
+        [ -x "$tool" ] || tool=$(ls /usr/src/linux*/scripts/sign-file 2>/dev/null | head -n1)
+        [ -x "$tool" ] || die "no sign-file to sign $module with"
+        "$tool" sha256 "$key" "$crt" "$module" || die "$module could not be signed"
+    done
+}
+
+key_name() {
+    openssl x509 -in "$crt" -noout -subject -nameopt multiline 2>/dev/null |
+        sed -n 's/^ *commonName *= *//p'
+}
+
+# Modules Portage builds later (the NVIDIA driver, for every new kernel) are
+# signed by Portage itself, with the same key.
+portage_signs_modules() {
+    local conf=/etc/portage/make.conf marker="# --- Secure Boot, written by /usr/libexec/distro/secureboot ---"
+    if [ -f "$conf" ] && ! grep -qF "$marker" "$conf"; then
+        printf '\n%s\nMODULES_SIGN_KEY="%s"\nMODULES_SIGN_CERT="%s"\n' "$marker" "$key" "$crt" >> "$conf"
+    fi
+    install -d /etc/portage/package.use
+    echo "x11-drivers/nvidia-drivers modules-sign" > /etc/portage/package.use/90-secureboot
+}
+
+refresh() {
+    [ -f "$conf" ] || exit 0
+    local ESP ID LOADER GRUB_VERSION SHIM
+    # shellcheck disable=SC1090
+    . "$conf"
+    sign_kernels
+    sign_modules
+    if [ "$GRUB_VERSION" != "$(grub_version)" ] ||
+       [ "$SHIM" != "$(sha256sum "$shim/BOOTX64.EFI" | cut -d' ' -f1)" ]; then
+        if mountpoint -q "$ESP"; then
+            install_chain "$ESP" "$ID"
+        else
+            echo "secureboot: $ESP is not mounted; GRUB and shim are renewed next time" >&2
+        fi
+    fi
+}
+
+status() {
+    local state=off
+    [ -f "$conf" ] && state=installed
+    echo "state=$state"
+    [ -f "$conf" ] || return 0
+    grep -E '^(ESP|ID|LOADER|GRUB_VERSION)=' "$conf"
+    echo "key=$(openssl x509 -in "$crt" -noout -subject 2>/dev/null | sed 's/^subject=//')"
+    echo "firmware=$(mokutil --sb-state 2>/dev/null | head -n1 || echo unknown)"
+    # mokutil answers on standard error, and not with its exit code.
+    local answer
+    answer=$(mokutil --test-key "$cer" 2>&1 || true)
+    case "$answer" in
+        *"already enrolled"*) echo "enrolled=yes" ;;
+        *"enrollment request"*) echo "enrolled=requested" ;;
+        *) echo "enrolled=no" ;;
+    esac
+}
+
+command=${1:-}
+shift || true
+case "$command" in
+    install)
+        esp="" id="" removable=0
+        for arg in "$@"; do
+            case "$arg" in
+                --esp=*) esp=${arg#--esp=} ;;
+                --id=*) id=${arg#--id=} ;;
+                --removable) removable=1 ;;
+                *) die "unknown option $arg" ;;
+            esac
+        done
+        [ -n "$esp" ] || die "install needs --esp=DIR"
+        [ "$removable" = 1 ] && [ -n "$id" ] && die "--id and --removable exclude each other"
+        [ "$removable" = 1 ] || [ -n "$id" ] || die "install needs --id=NAME or --removable"
+        case "$id" in */*|BOOT|boot|Microsoft|microsoft) die "EFI/$id is not a directory of our own" ;; esac
+        install_chain "$esp" "$id"
+        ;;
+    sign-kernel)
+        [ -n "${1:-}" ] || die "sign-kernel needs a file"
+        [ -f "$conf" ] || exit 0          # not set up: nothing to keep signed
+        sign "$1"
+        ;;
+    sign-modules)
+        [ -f "$conf" ] || exit 0
+        sign_modules
+        ;;
+    refresh) refresh ;;
+    status) status ;;
+    *) sed -n '2,35p' "$0" >&2; exit 2 ;;
+esac

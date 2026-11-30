@@ -642,3 +642,30 @@ def test_the_window_source_is_valid_python():
     from pathlib import Path
     source = Path(__file__).resolve().parent.parent / "gui" / "oboro_update.py"
     compile(source.read_text(), str(source), "exec")
+
+
+# --- Secure Boot ---------------------------------------------------------------
+
+def test_with_secure_boot_set_up_the_signatures_are_renewed_after_installing(machine, paths):
+    service.SECUREBOOT_CONFIG.parent.mkdir(parents=True)
+    service.SECUREBOOT_CONFIG.write_text("ESP=/boot/efi\n")
+    machine.pretend = NOTHING
+    status = updater(machine).apply()
+    assert status["phase"] == "done"
+    refresh, = machine.ran("secureboot refresh")
+    assert machine.calls.index(refresh) > machine.calls.index(machine.ran("emerge --keep-going")[0])
+
+
+def test_without_secure_boot_nothing_is_signed(machine):
+    machine.pretend = NOTHING
+    updater(machine).apply()
+    assert not machine.ran("secureboot")
+
+
+def test_signatures_that_cannot_be_renewed_are_named(machine, paths):
+    service.SECUREBOOT_CONFIG.parent.mkdir(parents=True)
+    service.SECUREBOOT_CONFIG.write_text("ESP=/boot/efi\n")
+    machine.results["secureboot refresh"] = (1, "secureboot: /boot/kernel-x could not be signed\n")
+    machine.pretend = NOTHING
+    status = updater(machine).apply()
+    assert "Secure Boot signatures" in status["failed_packages"]

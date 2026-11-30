@@ -4,6 +4,7 @@
 #   /extras       the extras image (optional software as binary packages)
 #   /out          output directory on the host
 #   /distro.conf  the distro identity
+#   /secureboot   the key the ISO's boot chain is signed with (db.key, db.crt)
 set -euo pipefail
 
 . /distro.conf
@@ -82,9 +83,87 @@ menuentry "$DISTRO_NAME $DISTRO_VERSION (Live, boot messages on serial console)"
 }
 EOF
 
+# --- Secure Boot -------------------------------------------------------------
+# Secure Boot stays on: switching it off makes a BitLocker Windows on the same
+# computer ask for its recovery key. The firmware starts shim, which Microsoft
+# signed; shim starts a GRUB signed with the key in /secureboot (see
+# build.sh), and GRUB has shim check the kernel, signed with the same key.
+# A computer meets that key once: shim says "Verification failed", MokManager
+# opens, and "Enroll key from disk" finds the key at the top of the boot image
+# as ENROLL_THIS_KEY_IN_MOKMANAGER.cer. With Secure Boot off, shim starts
+# GRUB without asking.
+sb=/secureboot
+[ -f "$sb/db.key" ] && [ -f "$sb/db.crt" ] ||
+    { echo "no Secure Boot key in $sb (build.sh makes one)" >&2; exit 1; }
+share=$root/usr/share/oboro-secureboot
+shim=$root/usr/share/shim
+enrol=ENROLL_THIS_KEY_IN_MOKMANAGER.cer
+[ -f "$shim/BOOTX64.EFI" ] && [ -f "$shim/mmx64.efi" ] || { echo "shim is not in the rootfs" >&2; exit 1; }
+
+# The signed GRUB loads no module from disk, so it carries every one it
+# needs, and finds the medium it was started from by a file only this build
+# has. Its SBAT data says which generation of GRUB's security fixes it has.
+id_file=boot/grub/${DISTRO_ID}-$(date -u +%Y%m%d%H%M%S)-$(od -An -N4 -tx4 /dev/urandom | tr -d ' ').id
+: > "$iso/$id_file"
+cat > "$work/grub-early.cfg" <<EOF
+search --no-floppy --set=root --file /$id_file
+set prefix=(\$root)/boot/grub
+EOF
+sed "s/@GRUB_VERSION@/$(grub-mkimage --version | awk '{print $NF}')/g" "$share/sbat.csv.in" > "$work/sbat.csv"
+# shellcheck disable=SC2046 # one module per word
+grub-mkimage -O x86_64-efi -o "$work/grubx64.efi" -p /boot/grub -c "$work/grub-early.cfg" \
+    --sbat "$work/sbat.csv" $(grep -v -E '^[[:space:]]*(#|$)' "$share/grub-modules")
+sign() { # <in> <out>
+    sbsign --key "$sb/db.key" --cert "$sb/db.crt" --output "$2" "$1" >/dev/null
+    sbverify --cert "$sb/db.crt" "$2" >/dev/null 2>&1 || { echo "$2 does not verify" >&2; exit 1; }
+}
+sign "$work/grubx64.efi" "$work/grubx64.signed.efi"
+sign "$iso/boot/vmlinuz" "$work/vmlinuz.signed"
+mv "$work/vmlinuz.signed" "$iso/boot/vmlinuz"
+openssl x509 -in "$sb/db.crt" -outform DER -out "$work/$enrol"
+cp "$work/$enrol" "$iso/$enrol"
+
+# The EFI boot image, FAT, which the firmware reads from a DVD (El Torito)
+# and from a USB stick (a partition of its own). There is no fallback loader
+# in it: that would write boot entries into the firmware.
+mkfs.vfat -C -n OBORO_BOOT "$work/efiboot.img" 16384 >/dev/null
+mmd -i "$work/efiboot.img" ::/EFI ::/EFI/BOOT
+mcopy -i "$work/efiboot.img" "$shim/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
+mcopy -i "$work/efiboot.img" "$shim/mmx64.efi" ::/EFI/BOOT/mmx64.efi
+mcopy -i "$work/efiboot.img" "$work/grubx64.signed.efi" ::/EFI/BOOT/grubx64.efi
+mcopy -i "$work/efiboot.img" "$work/$enrol" "::/$enrol"
+
+# grub-mkrescue builds the rest, as before: the BIOS boot code, the hybrid
+# layout for DVD and USB stick. Its own EFI boot image starts an unsigned
+# GRUB; xorriso is called through this wrapper, which swaps that image for
+# ours just before the ISO is written.
+# Every other call (grub-mkrescue first asks xorriso what it can do) passes
+# through; the check after the build is what proves the swap.
+cat > "$work/xorriso" <<'EOF'
+#!/bin/bash
+for arg in "$@"; do
+    if [ -f "$arg/efi.img" ]; then
+        cp "$EFIBOOT_IMG" "$arg/efi.img"
+        rm -rf "$arg/efi"
+    fi
+done
+exec xorriso "$@"
+EOF
+chmod +x "$work/xorriso"
+
 # Hybrid image: boots from DVD and USB stick, on UEFI and legacy BIOS.
 # ISO level 3 allows the squashfs to grow beyond 4 GiB.
-grub-mkrescue -o "$iso_file" "$iso" -volid "$ISO_LABEL" -iso-level 3
+EFIBOOT_IMG=$work/efiboot.img grub-mkrescue --xorriso="$work/xorriso" \
+    -o "$iso_file" "$iso" -volid "$ISO_LABEL" -iso-level 3
+
+# What the firmware will find: shim, MokManager, the signed GRUB and the key.
+xorriso -osirrox on -indev "$iso_file" -extract /efi.img "$work/check.img" >/dev/null 2>&1
+mcopy -n -i "$work/check.img" ::/EFI/BOOT/BOOTX64.EFI ::/EFI/BOOT/grubx64.efi "$work/" 2>/dev/null ||
+    { echo "the ISO's EFI boot image has no shim and GRUB" >&2; exit 1; }
+cmp -s "$work/BOOTX64.EFI" "$shim/BOOTX64.EFI" || { echo "the ISO does not start shim" >&2; exit 1; }
+sbverify --cert "$sb/db.crt" "$work/grubx64.efi" >/dev/null 2>&1 ||
+    { echo "the ISO's GRUB is not signed with the build's key" >&2; exit 1; }
+mdir -i "$work/check.img" "::/$enrol" >/dev/null || { echo "the key to enrol is missing" >&2; exit 1; }
 
 rm -rf "$work"
 (cd /out && sha256sum "$(basename "$iso_file")" > "$(basename "$iso_file").sha256")

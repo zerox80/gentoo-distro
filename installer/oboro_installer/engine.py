@@ -6,7 +6,9 @@ The order is fixed and every stage re-checks the rules in ``diskguard``:
                  survive, partition, format, mount the target
     mount_api    make the target usable as a chroot (after the system is copied)
     extras       add optional software from the installation medium
-    bootloader   write fstab, install and configure GRUB
+    bootloader   write fstab, install the boot chain (shim and a signed GRUB
+                 on UEFI), add the boot entry, ask shim to enrol this
+                 computer's key, configure GRUB
     finish       unmount, verify that protected partitions and firmware boot
                  entries are what they were, remove the write blocks
 
@@ -42,6 +44,7 @@ from diskguard import (
 from diskguard.policy import ProtectionPlan
 
 from .layout import Labels, Layout, plan_layout
+from .system import hash_password
 
 STATE_DIR = Path("/run/oboro-installer")
 REQUEST_FILE = STATE_DIR / "request.json"
@@ -53,6 +56,21 @@ TARGET = Path("/mnt/oboro-target")
 EXTRAS_SOURCE = Path("/run/initramfs/live/oboro-extras")
 BOOTLOADER_ID = "oboro"
 BTRFS_OPTIONS = "noatime,compress=zstd:1"
+# Secure Boot. The firmware's own variables say whether it is on.
+EFIVARS = Path("/sys/firmware/efi/efivars")
+EFI_GLOBAL_VARIABLE = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+# This computer's key, inside the installed system; made by the secureboot
+# tool (build/rootfs-overlay/usr/libexec/distro/secureboot).
+SECUREBOOT_KEYS = Path("etc/oboro/secureboot")
+# What the key is called on the ESP, for MokManager's "Enroll key from disk".
+ENROL_FILE = "ENROLL_THIS_KEY_IN_MOKMANAGER.cer"
+# MokManager asks for a password before it enrols a key. The installer makes
+# a one-time code and shows it: digits only, because MokManager reads the
+# keyboard through the firmware, which knows nothing but the US layout, and
+# the digit keys are where they are on every layout.
+ENROL_CODE_DIGITS = 8
+# The extended key usage "kernel modules" (shim refuses keys that have it).
+MODULE_SIGNING_ONLY = "1.3.6.1.4.1.2312.16.1.2"
 
 
 class InstallError(Exception):
@@ -197,6 +215,86 @@ def _remove_new_firmware_entry(before: list[str]) -> str:
         return ("The installer may have added a boot entry to this computer's firmware. If the "
                 "computer no longer starts Windows, choose it in the firmware's boot menu.")
     return ""
+
+
+def parse_efi_flag(data: bytes) -> bool:
+    """An EFI variable holding one byte, after its four bytes of attributes."""
+    return len(data) >= 5 and data[4] == 1
+
+
+def secure_boot_enabled(efivars: Path | None = None) -> bool:
+    """Whether this computer was started with Secure Boot enforcing."""
+    efivars = efivars or EFIVARS
+    try:
+        return parse_efi_flag((efivars / f"SecureBoot-{EFI_GLOBAL_VARIABLE}").read_bytes())
+    except OSError:
+        return False
+
+
+def new_enrol_code() -> str:
+    return "".join(secrets.choice("0123456789") for _ in range(ENROL_CODE_DIGITS))
+
+
+def _enrol_key(cert: Path) -> str:
+    """Ask shim to enrol this computer's key at the next start (MokManager
+    shows the request and wants the code). Returns the code; it is in no file
+    and no log, and only its hash ever reaches the firmware."""
+    code = new_enrol_code()
+    hash_file = STATE_DIR / "mok-password"
+    hash_file.touch(mode=0o600)
+    # SHA-512 crypt: MokManager does not know yescrypt.
+    hash_file.write_text(hash_password(code, prefix=b"$6$") + "\n")
+    try:
+        run(["mokutil", "--import", cert, "--hash-file", hash_file])
+    finally:
+        hash_file.unlink(missing_ok=True)
+    return code
+
+
+def _partition_number(device: str) -> int:
+    out = run(["lsblk", "--nodeps", "--noheadings", "--output", "PARTN", device]).strip()
+    if not out.isdigit():
+        raise InstallError(f"the partition number of {device} is unknown")
+    return int(out)
+
+
+def _create_firmware_entry(state: dict, loader: str) -> None:
+    """The boot entry that starts shim from our own directory on the target
+    disk's ESP, first in the boot order, as grub-install would have put its
+    own. The ESP is on the target disk: diskguard's plan has checked that."""
+    run(["efibootmgr", "--create", "--disk", state["target_disk"],
+         "--part", str(_partition_number(state["esp_device"])),
+         "--label", BOOTLOADER_ID, "--loader", loader])
+
+
+def duplicate_entries(verbose_listing: str, order: list[str], partuuid: str, loader: str) -> list[str]:
+    """Entries of ours that start the same file on the same ESP, all but the
+    one that comes first in the boot order (the one just made)."""
+    ours = []
+    for line in verbose_listing.splitlines():
+        entry = _BOOT_ENTRY.match(line)
+        if entry and entry.group(2) == BOOTLOADER_ID and partuuid and partuuid.lower() in line.lower() \
+                and loader.lower() in line.lower():
+            ours.append(entry.group(1).upper())
+    order = [n.upper() for n in order]
+    ours.sort(key=lambda n: order.index(n) if n in order else len(order))
+    return ours[1:]
+
+
+def _drop_duplicate_firmware_entries(state: dict, loader: str) -> None:
+    """An earlier installation onto the same ESP left an entry of ours that
+    starts the very same file; the new one replaces it. Never raises: two
+    entries that start the same system are untidy, not harmful."""
+    try:
+        partuuid = run(["blkid", "-s", "PARTUUID", "-o", "value", state["esp_device"]],
+                       check=False).strip()
+        listing = run(["efibootmgr", "--verbose"], check=False)
+        order = next((l.split(":", 1)[1].strip().split(",") for l in listing.splitlines()
+                      if l.startswith("BootOrder:")), [])
+        for number in duplicate_entries(listing, order, partuuid, loader):
+            run(["efibootmgr", "--delete-bootnum", "--bootnum", number], check=False)
+    except Exception as exc:  # noqa: BLE001 - tidying up must not fail an installation
+        log(f"could not tidy up the firmware boot entries: {exc}")
 
 
 def _lock(state: dict) -> None:
@@ -540,6 +638,8 @@ def bootloader(distributor: str = "Oboro OS") -> dict:
         fstab.append(f"UUID={state['esp_uuid']}  /boot/efi  vfat  umask=0077  0 2")
     (TARGET / "etc/fstab").write_text("\n".join(fstab) + "\n")
 
+    uefi = req.firmware is Firmware.UEFI
+    secure_boot = uefi and secure_boot_enabled()
     # A fresh look at the disks: the new ESP exists only now.
     plan = plan_grub_install(
         scan(), req,
@@ -547,6 +647,7 @@ def bootloader(distributor: str = "Oboro OS") -> dict:
         esp_mountpoint="/boot/efi",
         boot_directory="/boot",
         bootloader_id=BOOTLOADER_ID,
+        secure_boot=secure_boot,
     )
 
     defaults = TARGET / "etc/default/grub"
@@ -563,23 +664,129 @@ def bootloader(distributor: str = "Oboro OS") -> dict:
     defaults.write_text(existing.split(marker)[0].rstrip("\n") + "\n\n" + block)
 
     try:
+        # On UEFI: shim, MokManager and a GRUB signed with this computer's
+        # key go to the ESP, and the kernel is signed. No firmware variable is
+        # written by this call.
         run(["chroot", TARGET, *plan.argv])
+        if plan.writes_firmware_entry:
+            _create_firmware_entry(state, plan.loader)
         run(["chroot", TARGET, "grub-mkconfig", "-o", "/boot/grub/grub.cfg"])
     except InstallError as exc:
-        # grub-install has already put its entry first in the firmware's boot
-        # order. Without a menu file it starts into a bare prompt, and the
-        # computer no longer starts Windows by itself.
+        # The new entry is first in the firmware's boot order. Without a menu
+        # file it starts into a bare prompt, and the computer no longer starts
+        # Windows by itself.
         note = _remove_new_firmware_entry(state["firmware_entries"]) \
             if plan.writes_firmware_entry and state.get("firmware_entries") else ""
         raise InstallError(f"{exc}\n\n{note}" if note else str(exc)) from exc
+    if plan.writes_firmware_entry:
+        _drop_duplicate_firmware_entries(state, plan.loader)
+
+    code = None
+    if not uefi:
+        enrolment = "none"
+    elif plan.enrol_key:
+        try:
+            code = _enrol_key(TARGET / SECUREBOOT_KEYS / "MOK.cer")
+            enrolment = "queued"
+        except InstallError as exc:
+            # The system is installed and starts once the key is enrolled from
+            # the ESP; the last page says how.
+            log(f"the key could not be queued for enrolment: {exc}")
+            enrolment = "from-disk"
+    elif secure_boot or req.scenario is Scenario.ISOLATED:
+        # Secure Boot on and no request allowed (isolated), or a disk that
+        # will meet other computers: the key is enrolled from the disk.
+        enrolment = "from-disk"
+    else:
+        # Secure Boot is off. Should it be switched on one day, the key is
+        # on the ESP.
+        enrolment = "none"
 
     state["bootloader"] = {
         "argv": list(plan.argv),
         "writes_firmware_entry": plan.writes_firmware_entry,
         "probe_other_systems": plan.probe_other_systems,
+        "loader": plan.loader,
+        "loader_directory": plan.loader_directory,
     }
+    state["secure_boot"] = {
+        "enabled": secure_boot,
+        "enrolment": enrolment,
+        # Where MokManager's "Enroll key from disk" finds the key: at the top
+        # of a disk of our own, in our directory on a shared ESP.
+        "key_file": ENROL_FILE if req.scenario is Scenario.ISOLATED
+        else f"{plan.loader_directory}/{ENROL_FILE}",
+    } if uefi else {"enabled": False, "enrolment": "none"}
     save_state(state)
+    # The code goes to the window and nowhere else: not into the state file.
+    if code:
+        return {**state, "secure_boot": {**state["secure_boot"], "code": code}}
     return state
+
+
+def _signed(path: str) -> bool:
+    """Whether a file inside the installed system is signed with its key."""
+    try:
+        run(["chroot", TARGET, "sbverify", "--cert", f"/{SECUREBOOT_KEYS}/MOK.crt", path])
+        return True
+    except InstallError:
+        return False
+
+
+def fingerprint(text: str) -> str:
+    """The hex digits of a "SHA1 Fingerprint: ab:cd:.." or "sha1 Fingerprint=AB:CD.." line."""
+    return re.sub(r"[^0-9a-f]", "", text.split("=" if "=" in text else ":", 1)[-1].lower())
+
+
+def verify_boot_chain() -> list[str]:
+    """Read the boot chain back the way the firmware and shim will see it.
+    Returns what is wrong, as sentences; empty on BIOS."""
+    state = load_state()
+    boot = state.get("bootloader") or {}
+    if state["firmware"] != Firmware.UEFI.value or not boot.get("loader_directory"):
+        return []
+    problems: list[str] = []
+    directory = TARGET / "boot/efi" / boot["loader_directory"]
+    shim = directory / ("BOOTX64.EFI" if boot["loader_directory"] == "EFI/BOOT" else "shimx64.efi")
+    try:
+        if shim.read_bytes() != (TARGET / "usr/share/shim/BOOTX64.EFI").read_bytes():
+            problems.append(f"{shim.name} on the ESP is not the shim Microsoft signed")
+    except OSError:
+        problems.append(f"there is no {shim.name} on the ESP")
+    for name in ("mmx64.efi", "grubx64.efi", ENROL_FILE):
+        if not (directory / name).is_file():
+            problems.append(f"{name} is missing on the ESP")
+    if (directory / "fbx64.efi").exists():
+        problems.append("a fallback loader is on the ESP; it would write firmware boot entries")
+    inside = f"/boot/efi/{boot['loader_directory']}/grubx64.efi"
+    if (directory / "grubx64.efi").is_file() and not _signed(inside):
+        problems.append("GRUB is not signed with this computer's key")
+    kernels = sorted(p.name for p in (TARGET / "boot").glob("kernel-*") if not p.name.endswith(".old"))
+    if not kernels:
+        problems.append("there is no kernel in /boot")
+    for name in kernels:
+        if not _signed(f"/boot/{name}"):
+            problems.append(f"the kernel {name} is not signed with this computer's key")
+    # shim refuses a boot loader signed with a key that is marked for kernel
+    # modules only; the key would be enrolled and still start nothing.
+    usage = run(["openssl", "x509", "-in", TARGET / SECUREBOOT_KEYS / "MOK.crt", "-noout",
+                 "-ext", "extendedKeyUsage"], check=False)
+    if MODULE_SIGNING_ONLY in usage or "Code Signing" not in usage:
+        problems.append("the key is not one shim accepts for boot loaders")
+    secure = state.get("secure_boot") or {}
+    if secure.get("enrolment") == "queued":
+        cert = TARGET / SECUREBOOT_KEYS / "MOK.crt"
+        mine = fingerprint(run(["openssl", "x509", "-in", cert, "-noout", "-fingerprint", "-sha1"],
+                               check=False).strip())
+        pending = [fingerprint(l) for l in run(["mokutil", "--list-new"], check=False).splitlines()
+                   if "fingerprint" in l.lower()]
+        if not mine or mine not in pending:
+            problems.append("the key is not waiting for its enrolment at the next start")
+    if boot.get("writes_firmware_entry"):
+        listing = run(["efibootmgr", "--verbose"], check=False).lower()
+        if boot["loader"].lower() not in listing:
+            problems.append("no firmware boot entry starts shim")
+    return problems
 
 
 def _release(state: dict) -> list[str]:

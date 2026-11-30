@@ -420,6 +420,48 @@
   "doneBody": "Restart the computer and remove the installation medium to start your new system.",
   "doneIsolatedBody": "To use it, start a computer from this disk: choose it in the computer’s boot menu. The disks inside this computer were not changed.",
   "doneVerified": "Every setting was checked, and every other disk is exactly as it was.",
+  "summarySecureBoot": "Secure Boot",
+  "summarySecureBootOn": "Stays on. At the first start you let {distro} in once, with a code shown at the end.",
+  "@summarySecureBootOn": {
+    "placeholders": {
+      "distro": {
+        "type": "String"
+      }
+    }
+  },
+  "secureBootTitle": "Once, at the first start",
+  "secureBootQueued": "Secure Boot stays on, so Windows starts just as before. At the first start a blue screen asks once to enrol the key of {distro}:",
+  "@secureBootQueued": {
+    "placeholders": {
+      "distro": {
+        "type": "String"
+      }
+    }
+  },
+  "secureBootStepKey": "When “Press any key to perform MOK management” appears, press a key.",
+  "secureBootStepEnroll": "Choose “Enroll MOK”, then “Continue” and “Yes”.",
+  "secureBootStepCode": "Type this code and press Enter:",
+  "secureBootStepReboot": "Choose “Reboot”.",
+  "secureBootWriteDown": "Write the code down before you restart. It is shown only here.",
+  "secureBootMissed": "If the computer says “Verification failed” instead, press Enter and go on with “Enroll MOK”.",
+  "secureBootFromDisk": "Secure Boot is on. At the first start the computer says “Verification failed”. Press Enter, then:",
+  "secureBootStepFromDisk": "Choose “Enroll key from disk”, then the disk and the file {file}.",
+  "@secureBootStepFromDisk": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "secureBootStepConfirm": "Choose “Continue” and “Yes”, then “Reboot”.",
+  "secureBootIsolated": "On a computer with Secure Boot, this disk asks once at its first start to enrol its key: after “Verification failed”, press Enter, choose “Enroll key from disk” and the file {file} at the top of the disk.",
+  "@secureBootIsolated": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
   "restartNow": "Restart Now",
   "keepExploring": "Keep Exploring",
   "failedTitle": "The installation did not finish",

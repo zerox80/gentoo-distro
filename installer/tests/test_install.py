@@ -41,6 +41,7 @@ def steps(tmp_path, monkeypatch):
     monkeypatch.setattr(engine, "install_extras", lambda: done.append("extras") or [])
     monkeypatch.setattr(engine, "bootloader", lambda distributor="": done.append("bootloader") or {})
     monkeypatch.setattr(system, "verify", lambda *a: done.append("verify") or [])
+    monkeypatch.setattr(engine, "verify_boot_chain", lambda: [])
     monkeypatch.setattr(engine, "finish", lambda: done.append("finish") or {"verified": True})
     monkeypatch.setattr(engine, "abort", lambda: done.append("abort") or [])
     return done

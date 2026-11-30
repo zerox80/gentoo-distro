@@ -20,6 +20,9 @@ from pathlib import Path
 from . import emerge, flatpak, snapshots, state
 
 LOCK_FILE = Path("/run/oboro-updater/lock")
+# Secure Boot: set up by the installer on UEFI (usr/libexec/distro/secureboot).
+SECUREBOOT_TOOL = "/usr/libexec/distro/secureboot"
+SECUREBOOT_CONFIG = Path("/etc/oboro/secureboot/config")
 DOWNLOAD_ATTEMPTS = 6
 DOWNLOAD_RETRY_SECONDS = 30
 
@@ -324,6 +327,14 @@ class Updater:
         self.flatpak_updated = code == 0
         if not self.flatpak_updated:
             self.publish(failed_packages=[*work.get("failed_packages", []), "Flatpak applications"])
+        # With Secure Boot on, a kernel or GRUB that is not signed with this
+        # computer's key does not start. Kernels are signed as they are
+        # installed; this signs any that slipped through, and renews GRUB and
+        # shim on the ESP when their packages changed.
+        if SECUREBOOT_CONFIG.exists():
+            code, output = self.run([SECUREBOOT_TOOL, "refresh"])
+            if code != 0:
+                self.publish(failed_packages=[*work.get("failed_packages", []), "Secure Boot signatures"])
         # A new kernel only starts once the boot menu knows about it.
         if Path("/boot/grub/grub.cfg").exists():
             self.run(["grub-mkconfig", "-o", "/boot/grub/grub.cfg"])

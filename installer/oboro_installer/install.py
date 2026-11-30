@@ -7,8 +7,11 @@ safe, reporting its progress as it goes.
     mount       /dev, /proc, /sys and /run into it, for the steps that chroot
     configure   language, keyboard, time zone, computer name, user (system)
     extras      optional software from the medium (engine)
-    bootloader  fstab and GRUB (engine)
-    verify      every setting read back the way the installed system reads it
+    bootloader  fstab, and the boot chain: on UEFI shim and a GRUB signed with
+                this computer's key, its boot entry, and the request to
+                enrol that key at the next start (engine)
+    verify      every setting read back the way the installed system reads
+                it, and the boot chain the way the firmware and shim see it
     finish      unmount, prove that nothing else changed, lift the write
                 protection (engine)
 
@@ -125,13 +128,14 @@ def run(request_raw: dict, settings: system.Settings, password: str,
 
         step = "bootloader"
         progress.update("bootloader", 0.0)
-        engine.bootloader(distributor=distributor)
+        booted = engine.bootloader(distributor=distributor)
         progress.update("bootloader", 1.0)
 
         step = "verify"
         progress.update("verify", 0.0)
         problems = system.verify(engine.TARGET, settings, password, engine.run,
                                  decided["console_keymap"])
+        problems += engine.verify_boot_chain()
         for problem in problems:
             engine.log(f"verify: {problem}")
         if problems:
@@ -144,6 +148,9 @@ def run(request_raw: dict, settings: system.Settings, password: str,
         state = engine.finish()
         progress.update("finish", 1.0)
         engine.log("installation finished and verified")
+        # Secure Boot's enrolment code is not in the state file; it comes
+        # from the boot loader step, for the last page.
+        state["secure_boot"] = booted.get("secure_boot")
         return state
     except Exception as exc:  # noqa: BLE001 - every failure must unmount and unlock
         engine.log(f"failed in {step}: {exc}")
