@@ -20,6 +20,7 @@ job. This module only refuses to continue when diskguard says no.
 from __future__ import annotations
 
 import json
+import os
 import re
 import secrets
 import shutil
@@ -56,6 +57,9 @@ TARGET = Path("/mnt/oboro-target")
 EXTRAS_SOURCE = Path("/run/initramfs/live/oboro-extras")
 BOOTLOADER_ID = "oboro"
 BTRFS_OPTIONS = "noatime,compress=zstd:1"
+# The opened LUKS volume of an encrypted system: /dev/mapper/oboro-root, at
+# installation and at every start (rd.luks.name, /etc/crypttab).
+CRYPT_NAME = "oboro-root"
 # Secure Boot. The firmware's own variables say whether it is on.
 EFIVARS = Path("/sys/firmware/efi/efivars")
 EFI_GLOBAL_VARIABLE = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
@@ -441,9 +445,25 @@ def backup_note(run_dir: Path) -> str:
 
 # --- stages ----------------------------------------------------------------
 
-def prepare(request_file: Path = REQUEST_FILE) -> dict:
+def _partition_region(disk: str, partition: str) -> tuple[int, int, int]:
+    """(number, first sector, last sector) of a partition, from sfdisk."""
+    entry = _table_entries(disk).get(partition)
+    if not entry or entry.get("start") is None or entry.get("size") is None:
+        raise InstallError(f"the position of {partition} on {disk} is unknown")
+    start, size = int(entry["start"]), int(entry["size"])
+    return _partition_number(partition), start, start + size - 1
+
+
+def prepare(request_file: Path = REQUEST_FILE, passphrase: str | None = None) -> dict:
+    """Check, back up, write-protect, partition, format and mount. With
+    ``"encrypt": true`` in the request the root goes into a LUKS volume
+    locked with ``passphrase``, which reaches cryptsetup on its standard
+    input only."""
     req, raw = load_request(request_file)
     inv = scan()
+    encrypt = bool(raw.get("encrypt"))
+    if encrypt and not passphrase:
+        raise InstallError("an encrypted installation needs a password for the disk")
 
     verdict = evaluate(inv, req)
     if not verdict.allowed:
@@ -455,9 +475,13 @@ def prepare(request_file: Path = REQUEST_FILE) -> dict:
     free = None
     if req.scenario is Scenario.ALONGSIDE and not root_partition:
         free = largest_free_bytes(req.target_disk)
+    region = None
+    if encrypt and root_partition:
+        region = _partition_region(req.target_disk, root_partition)
     labels = Labels(secrets.token_hex(4))
     layout: Layout = plan_layout(
-        inv, req, labels, root_partition=root_partition, largest_free_bytes=free
+        inv, req, labels, root_partition=root_partition, largest_free_bytes=free,
+        encrypt=encrypt, root_region=region,
     )
     violations = check_operations(inv, req, list(layout.operations))
     if violations:
@@ -479,7 +503,9 @@ def prepare(request_file: Path = REQUEST_FILE) -> dict:
         if disk.path == target.path:
             if req.scenario is not Scenario.ALONGSIDE:
                 continue
-            entries.pop(layout.reuse_root or "", None)
+            # The partition given up is formatted, or, for an encrypted
+            # system, replaced by two new ones under the same number.
+            entries.pop(root_partition or "", None)
         protected.update(entries)
 
     run_dir = backup_before_writing(plan, inv, target.path)
@@ -496,6 +522,7 @@ def prepare(request_file: Path = REQUEST_FILE) -> dict:
         "locked": False,
         "target_root": str(TARGET),
         "backup_dir": str(run_dir),
+        "encrypt": encrypt,
     }
     save_state(state)
 
@@ -507,13 +534,14 @@ def prepare(request_file: Path = REQUEST_FILE) -> dict:
     # It is in memory, so a failure has to say where it is and that it will not
     # survive a restart.
     try:
-        _write_target(state, layout, labels, target.path)
+        _write_target(state, layout, labels, target.path, passphrase)
     except InstallError as exc:
         raise InstallError(f"{exc}\n\n{backup_note(run_dir)}") from exc
     return state
 
 
-def _write_target(state: dict, layout: Layout, labels: Labels, target_path: str) -> None:
+def _write_target(state: dict, layout: Layout, labels: Labels, target_path: str,
+                  passphrase: str | None = None) -> None:
     """Partition, format and mount the target; adds what it made to ``state``."""
     uefi = state["firmware"] == Firmware.UEFI.value
     # --- partition ---------------------------------------------------------
@@ -527,6 +555,7 @@ def _write_target(state: dict, layout: Layout, labels: Labels, target_path: str)
     esp = None
     if uefi:
         esp = layout.reuse_esp or _find_by_label(target_path, labels.esp)
+    boot = _find_by_label(target_path, labels.boot) if layout.encrypt else None
 
     # --- format ------------------------------------------------------------
     # A desktop session mounts the new partitions of a plugged-in disk as soon
@@ -535,27 +564,45 @@ def _write_target(state: dict, layout: Layout, labels: Labels, target_path: str)
     if layout.creates_esp:
         run(["mkfs.vfat", "-F", "32", "-n", "OBORO_EFI", esp])
     run(["wipefs", "--all", root])
-    run(["mkfs.btrfs", "--force", "--label", "oboro", root])
+    filesystem = root
+    if layout.encrypt:
+        # LUKS2 with cryptsetup's own choice of cipher and key derivation,
+        # measured on this computer. The password goes in on standard input,
+        # never as an argument.
+        run(["cryptsetup", "luksFormat", "--type", "luks2", "--batch-mode", "--label", "oboro",
+             "--key-file=-", root], stdin=passphrase)
+        state["crypt_open"] = True
+        save_state(state)
+        run(["cryptsetup", "open", "--key-file=-", root, CRYPT_NAME], stdin=passphrase)
+        filesystem = f"/dev/mapper/{CRYPT_NAME}"
+        run(["wipefs", "--all", boot])
+        run(["mkfs.ext4", "-F", "-q", "-L", "oboro-boot", boot])
+    run(["mkfs.btrfs", "--force", "--label", "oboro", filesystem])
 
     # --- mount -------------------------------------------------------------
     top = STATE_DIR / "btrfs-top"
     top.mkdir(exist_ok=True)
-    run(["mount", root, top])
+    run(["mount", filesystem, top])
     try:
         run(["btrfs", "subvolume", "create", top / "@"])
         run(["btrfs", "subvolume", "create", top / "@home"])
     finally:
         run(["umount", top])
     TARGET.mkdir(parents=True, exist_ok=True)
-    run(["mount", "-o", f"subvol=@,{BTRFS_OPTIONS}", root, TARGET])
+    run(["mount", "-o", f"subvol=@,{BTRFS_OPTIONS}", filesystem, TARGET])
     (TARGET / "home").mkdir(exist_ok=True)
-    run(["mount", "-o", f"subvol=@home,{BTRFS_OPTIONS}", root, TARGET / "home"])
+    run(["mount", "-o", f"subvol=@home,{BTRFS_OPTIONS}", filesystem, TARGET / "home"])
+    if boot:
+        (TARGET / "boot").mkdir(exist_ok=True)
+        run(["mount", boot, TARGET / "boot"])
     if esp:
         (TARGET / "boot/efi").mkdir(parents=True, exist_ok=True)
         run(["mount", "-o", "umask=0077", esp, TARGET / "boot/efi"])
 
-    state.update(root_device=root, esp_device=esp, root_uuid=_uuid(root),
-                 esp_uuid=_uuid(esp) if esp else None, mounted=True)
+    state.update(root_device=root, esp_device=esp, root_uuid=_uuid(filesystem),
+                 esp_uuid=_uuid(esp) if esp else None, mounted=True,
+                 boot_device=boot, boot_uuid=_uuid(boot) if boot else None,
+                 luks_uuid=_uuid(root) if layout.encrypt else None)
     save_state(state)
 
 
@@ -625,7 +672,15 @@ def _request_from_state(state: dict) -> InstallRequest:
     return request_from_raw(state["request"], Firmware(state["firmware"]))
 
 
-def bootloader(distributor: str = "Oboro OS") -> dict:
+def encryption_args(luks_uuid: str, console_keymap: str) -> list[str]:
+    """What the initramfs needs to open the encrypted root: which volume, and
+    the keyboard layout to ask for its password with. The initramfs carries
+    every console keymap; without this it would ask with the US layout."""
+    return [f"rd.luks.name={luks_uuid}={CRYPT_NAME}", "rd.luks.options=discard",
+            f"rd.vconsole.keymap={console_keymap}"]
+
+
+def bootloader(distributor: str = "Oboro OS", console_keymap: str = "us") -> dict:
     state = load_state()
     req = _request_from_state(state)
 
@@ -634,9 +689,17 @@ def bootloader(distributor: str = "Oboro OS") -> dict:
         f"UUID={state['root_uuid']}  /      btrfs  subvol=@,{BTRFS_OPTIONS}      0 0",
         f"UUID={state['root_uuid']}  /home  btrfs  subvol=@home,{BTRFS_OPTIONS}  0 0",
     ]
+    if state.get("boot_uuid"):
+        fstab.append(f"UUID={state['boot_uuid']}  /boot  ext4  defaults  0 2")
     if state["esp_uuid"]:
         fstab.append(f"UUID={state['esp_uuid']}  /boot/efi  vfat  umask=0077  0 2")
     (TARGET / "etc/fstab").write_text("\n".join(fstab) + "\n")
+    luks_args: list[str] = []
+    if state.get("luks_uuid"):
+        (TARGET / "etc/crypttab").write_text(
+            "# Written by the installer: the encrypted system, opened by the initramfs.\n"
+            f"{CRYPT_NAME}  UUID={state['luks_uuid']}  none  luks,discard\n")
+        luks_args = encryption_args(state["luks_uuid"], console_keymap)
 
     uefi = req.firmware is Firmware.UEFI
     secure_boot = uefi and secure_boot_enabled()
@@ -658,6 +721,8 @@ def bootloader(distributor: str = "Oboro OS") -> dict:
         f'GRUB_DISTRIBUTOR="{distributor}"',
         "GRUB_TIMEOUT=5",
         'GRUB_CMDLINE_LINUX_DEFAULT="' + " ".join(["quiet", *state.get("kernel_args", [])]) + '"',
+        # Also for the recovery entries: they need the root opened as well.
+        'GRUB_CMDLINE_LINUX="' + " ".join(luks_args) + '"',
         # With BitLocker present, Windows must be started by the firmware.
         f"GRUB_DISABLE_OS_PROBER={'false' if plan.probe_other_systems else 'true'}",
     ]) + "\n"
@@ -722,6 +787,38 @@ def bootloader(distributor: str = "Oboro OS") -> dict:
     if code:
         return {**state, "secure_boot": {**state["secure_boot"], "code": code}}
     return state
+
+
+def verify_encryption() -> list[str]:
+    """Read an encrypted system back the way it will start: the LUKS volume,
+    /etc/crypttab, the kernel arguments in the boot menu, and an initramfs
+    that can open the volume and ask with the right layout. Empty when the
+    system is not encrypted."""
+    state = load_state()
+    uuid = state.get("luks_uuid")
+    if not state.get("encrypt"):
+        return []
+    problems: list[str] = []
+    if not uuid:
+        return ["the encrypted volume has no UUID"]
+    try:
+        run(["cryptsetup", "isLuks", state["root_device"]])
+    except InstallError:
+        problems.append(f"{state['root_device']} holds no LUKS volume")
+    crypttab = (TARGET / "etc/crypttab").read_text() if (TARGET / "etc/crypttab").exists() else ""
+    if f"UUID={uuid}" not in crypttab:
+        problems.append("/etc/crypttab does not name the encrypted volume")
+    menu = TARGET / "boot/grub/grub.cfg"
+    if f"rd.luks.name={uuid}={CRYPT_NAME}" not in (menu.read_text() if menu.exists() else ""):
+        problems.append("the boot menu does not open the encrypted volume")
+    initramfs = sorted((TARGET / "boot").glob("initramfs-*.img"))
+    if not initramfs:
+        problems.append("there is no initramfs in /boot")
+    for image in initramfs:
+        listing = run(["chroot", TARGET, "lsinitrd", f"/boot/{image.name}"], check=False)
+        if "systemd-cryptsetup" not in listing:
+            problems.append(f"{image.name} cannot open an encrypted volume")
+    return problems
 
 
 def _signed(path: str) -> bool:
@@ -789,6 +886,79 @@ def verify_boot_chain() -> list[str]:
     return problems
 
 
+def _namespace(pid_dir: Path) -> str:
+    try:
+        return os.readlink(pid_dir / "ns/mnt")
+    except OSError:
+        return pid_dir.name
+
+
+def _mounts_by_namespace(proc: Path = Path("/proc")):
+    """(process directory, its mountinfo lines) for one process in each mount
+    namespace other than this process's own."""
+    own = _namespace(proc / "self")
+    seen = {own}
+    for info in sorted(proc.glob("[0-9]*/mountinfo"), key=lambda p: int(p.parent.name)):
+        namespace = _namespace(info.parent)
+        if namespace in seen:
+            continue
+        try:
+            lines = info.read_text().splitlines()
+        except OSError:
+            continue
+        seen.add(namespace)
+        yield info.parent, lines
+
+
+def mounted_elsewhere(source: str, proc: Path = Path("/proc")) -> list[str]:
+    """The other mount namespaces in which ``source`` is still mounted, one
+    line each: the first process found in it and where it has the volume."""
+    names = {source, str(Path(source).resolve())}
+    found = []
+    for pid_dir, lines in _mounts_by_namespace(proc):
+        for line in lines:
+            head, _, tail = line.partition(" - ")
+            fields, info = tail.split(), head.split()
+            if len(fields) >= 2 and len(info) >= 5 and fields[1] in names:
+                try:
+                    comm = (pid_dir / "comm").read_text().strip()
+                except OSError:
+                    comm = "?"
+                found.append(f"{comm} ({pid_dir.name}) has it at {info[4]}")
+                break
+    return found
+
+
+def namespaces_with(mountpoint: Path, proc: Path = Path("/proc")) -> list[str]:
+    """One process (its pid) for each other mount namespace that still has
+    something mounted at or below ``mountpoint``."""
+    top = str(mountpoint).rstrip("/")
+    pids = []
+    for pid_dir, lines in _mounts_by_namespace(proc):
+        for line in lines:
+            info = line.partition(" - ")[0].split()
+            if len(info) >= 5 and (info[4] == top or info[4].startswith(top + "/")):
+                pids.append(pid_dir.name)
+                break
+    return pids
+
+
+def _unmount_copies() -> None:
+    """Detach the copies of the target that other mount namespaces still hold.
+
+    Services that run in a mount namespace of their own (udevd, logind,
+    NetworkManager, fwupd ...) get a copy of every mount made while they run,
+    the target included. Unmounting the target here reaches those copies,
+    except where /dev, /sys and /run were bound into it: they are made slaves
+    by mount_api(), so that unmounting them leaves the live system's own in
+    place, and a slave's unmount is not passed on. Their copies stay, keep the
+    copy of the target mounted, and with it the disk: an encrypted volume
+    could not be closed. Detached lazily, in each namespace that has one."""
+    for pid in namespaces_with(TARGET):
+        run(["nsenter", f"--mount=/proc/{pid}/ns/mnt", "umount", "--recursive", "--lazy", str(TARGET)],
+            check=False)
+
+
 def _release(state: dict) -> list[str]:
     """Unmount the target and remove the write blocks. Never raises."""
     problems: list[str] = []
@@ -798,6 +968,20 @@ def _release(state: dict) -> list[str]:
             run(["umount", "--recursive", TARGET])
         except InstallError as exc:
             problems.append(str(exc))
+        else:
+            _unmount_copies()
+    if state.get("crypt_open"):
+        # Closed again so that nothing is left open on the disk; a volume that
+        # never got opened is nothing to close.
+        if Path(f"/dev/mapper/{CRYPT_NAME}").exists():
+            try:
+                run(["cryptsetup", "close", CRYPT_NAME])
+            except InstallError as exc:
+                problems.append(str(exc))
+                for holder in mounted_elsewhere(f"/dev/mapper/{CRYPT_NAME}"):
+                    log(f"still mounted: {holder}")
+        state["crypt_open"] = False
+        save_state(state)
     if state.get("locked"):
         for command in unlock_commands(_plan_from_state(state)):
             try:

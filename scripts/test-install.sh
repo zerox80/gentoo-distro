@@ -24,6 +24,12 @@
 #           Japanese (ja_JP.UTF-8,jp,,Asia/Tokyo), Chinese or Korean also get
 #           their input method, which the self-test checks too.
 #           The installed system's self-test checks every one of them.
+#   --encrypt <password>
+#           encrypt the system with this password. The installed system gets
+#           it at the start the way systemd takes a password it is given
+#           (credential cryptsetup.passphrase); the self-test checks that the
+#           root is the opened LUKS volume and that the initramfs was told the
+#           keyboard layout to ask with.
 #   --secure-boot
 #           UEFI with Secure Boot on and Microsoft's keys enrolled, as PCs are
 #           sold. The ISO's key is enrolled in MokManager first, the way a
@@ -52,7 +58,7 @@ cd "$(dirname "$0")/.."
 . ./distro.conf
 . scripts/vm.sh
 
-scenario="" dev=0 extras="" system="" firmware=uefi
+scenario="" dev=0 extras="" system="" firmware=uefi passphrase=""
 while [ $# -gt 0 ]; do
     case "$1" in
         isolated|whole-disk|alongside) scenario=$1 ;;
@@ -60,11 +66,12 @@ while [ $# -gt 0 ]; do
         --system) system=$2; shift ;;
         --dev) dev=1 ;;
         --secure-boot) firmware=secure-boot ;;
+        --encrypt) passphrase=$2; shift ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
     shift
 done
-[ -n "$scenario" ] || { sed -n '2,47p' "$0" >&2; exit 2; }
+[ -n "$scenario" ] || { sed -n '2,53p' "$0" >&2; exit 2; }
 if [ -z "$system" ]; then
     case "$scenario" in
         isolated)   system="de_DE.UTF-8,de,nodeadkeys,Europe/Berlin" ;;
@@ -122,6 +129,7 @@ add_windows
 [ "$scenario" = alongside ] || add_target
 vm_credential distro.installtest "$scenario${extras:++$extras}"
 vm_credential distro.installsystem "$system"
+[ -z "$passphrase" ] || vm_credential distro.installencrypt "$passphrase"
 if [ "$dev" = 1 ]; then
     vm_overlay "$work"
     echo "    development overlay applied: this run does not test the ISO as built"
@@ -160,6 +168,12 @@ VM_ARGS+=(-name "${DISTRO_ID}-installed-$scenario")
 [ "$scenario" = alongside ] || add_target
 vm_credential distro.selftest tester
 vm_credential distro.expect "$system"
+if [ -n "$passphrase" ]; then
+    vm_credential cryptsetup.passphrase "$passphrase"
+    keymap=$(grep -a 'system configured:' "$work/serial-install.log" | tail -n1 |
+        sed -n "s/.*'console_keymap': '\([^']*\)'.*/\1/p")
+    vm_credential distro.encrypted "${keymap:-us}"
+fi
 if [ "$dev" = 1 ]; then vm_overlay "$work"; fi
 [ "$firmware" != secure-boot ] || vm_credential distro.secureboot "${firmware_keys:-on}"
 vm_start "$work"

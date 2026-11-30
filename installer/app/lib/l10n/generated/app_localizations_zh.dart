@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -71,7 +72,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get alreadyRunningTitle => '安装程序已在运行';
 
   @override
-  String get alreadyRunningBody => '另一个窗口中正在进行安装。第二个安装程序会干扰它，因此没有启动。如果找不到那个窗口，请等待几分钟；如果仍无变化，请重新启动电脑。';
+  String get alreadyRunningBody =>
+      '另一个窗口中正在进行安装。第二个安装程序会干扰它，因此没有启动。如果找不到那个窗口，请等待几分钟；如果仍无变化，请重新启动电脑。';
 
   @override
   String get helperFailedTitle => '无法启动安装程序';
@@ -207,7 +209,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get choiceIsolatedTitle => '使用这块外置磁盘';
 
   @override
-  String get choiceIsolatedDetail => '系统及其引导程序只写入这块磁盘。这台电脑的内置磁盘和固件设置不会改变，这块磁盘在其他电脑上也能启动。';
+  String get choiceIsolatedDetail =>
+      '系统及其引导程序只写入这块磁盘。这台电脑的内置磁盘和固件设置不会改变，这块磁盘在其他电脑上也能启动。';
 
   @override
   String get choiceFreeSpaceTitle => '与现有系统并存安装';
@@ -248,6 +251,47 @@ class AppLocalizationsZh extends AppLocalizations {
   String makeRoomHint(String size) {
     return '若要与 Windows 并存安装，请先腾出至少 $size：用 Windows 自带的“磁盘管理”压缩 Windows 分区，然后重新查找。';
   }
+
+  @override
+  String get encryptTitle => '加密系统';
+
+  @override
+  String get encryptBody => '这样你的文件只能凭密码读取，每次启动时都会询问该密码。即使电脑丢失或被盗，文件也受到保护。';
+
+  @override
+  String get encryptNoRoom => '这里没有空间放置加密的系统：它还需要 2 GiB 用于单独的启动分区。';
+
+  @override
+  String get encryptPassword => '磁盘密码';
+
+  @override
+  String get encryptRepeat => '再次输入磁盘密码';
+
+  @override
+  String get encryptWarning => '没有这个密码，任何人都无法再读取这些文件，你自己也不能。请把它记下来并妥善保管。';
+
+  @override
+  String get errorPassphraseEmpty => '请输入磁盘密码。';
+
+  @override
+  String errorPassphraseShort(int count) {
+    return '请至少使用 $count 个字符。';
+  }
+
+  @override
+  String get errorPassphraseNotLatin => '请只使用拉丁字母、数字和符号：启动时键盘输入的是拉丁字母。';
+
+  @override
+  String get errorPassphraseInvalid => '密码包含无法输入的字符。';
+
+  @override
+  String get errorPassphraseMismatch => '两次输入的密码不一致。';
+
+  @override
+  String get summaryEncryption => '加密';
+
+  @override
+  String get summaryEncryptionOn => '开启：每次启动时询问磁盘密码';
 
   @override
   String get diskNow => '现在';
@@ -298,7 +342,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get extraMultimediaTitle => '附加媒体格式';
 
   @override
-  String get extraMultimediaBody => '在内置视频播放器中播放 H.264、H.265 等受专利保护的视频格式，并可打开 RAR 压缩包。能否在没有许可的情况下使用这些格式，取决于您所在的地区。';
+  String get extraMultimediaBody =>
+      '在内置视频播放器中播放 H.264、H.265 等受专利保护的视频格式，并可打开 RAR 压缩包。能否在没有许可的情况下使用这些格式，取决于您所在的地区。';
 
   @override
   String get extraNvidiaCurrentTitle => 'NVIDIA 显卡驱动';
@@ -497,7 +542,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get confirmWindowsThisDisk => '这将删除这块磁盘上安装的 Windows';
 
   @override
-  String get confirmWindowsBootFiles => '这块磁盘上有一个 EFI 系统分区，其他磁盘上的 Windows 可能从它启动。清除它可能导致那个 Windows 无法启动';
+  String get confirmWindowsBootFiles =>
+      '这块磁盘上有一个 EFI 系统分区，其他磁盘上的 Windows 可能从它启动。清除它可能导致那个 Windows 无法启动';
 
   @override
   String confirmPartition(String partition) {
@@ -511,7 +557,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notesTitle => '注意事项';
 
   @override
-  String get noteBitlockerPresent => '请准备好您的 BitLocker 恢复密钥。当安全启动等固件设置改变时，Windows 会要求输入它。';
+  String get noteBitlockerPresent =>
+      '请准备好您的 BitLocker 恢复密钥。当安全启动等固件设置改变时，Windows 会要求输入它。';
 
   @override
   String noteBitlockerNoChainload(String distro) {
@@ -528,7 +575,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noteWindowsWouldBeDestroyed => '请确认可以删除这块磁盘上的 Windows。';
 
   @override
-  String get noteWindowsBootAtRisk => '其他磁盘上的 Windows 可能从这块磁盘的 EFI 系统分区启动。清除这块磁盘可能导致那个 Windows 无法启动；请确认这没有问题。';
+  String get noteWindowsBootAtRisk =>
+      '其他磁盘上的 Windows 可能从这块磁盘的 EFI 系统分区启动。清除这块磁盘可能导致那个 Windows 无法启动；请确认这没有问题。';
 
   @override
   String get noteTargetMounted => '桌面已打开这块磁盘。写入任何内容之前会将其关闭。';
@@ -684,7 +732,8 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get secureBootStepKey => '出现“Press any key to perform MOK management”时，按任意键。';
+  String get secureBootStepKey =>
+      '出现“Press any key to perform MOK management”时，按任意键。';
 
   @override
   String get secureBootStepEnroll => '选择“Enroll MOK”，然后选择“Continue”和“Yes”。';
@@ -699,10 +748,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get secureBootWriteDown => '重启前请记下此代码。它只在这里显示。';
 
   @override
-  String get secureBootMissed => '如果电脑改为显示“Verification failed”，请按回车键，然后从“Enroll MOK”继续。';
+  String get secureBootMissed =>
+      '如果电脑改为显示“Verification failed”，请按回车键，然后从“Enroll MOK”继续。';
 
   @override
-  String get secureBootFromDisk => '安全启动已开启。首次启动时电脑会显示“Verification failed”。按回车键，然后：';
+  String get secureBootFromDisk =>
+      '安全启动已开启。首次启动时电脑会显示“Verification failed”。按回车键，然后：';
 
   @override
   String secureBootStepFromDisk(String file) {
@@ -787,7 +838,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
 class AppLocalizationsZhTw extends AppLocalizationsZh {
-  AppLocalizationsZhTw(): super('zh_TW');
+  AppLocalizationsZhTw() : super('zh_TW');
 
   @override
   String appTitle(String distro) {
@@ -852,7 +903,8 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get alreadyRunningTitle => '安裝程式已在執行';
 
   @override
-  String get alreadyRunningBody => '另一個視窗中正在進行安裝。第二個安裝程式會干擾它，因此沒有啟動。如果找不到那個視窗，請等待幾分鐘；如果仍沒有變化，請重新啟動電腦。';
+  String get alreadyRunningBody =>
+      '另一個視窗中正在進行安裝。第二個安裝程式會干擾它，因此沒有啟動。如果找不到那個視窗，請等待幾分鐘；如果仍沒有變化，請重新啟動電腦。';
 
   @override
   String get helperFailedTitle => '無法啟動安裝程式';
@@ -988,7 +1040,8 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get choiceIsolatedTitle => '使用這顆外接磁碟';
 
   @override
-  String get choiceIsolatedDetail => '系統與其開機載入程式只會寫入這顆磁碟。這台電腦的內建磁碟與韌體設定不會改變，這顆磁碟在其他電腦上也能開機。';
+  String get choiceIsolatedDetail =>
+      '系統與其開機載入程式只會寫入這顆磁碟。這台電腦的內建磁碟與韌體設定不會改變，這顆磁碟在其他電腦上也能開機。';
 
   @override
   String get choiceFreeSpaceTitle => '與現有系統並存安裝';
@@ -1029,6 +1082,47 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String makeRoomHint(String size) {
     return '若要與 Windows 並存安裝，請先騰出至少 $size：用 Windows 內建的「磁碟管理」壓縮 Windows 分割區，然後重新尋找。';
   }
+
+  @override
+  String get encryptTitle => '加密系統';
+
+  @override
+  String get encryptBody => '這樣你的檔案只能憑密碼讀取，每次開機時都會詢問該密碼。即使電腦遺失或被竊，檔案也受到保護。';
+
+  @override
+  String get encryptNoRoom => '這裡沒有空間放置加密的系統：它還需要 2 GiB 用於獨立的開機分割區。';
+
+  @override
+  String get encryptPassword => '磁碟密碼';
+
+  @override
+  String get encryptRepeat => '再次輸入磁碟密碼';
+
+  @override
+  String get encryptWarning => '沒有這個密碼，任何人都無法再讀取這些檔案，你自己也不能。請把它記下來並妥善保管。';
+
+  @override
+  String get errorPassphraseEmpty => '請輸入磁碟密碼。';
+
+  @override
+  String errorPassphraseShort(int count) {
+    return '請至少使用 $count 個字元。';
+  }
+
+  @override
+  String get errorPassphraseNotLatin => '請只使用拉丁字母、數字和符號：開機時鍵盤輸入的是拉丁字母。';
+
+  @override
+  String get errorPassphraseInvalid => '密碼包含無法輸入的字元。';
+
+  @override
+  String get errorPassphraseMismatch => '兩次輸入的密碼不一致。';
+
+  @override
+  String get summaryEncryption => '加密';
+
+  @override
+  String get summaryEncryptionOn => '開啟：每次開機時詢問磁碟密碼';
 
   @override
   String get diskNow => '現在';
@@ -1079,7 +1173,8 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get extraMultimediaTitle => '附加媒體格式';
 
   @override
-  String get extraMultimediaBody => '讓內建影片播放器播放 H.264、H.265 與其他受專利保護的影片格式，並能開啟 RAR 封存檔。能否在沒有授權的情況下使用這些格式，取決於您所在的地區。';
+  String get extraMultimediaBody =>
+      '讓內建影片播放器播放 H.264、H.265 與其他受專利保護的影片格式，並能開啟 RAR 封存檔。能否在沒有授權的情況下使用這些格式，取決於您所在的地區。';
 
   @override
   String get extraNvidiaCurrentTitle => 'NVIDIA 顯示卡驅動程式';
@@ -1278,7 +1373,8 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get confirmWindowsThisDisk => '這會刪除這顆磁碟上安裝的 Windows';
 
   @override
-  String get confirmWindowsBootFiles => '這顆磁碟上有一個 EFI 系統分割區，其他磁碟上的 Windows 可能從它開機。清除它可能導致那個 Windows 無法開機';
+  String get confirmWindowsBootFiles =>
+      '這顆磁碟上有一個 EFI 系統分割區，其他磁碟上的 Windows 可能從它開機。清除它可能導致那個 Windows 無法開機';
 
   @override
   String confirmPartition(String partition) {
@@ -1292,7 +1388,8 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get notesTitle => '注意事項';
 
   @override
-  String get noteBitlockerPresent => '請準備好您的 BitLocker 復原金鑰。當安全開機等韌體設定改變時，Windows 會要求輸入它。';
+  String get noteBitlockerPresent =>
+      '請準備好您的 BitLocker 復原金鑰。當安全開機等韌體設定改變時，Windows 會要求輸入它。';
 
   @override
   String noteBitlockerNoChainload(String distro) {
@@ -1309,7 +1406,8 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get noteWindowsWouldBeDestroyed => '請確認可以刪除這顆磁碟上的 Windows。';
 
   @override
-  String get noteWindowsBootAtRisk => '其他磁碟上的 Windows 可能從這顆磁碟的 EFI 系統分割區開機。清除這顆磁碟可能導致那個 Windows 無法開機；請確認這沒有問題。';
+  String get noteWindowsBootAtRisk =>
+      '其他磁碟上的 Windows 可能從這顆磁碟的 EFI 系統分割區開機。清除這顆磁碟可能導致那個 Windows 無法開機；請確認這沒有問題。';
 
   @override
   String get noteTargetMounted => '桌面已開啟這顆磁碟。寫入任何內容之前會將其關閉。';
@@ -1465,7 +1563,8 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get secureBootStepKey => '出現「Press any key to perform MOK management」時，按任意鍵。';
+  String get secureBootStepKey =>
+      '出現「Press any key to perform MOK management」時，按任意鍵。';
 
   @override
   String get secureBootStepEnroll => '選擇「Enroll MOK」，再選擇「Continue」和「Yes」。';
@@ -1480,10 +1579,12 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get secureBootWriteDown => '重新開機前請記下此代碼。它只在這裡顯示。';
 
   @override
-  String get secureBootMissed => '如果電腦改為顯示「Verification failed」，請按 Enter 鍵，再從「Enroll MOK」繼續。';
+  String get secureBootMissed =>
+      '如果電腦改為顯示「Verification failed」，請按 Enter 鍵，再從「Enroll MOK」繼續。';
 
   @override
-  String get secureBootFromDisk => '安全開機已開啟。首次開機時電腦會顯示「Verification failed」。按 Enter 鍵，然後：';
+  String get secureBootFromDisk =>
+      '安全開機已開啟。首次開機時電腦會顯示「Verification failed」。按 Enter 鍵，然後：';
 
   @override
   String secureBootStepFromDisk(String file) {

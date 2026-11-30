@@ -163,6 +163,26 @@ def check_password(password: str) -> list[str]:
     return []
 
 
+# The disk's password is asked for at every start, before anything else: by
+# the initramfs, with the console keymap of the installed system.
+MIN_PASSPHRASE = 8
+
+
+def check_passphrase(passphrase: str, settings: Settings) -> list[str]:
+    """The password of an encrypted disk. A layout that does not type Latin
+    letters starts the console in its Latin half, where the other letters are
+    not one keystroke away: there the password is plain ASCII."""
+    if not passphrase:
+        return ["passphrase-empty"]
+    if "\0" in passphrase or any(ord(c) < 32 or ord(c) == 127 for c in passphrase):
+        return ["passphrase-invalid"]
+    if len(passphrase) < MIN_PASSPHRASE:
+        return ["passphrase-short"]
+    if catalog.needs_latin_companion(settings.layout, settings.variant) and not passphrase.isascii():
+        return ["passphrase-not-latin"]
+    return []
+
+
 def check_settings(settings: Settings, password: str, *, locales: list[catalog.Locale],
                    layouts: list[catalog.Layout], taken: set[str],
                    zoneinfo: Path | None = None) -> list[str]:

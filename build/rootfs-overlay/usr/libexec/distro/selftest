@@ -74,6 +74,24 @@ else
         "no sound card in this machine, sound server: ${server:-not running}"
 fi
 
+# --- encryption -----------------------------------------------------------------
+# For an encrypted installation (credential distro.encrypted holds the console
+# keymap the password is to be asked with): the root is the opened LUKS
+# volume, /boot is a partition of its own, and the initramfs was told the
+# layout.
+expect_crypt=$(cat /run/credentials/@system/distro.encrypted 2>/dev/null)
+if [ -n "$expect_crypt" ]; then
+    source=$(findmnt -n -o SOURCE / | sed 's/\[.*//')
+    kind=$(cryptsetup status oboro-root 2>/dev/null | sed -n 's/^ *type: *//p')
+    check "encrypted root" "$([ "$source" = /dev/mapper/oboro-root ] && [ "$kind" = LUKS2 ] && echo ok || echo fail)" \
+        "/ is on ${source:-nothing}, oboro-root is ${kind:-not open}"
+    boot=$(findmnt -n -o FSTYPE /boot)
+    check "boot partition" "$([ "$boot" = ext4 ] && echo ok || echo fail)" "/boot is ${boot:-not a mount point}"
+    keymap=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^rd.vconsole.keymap=//p')
+    check "password keyboard" "$([ "$keymap" = "$expect_crypt" ] && echo ok || echo fail)" \
+        "the initramfs asked with ${keymap:-the US layout}, expected $expect_crypt"
+fi
+
 # --- Secure Boot --------------------------------------------------------------
 # For the tests that start the VM the way PCs are sold, with Secure Boot on
 # (credential distro.secureboot): it is still on, Microsoft's keys in the

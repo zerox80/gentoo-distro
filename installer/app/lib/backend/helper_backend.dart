@@ -122,8 +122,12 @@ class HelperBackend implements Backend {
   Future<Verdict> check(Json request) async => Verdict.fromJson(await _call('check', {'request': request}));
 
   @override
-  Future<List<String>> checkSettings(Json settings, String password) async {
-    final result = await _call('check-settings', {'settings': settings, 'password': password});
+  Future<List<String>> checkSettings(Json settings, String password, {String? passphrase}) async {
+    final result = await _call('check-settings', {
+      'settings': settings,
+      'password': password,
+      if (passphrase != null) ...{'encrypt': true, 'passphrase': passphrase},
+    });
     final problems = result['problems'];
     return problems is List ? problems.map((p) => '$p').toList() : const [];
   }
@@ -140,8 +144,13 @@ class HelperBackend implements Backend {
   }
 
   @override
-  Future<void> install(Json request, Json settings, String password) =>
-      _call('install', {'request': request, 'settings': settings, 'password': password});
+  Future<void> install(Json request, Json settings, String password, {String? passphrase}) =>
+      _call('install', {
+        'request': request,
+        'settings': settings,
+        'password': password,
+        'passphrase': ?passphrase,
+      });
 
   @override
   Stream<InstallEvent> get events => _events.stream;

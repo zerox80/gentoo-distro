@@ -178,6 +178,26 @@
       }
     }
   },
+  "encryptTitle": "Encrypt the system",
+  "encryptBody": "Your files can then only be read with a password, which is asked for at every start. They stay safe if the computer is lost or stolen.",
+  "encryptNoRoom": "There is no room for an encrypted system here: it needs 2 GiB more, for a start partition of its own.",
+  "encryptPassword": "Password for the disk",
+  "encryptRepeat": "Repeat the password for the disk",
+  "encryptWarning": "Without this password nobody can read the files again, not even you. Write it down and keep it in a safe place.",
+  "errorPassphraseEmpty": "Enter a password for the disk.",
+  "errorPassphraseShort": "Use at least {count} characters.",
+  "@errorPassphraseShort": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "errorPassphraseNotLatin": "Use only Latin letters, digits and symbols: at the start the keyboard types Latin letters.",
+  "errorPassphraseInvalid": "The password contains characters that cannot be typed.",
+  "errorPassphraseMismatch": "The two passwords are not the same.",
+  "summaryEncryption": "Encryption",
+  "summaryEncryptionOn": "On: the disk’s password is asked for at every start",
   "diskNow": "Now",
   "diskAfter": "After the installation",
   "segFree": "Free space",

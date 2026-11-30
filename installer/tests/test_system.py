@@ -686,3 +686,29 @@ def test_engines_are_found_in_their_components_and_in_what_their_programs_print(
     assert not system.ibus_engine_exists(copied, "anth", fake)
     # Without running anything only the listed engines are known.
     assert system.ibus_engines(copied) == {"xkb:us::eng"}
+
+
+# --- the password of an encrypted disk ---------------------------------------------
+
+def _settings(layout="de", variant=""):
+    return system.Settings(locale="de_DE.UTF-8", layout=layout, variant=variant,
+                           timezone="Europe/Berlin", hostname="oboro", fullname="", username="jana")
+
+
+@pytest.mark.parametrize("passphrase, codes", [
+    ("", ["passphrase-empty"]),
+    ("kurz", ["passphrase-short"]),
+    ("1234567", ["passphrase-short"]),
+    ("12345678", []),
+    ("Grüße aus Köln", []),               # typed with the German console keymap
+    ("tab\there!", ["passphrase-invalid"]),
+    ("null\0byte!", ["passphrase-invalid"]),
+])
+def test_disk_passwords_on_a_latin_layout(passphrase, codes):
+    assert system.check_passphrase(passphrase, _settings()) == codes
+
+
+def test_a_non_latin_layout_needs_a_plain_ascii_disk_password():
+    # The console starts in the layout's Latin half at the password prompt.
+    assert system.check_passphrase("пароль-диска", _settings("ru")) == ["passphrase-not-latin"]
+    assert system.check_passphrase("parol-diska-1", _settings("ru")) == []

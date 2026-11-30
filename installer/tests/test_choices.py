@@ -233,3 +233,18 @@ def test_the_size_limits_agree_with_each_other():
     from oboro_installer.layout import ESP_SIZE_MIB, MIN_ROOT_BYTES
     # A disk that passes must hold the ESP and a root partition the layout accepts.
     assert MIN_ROOT_BYTES + ESP_SIZE_MIB * 1024**2 <= MIN_TARGET_DISK_BYTES
+
+
+# --- room for an encrypted system --------------------------------------------------
+
+def test_encryption_needs_room_for_boot_beside_the_root():
+    from oboro_installer.choices import Choice, can_encrypt
+    from oboro_installer.layout import BOOT_SIZE_MIB, MIN_ROOT_BYTES
+    from diskguard import Scenario
+    inv = inventory(windows_bitlocker_disk())
+    free = Choice("free-space", Scenario.ALONGSIDE, "", "")
+    boot = BOOT_SIZE_MIB * 1024**2
+    assert not can_encrypt(inv, "/dev/nvme0n1", free, MIN_ROOT_BYTES)
+    assert can_encrypt(inv, "/dev/nvme0n1", free, MIN_ROOT_BYTES + boot)
+    whole = Choice("whole-disk", Scenario.WHOLE_DISK, "", "", erases_disk=True)
+    assert can_encrypt(inv, "/dev/nvme0n1", whole, 0)

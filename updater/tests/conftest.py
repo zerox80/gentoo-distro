@@ -39,6 +39,7 @@ class FakeBtrfs:
     def __init__(self, top: Path):
         self.top = top
         self.running = "@"                  # the subvolume mounted as /
+        self.boot_uuid = None               # set: /boot is a partition of its own
         self.calls: list[str] = []
         self.fail: dict[str, str] = {}      # part of a command -> its error output
         for subvolume in ("@", "@home", "@snapshots"):
@@ -83,6 +84,10 @@ class FakeBtrfs:
             if part in line:
                 return 1, output
         command = argv[0]
+        if command == "findmnt" and "--mountpoint" in argv:
+            # An encrypted system's /boot is a partition of its own; otherwise
+            # /boot is no mount point at all.
+            return (0, f"/dev/vda1 ext4 {self.boot_uuid}\n") if self.boot_uuid else (1, "")
         if command == "findmnt":
             return 0, f"/dev/vda2[/{self.running}] btrfs {UUID}\n"
         if argv[:3] == ["btrfs", "subvolume", "create"]:

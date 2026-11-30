@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -14,13 +15,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get sidebarSafe => 'Nothing on your disks changes until you confirm on the last page.';
+  String get sidebarSafe =>
+      'Nothing on your disks changes until you confirm on the last page.';
 
   @override
   String get tryLive => 'Try the Live System';
 
   @override
-  String get tryLiveHint => 'Everything chosen so far is kept. The installer in the dock brings you back.';
+  String get tryLiveHint =>
+      'Everything chosen so far is kept. The installer in the dock brings you back.';
 
   @override
   String get stepLanguage => 'Language';
@@ -71,13 +74,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alreadyRunningTitle => 'The installer is already running';
 
   @override
-  String get alreadyRunningBody => 'An installation is under way in another window. A second installer would interfere with it, so none was started. If you cannot find that window, give it a few minutes; if nothing changes, restart the computer.';
+  String get alreadyRunningBody =>
+      'An installation is under way in another window. A second installer would interfere with it, so none was started. If you cannot find that window, give it a few minutes; if nothing changes, restart the computer.';
 
   @override
   String get helperFailedTitle => 'The installer could not start';
 
   @override
-  String get helperFailedBody => 'The part of the installer that works on the disks did not answer. Nothing was changed on this computer.';
+  String get helperFailedBody =>
+      'The part of the installer that works on the disks did not answer. Nothing was changed on this computer.';
 
   @override
   String welcomeTitle(String distro) {
@@ -85,7 +90,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get welcomeSubtitle => 'Choose your language. It is used for this installer and for the installed system.';
+  String get welcomeSubtitle =>
+      'Choose your language. It is used for this installer and for the installed system.';
 
   @override
   String get languageSearchHint => 'Search languages';
@@ -104,7 +110,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get keyboardTitle => 'Keyboard Layout';
 
   @override
-  String get keyboardSubtitle => 'Choose the layout of your keyboard. It takes effect right away, so you can try it below.';
+  String get keyboardSubtitle =>
+      'Choose the layout of your keyboard. It takes effect right away, so you can try it below.';
 
   @override
   String get keyboardSearchHint => 'Search keyboard layouts';
@@ -119,7 +126,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get keyboardTestLabel => 'Try your keyboard';
 
   @override
-  String get keyboardTestHint => 'Type some letters, digits and special characters';
+  String get keyboardTestHint =>
+      'Type some letters, digits and special characters';
 
   @override
   String keyboardLatinCompanion(String layout) {
@@ -135,7 +143,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get timezoneTitle => 'Time Zone';
 
   @override
-  String get timezoneSubtitle => 'Choose where you are, so that the clock shows the right time.';
+  String get timezoneSubtitle =>
+      'Choose where you are, so that the clock shows the right time.';
 
   @override
   String get timezoneSearchHint => 'Search cities and countries';
@@ -187,7 +196,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get diskMbr => 'MBR partition table: its free space cannot be used';
 
   @override
-  String get diskMounted => 'Opened on the desktop; it is closed before installing';
+  String get diskMounted =>
+      'Opened on the desktop; it is closed before installing';
 
   @override
   String get diskNoneTitle => 'No suitable disk was found';
@@ -207,7 +217,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get choiceIsolatedTitle => 'Use this external disk';
 
   @override
-  String get choiceIsolatedDetail => 'The system and its boot loader go on this disk only. The disks inside this computer and its firmware settings are not changed, and the disk also starts on other computers.';
+  String get choiceIsolatedDetail =>
+      'The system and its boot loader go on this disk only. The disks inside this computer and its firmware settings are not changed, and the disk also starts on other computers.';
 
   @override
   String get choiceFreeSpaceTitle => 'Install next to what is there';
@@ -242,12 +253,60 @@ class AppLocalizationsEn extends AppLocalizations {
   String get choiceUseTitle => 'Use the whole disk';
 
   @override
-  String get choiceUseDetail => 'The disk is empty and will be used completely.';
+  String get choiceUseDetail =>
+      'The disk is empty and will be used completely.';
 
   @override
   String makeRoomHint(String size) {
     return 'To install next to Windows, first free at least $size of space: shrink the Windows partition with Windows’ own Disk Management, then look again.';
   }
+
+  @override
+  String get encryptTitle => 'Encrypt the system';
+
+  @override
+  String get encryptBody =>
+      'Your files can then only be read with a password, which is asked for at every start. They stay safe if the computer is lost or stolen.';
+
+  @override
+  String get encryptNoRoom =>
+      'There is no room for an encrypted system here: it needs 2 GiB more, for a start partition of its own.';
+
+  @override
+  String get encryptPassword => 'Password for the disk';
+
+  @override
+  String get encryptRepeat => 'Repeat the password for the disk';
+
+  @override
+  String get encryptWarning =>
+      'Without this password nobody can read the files again, not even you. Write it down and keep it in a safe place.';
+
+  @override
+  String get errorPassphraseEmpty => 'Enter a password for the disk.';
+
+  @override
+  String errorPassphraseShort(int count) {
+    return 'Use at least $count characters.';
+  }
+
+  @override
+  String get errorPassphraseNotLatin =>
+      'Use only Latin letters, digits and symbols: at the start the keyboard types Latin letters.';
+
+  @override
+  String get errorPassphraseInvalid =>
+      'The password contains characters that cannot be typed.';
+
+  @override
+  String get errorPassphraseMismatch => 'The two passwords are not the same.';
+
+  @override
+  String get summaryEncryption => 'Encryption';
+
+  @override
+  String get summaryEncryptionOn =>
+      'On: the disk’s password is asked for at every start';
 
   @override
   String get diskNow => 'Now';
@@ -292,25 +351,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get softwareTitle => 'Additional Software';
 
   @override
-  String get softwareSubtitle => 'Installed from this medium, without an internet connection. These components are not open source or are covered by patents.';
+  String get softwareSubtitle =>
+      'Installed from this medium, without an internet connection. These components are not open source or are covered by patents.';
 
   @override
   String get extraMultimediaTitle => 'Additional media formats';
 
   @override
-  String get extraMultimediaBody => 'Plays H.264, H.265 and other patent-encumbered video formats in the built-in video player, and opens RAR archives. Whether these formats may be used without a licence depends on where you live.';
+  String get extraMultimediaBody =>
+      'Plays H.264, H.265 and other patent-encumbered video formats in the built-in video player, and opens RAR archives. Whether these formats may be used without a licence depends on where you live.';
 
   @override
   String get extraNvidiaCurrentTitle => 'NVIDIA graphics driver';
 
   @override
-  String get extraNvidiaCurrentBody => 'NVIDIA’s own driver. It is not open source.';
+  String get extraNvidiaCurrentBody =>
+      'NVIDIA’s own driver. It is not open source.';
 
   @override
   String get extraNvidia580Title => 'NVIDIA graphics driver (580 series)';
 
   @override
-  String get extraNvidia580Body => 'NVIDIA’s own driver in the last series that supports this older graphics card. It is not open source.';
+  String get extraNvidia580Body =>
+      'NVIDIA’s own driver in the last series that supports this older graphics card. It is not open source.';
 
   @override
   String driverDetected(String device) {
@@ -339,7 +402,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountTitle => 'Your Account';
 
   @override
-  String get accountSubtitle => 'This account is an administrator: it can install software and change settings, confirmed with its password.';
+  String get accountSubtitle =>
+      'This account is an administrator: it can install software and change settings, confirmed with its password.';
 
   @override
   String get fullNameLabel => 'Full name';
@@ -354,7 +418,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hostnameLabel => 'Computer name';
 
   @override
-  String get hostnameHelp => 'How this computer appears to others on the network.';
+  String get hostnameHelp =>
+      'How this computer appears to others on the network.';
 
   @override
   String get passwordLabel => 'Password';
@@ -381,7 +446,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get passwordStrong => 'Strong';
 
   @override
-  String get passwordWeakHint => 'A longer password, or one with digits and symbols, is harder to guess.';
+  String get passwordWeakHint =>
+      'A longer password, or one with digits and symbols, is harder to guess.';
 
   @override
   String get capsLockOn => 'Caps Lock is on.';
@@ -395,22 +461,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get autologinLabel => 'Log in automatically';
 
   @override
-  String get autologinHelp => 'Starts the desktop without asking for the password. Anyone with access to this computer can then use it.';
+  String get autologinHelp =>
+      'Starts the desktop without asking for the password. Anyone with access to this computer can then use it.';
 
   @override
   String get errorUsernameEmpty => 'Enter a user name.';
 
   @override
-  String get errorUsernameInvalid => 'Start with a lower-case letter, and use only lower-case letters, digits, “-” and “_” — at most 32.';
+  String get errorUsernameInvalid =>
+      'Start with a lower-case letter, and use only lower-case letters, digits, “-” and “_” — at most 32.';
 
   @override
-  String get errorUsernameTaken => 'This name is already used by the system. Choose another one.';
+  String get errorUsernameTaken =>
+      'This name is already used by the system. Choose another one.';
 
   @override
-  String get errorHostnameInvalid => 'Use lower-case letters, digits and “-” — at most 63, and not “-” at the start or end.';
+  String get errorHostnameInvalid =>
+      'Use lower-case letters, digits and “-” — at most 63, and not “-” at the start or end.';
 
   @override
-  String get errorFullnameInvalid => 'The full name must not contain “:” or “,”.';
+  String get errorFullnameInvalid =>
+      'The full name must not contain “:” or “,”.';
 
   @override
   String get errorPasswordEmpty => 'Enter a password.';
@@ -422,7 +493,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get summaryTitle => 'Ready to Install';
 
   @override
-  String get summarySubtitle => 'Check everything once more. Nothing has been changed yet.';
+  String get summarySubtitle =>
+      'Check everything once more. Nothing has been changed yet.';
 
   @override
   String get summaryRegion => 'Language and region';
@@ -475,7 +547,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get untouchedFirmware => 'The boot entries in this computer’s firmware: not changed';
+  String get untouchedFirmware =>
+      'The boot entries in this computer’s firmware: not changed';
 
   @override
   String untouchedPartitions(String partitions) {
@@ -494,10 +567,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get confirmWindowsThisDisk => 'This deletes the Windows installation on this disk';
+  String get confirmWindowsThisDisk =>
+      'This deletes the Windows installation on this disk';
 
   @override
-  String get confirmWindowsBootFiles => 'This disk holds an EFI system partition that Windows on another disk may start from. Erasing it can stop that Windows from starting';
+  String get confirmWindowsBootFiles =>
+      'This disk holds an EFI system partition that Windows on another disk may start from. Erasing it can stop that Windows from starting';
 
   @override
   String confirmPartition(String partition) {
@@ -505,13 +580,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get confirmRecoveryKey => 'I have the BitLocker recovery key for Windows at hand';
+  String get confirmRecoveryKey =>
+      'I have the BitLocker recovery key for Windows at hand';
 
   @override
   String get notesTitle => 'Good to know';
 
   @override
-  String get noteBitlockerPresent => 'Keep your BitLocker recovery key within reach. Windows asks for it when firmware settings such as Secure Boot are changed.';
+  String get noteBitlockerPresent =>
+      'Keep your BitLocker recovery key within reach. Windows asks for it when firmware settings such as Secure Boot are changed.';
 
   @override
   String noteBitlockerNoChainload(String distro) {
@@ -519,25 +596,31 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get noteBitlockerKeyUnconfirmed => 'Confirm that you have the BitLocker recovery key.';
+  String get noteBitlockerKeyUnconfirmed =>
+      'Confirm that you have the BitLocker recovery key.';
 
   @override
   String get noteEraseNotConfirmed => 'Confirm that this disk may be erased.';
 
   @override
-  String get noteWindowsWouldBeDestroyed => 'Confirm that Windows on this disk may be deleted.';
+  String get noteWindowsWouldBeDestroyed =>
+      'Confirm that Windows on this disk may be deleted.';
 
   @override
-  String get noteWindowsBootAtRisk => 'A Windows on another disk may start from the EFI system partition of this disk. Erasing this disk can stop that Windows from starting; confirm that this is all right.';
+  String get noteWindowsBootAtRisk =>
+      'A Windows on another disk may start from the EFI system partition of this disk. Erasing this disk can stop that Windows from starting; confirm that this is all right.';
 
   @override
-  String get noteTargetMounted => 'The desktop has opened this disk. It is closed before anything is written.';
+  String get noteTargetMounted =>
+      'The desktop has opened this disk. It is closed before anything is written.';
 
   @override
-  String get noteBiosDualboot => 'Installing next to Windows is not possible on this computer’s legacy BIOS.';
+  String get noteBiosDualboot =>
+      'Installing next to Windows is not possible on this computer’s legacy BIOS.';
 
   @override
-  String get noteTargetChanged => 'The disk is no longer the one that was chosen: a different drive now has its name. Look at the disks again.';
+  String get noteTargetChanged =>
+      'The disk is no longer the one that was chosen: a different drive now has its name. Look at the disks again.';
 
   @override
   String noteTargetTooSmall(String distro) {
@@ -545,10 +628,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get noteTableNotGpt => 'This disk uses an MBR partition table. Installing next to what is there needs GPT.';
+  String get noteTableNotGpt =>
+      'This disk uses an MBR partition table. Installing next to what is there needs GPT.';
 
   @override
-  String get noteExternalIsolated => 'An external disk can only be installed to on its own, without changing this computer.';
+  String get noteExternalIsolated =>
+      'An external disk can only be installed to on its own, without changing this computer.';
 
   @override
   String get noteTargetInUse => 'This disk is in use by the running system.';
@@ -575,7 +660,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get installingSubtitle => 'This takes a while. You can go on using this computer, but do not switch it off.';
+  String get installingSubtitle =>
+      'This takes a while. You can go on using this computer, but do not switch it off.';
 
   @override
   String get phasePrepare => 'Preparing the disk';
@@ -628,31 +714,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String get slideDockTitle => 'A dock that is yours';
 
   @override
-  String get slideDockBody => 'GDX Dock keeps your favourite apps at hand. Pin, rearrange or turn it off in Extensions.';
+  String get slideDockBody =>
+      'GDX Dock keeps your favourite apps at hand. Pin, rearrange or turn it off in Extensions.';
 
   @override
   String get slideFlathubTitle => 'Thousands of apps from Flathub';
 
   @override
-  String get slideFlathubBody => 'The Software app installs from Flathub, and every app runs in its own sandbox.';
+  String get slideFlathubBody =>
+      'The Software app installs from Flathub, and every app runs in its own sandbox.';
 
   @override
   String get slidePackagesTitle => 'Software from other distributions';
 
   @override
-  String get slidePackagesBody => 'Opens .deb and .rpm files. What does not fit the system runs in a container of its own.';
+  String get slidePackagesBody =>
+      'Opens .deb and .rpm files. What does not fit the system runs in a container of its own.';
 
   @override
   String get slideUpdatesTitle => 'Updates you can undo';
 
   @override
-  String get slideUpdatesBody => 'Every update starts with a restore point, and an update cut off by a power failure finishes by itself.';
+  String get slideUpdatesBody =>
+      'Every update starts with a restore point, and an update cut off by a power failure finishes by itself.';
 
   @override
   String get slideSafetyTitle => 'Safe for what is already there';
 
   @override
-  String get slideSafetyBody => 'Every other disk is write-protected while installing, and the installer checks afterwards that they are exactly as they were.';
+  String get slideSafetyBody =>
+      'Every other disk is write-protected while installing, and the installer checks afterwards that they are exactly as they were.';
 
   @override
   String doneTitle(String distro) {
@@ -660,13 +751,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get doneBody => 'Restart the computer and remove the installation medium to start your new system.';
+  String get doneBody =>
+      'Restart the computer and remove the installation medium to start your new system.';
 
   @override
-  String get doneIsolatedBody => 'To use it, start a computer from this disk: choose it in the computer’s boot menu. The disks inside this computer were not changed.';
+  String get doneIsolatedBody =>
+      'To use it, start a computer from this disk: choose it in the computer’s boot menu. The disks inside this computer were not changed.';
 
   @override
-  String get doneVerified => 'Every setting was checked, and every other disk is exactly as it was.';
+  String get doneVerified =>
+      'Every setting was checked, and every other disk is exactly as it was.';
 
   @override
   String get summarySecureBoot => 'Secure Boot';
@@ -685,10 +779,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get secureBootStepKey => 'When “Press any key to perform MOK management” appears, press a key.';
+  String get secureBootStepKey =>
+      'When “Press any key to perform MOK management” appears, press a key.';
 
   @override
-  String get secureBootStepEnroll => 'Choose “Enroll MOK”, then “Continue” and “Yes”.';
+  String get secureBootStepEnroll =>
+      'Choose “Enroll MOK”, then “Continue” and “Yes”.';
 
   @override
   String get secureBootStepCode => 'Type this code and press Enter:';
@@ -697,13 +793,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get secureBootStepReboot => 'Choose “Reboot”.';
 
   @override
-  String get secureBootWriteDown => 'Write the code down before you restart. It is shown only here.';
+  String get secureBootWriteDown =>
+      'Write the code down before you restart. It is shown only here.';
 
   @override
-  String get secureBootMissed => 'If the computer says “Verification failed” instead, press Enter and go on with “Enroll MOK”.';
+  String get secureBootMissed =>
+      'If the computer says “Verification failed” instead, press Enter and go on with “Enroll MOK”.';
 
   @override
-  String get secureBootFromDisk => 'Secure Boot is on. At the first start the computer says “Verification failed”. Press Enter, then:';
+  String get secureBootFromDisk =>
+      'Secure Boot is on. At the first start the computer says “Verification failed”. Press Enter, then:';
 
   @override
   String secureBootStepFromDisk(String file) {
@@ -711,7 +810,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get secureBootStepConfirm => 'Choose “Continue” and “Yes”, then “Reboot”.';
+  String get secureBootStepConfirm =>
+      'Choose “Continue” and “Yes”, then “Reboot”.';
 
   @override
   String secureBootIsolated(String file) {
@@ -733,7 +833,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get failedHelperGone => 'The part of the installer that works on the disks stopped unexpectedly.';
+  String get failedHelperGone =>
+      'The part of the installer that works on the disks stopped unexpectedly.';
 
   @override
   String get failedDetails => 'What happened';

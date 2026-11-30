@@ -337,4 +337,72 @@ void main() {
       expect(state.secondsLeft, 360);
     });
   });
+
+  group('encryption', () {
+    test('the disk page needs a good password, typed twice, once encryption is on', () async {
+      final (state, _, clock) = await started();
+      while (state.step != WizardStep.disk) {
+        clock.pass();
+        state.next();
+      }
+      state.selectDisk('/dev/sdb');
+      expect(state.canLeave(WizardStep.disk), isTrue);
+      state.setEncrypt(true);
+      expect(state.encrypting, isTrue);
+      expect(state.passphraseProblem, 'passphrase-empty');
+      expect(state.canLeave(WizardStep.disk), isFalse);
+      state.updatePassphrase(value: 'kurz');
+      expect(state.passphraseProblem, 'passphrase-short');
+      state.updatePassphrase(value: 'Grüße-aus-Köln');
+      expect(state.passphraseProblem, isNull);
+      expect(state.canLeave(WizardStep.disk), isFalse);       // not repeated yet
+      state.updatePassphrase(repeat: 'Grüße-aus-Köln');
+      expect(state.canLeave(WizardStep.disk), isTrue);
+      expect(state.request['encrypt'], isTrue);
+    });
+
+    test('a layout without Latin letters takes a plain ASCII password only', () async {
+      final (state, _, _) = await started();
+      state.selectKeyboard('ru');
+      state.updatePassphrase(value: 'пароль-диска');
+      expect(state.passphraseProblem, 'passphrase-not-latin');
+      state.updatePassphrase(value: 'parol-diska');
+      expect(state.passphraseProblem, isNull);
+    });
+
+    test('the password goes to the helper with the installation and is then forgotten', () async {
+      final (state, backend, clock) = await started();
+      await toSummary(state, clock);
+      clock.pass();
+      state.back();
+      while (state.step != WizardStep.disk) {
+        clock.pass();
+        state.back();
+      }
+      state.setEncrypt(true);
+      state.updatePassphrase(value: 'Platte-geheim-1', repeat: 'Platte-geheim-1');
+      while (state.step != WizardStep.summary) {
+        clock.pass();
+        state.next();
+      }
+      await settle();
+      clock.pass();
+      state.next();
+      await settle();
+      expect(backend.installedRequest!['encrypt'], isTrue);
+      expect(backend.installedPassphrase, 'Platte-geheim-1');
+      expect(state.passphrase, isEmpty);
+      expect(state.passphraseRepeat, isEmpty);
+    });
+
+    test('without encryption no password reaches the helper', () async {
+      final (state, backend, clock) = await started();
+      await toSummary(state, clock);
+      clock.pass();
+      state.next();
+      await settle();
+      expect(backend.installedRequest!.containsKey('encrypt'), isFalse);
+      expect(backend.installedPassphrase, isNull);
+    });
+  });
 }

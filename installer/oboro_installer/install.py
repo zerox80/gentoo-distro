@@ -70,12 +70,14 @@ class Progress:
 
 
 def check(request_raw: dict, settings: system.Settings, password: str,
-          root: Path = Path("/")) -> list[str]:
+          root: Path = Path("/"), passphrase: str | None = None) -> list[str]:
     """Everything about the settings that would stop the installation, as codes."""
     locales = catalog.utf8_locales(catalog.SUPPORTED.read_text())
     layouts = catalog.parse_evdev(catalog.EVDEV_XML.read_text())
     problems = system.check_settings(settings, password, locales=locales, layouts=layouts,
                                      taken=system.names_in_use(root))
+    if request_raw.get("encrypt"):
+        problems += system.check_passphrase(passphrase or "", settings)
     for name in request_raw.get("extras", []) or []:
         if not isinstance(name, str):
             problems.append("extras-invalid")
@@ -84,9 +86,10 @@ def check(request_raw: dict, settings: system.Settings, password: str,
 
 def run(request_raw: dict, settings: system.Settings, password: str,
         report: Callable[[dict], None], distributor: str = "Oboro OS",
-        squashfs: Path = unpack.SQUASHFS) -> dict:
-    """Install. Returns the engine's final state; raises StepFailed."""
-    problems = check(request_raw, settings, password)
+        squashfs: Path = unpack.SQUASHFS, passphrase: str | None = None) -> dict:
+    """Install. Returns the engine's final state; raises StepFailed. The disk's
+    password (``passphrase``), like the account's, is in no file and no log."""
+    problems = check(request_raw, settings, password, passphrase=passphrase)
     if problems:
         raise StepFailed("prepare", "the settings cannot be installed: " + ", ".join(problems))
 
@@ -99,7 +102,7 @@ def run(request_raw: dict, settings: system.Settings, password: str,
         # all the password, never go to a file.
         engine.REQUEST_FILE.write_text(json.dumps(request_raw, indent=2) + "\n")
         engine.log("installation started")
-        state = engine.prepare()
+        state = engine.prepare(passphrase=passphrase)
         progress.update("prepare", 1.0)
 
         step = "copy"
@@ -128,7 +131,8 @@ def run(request_raw: dict, settings: system.Settings, password: str,
 
         step = "bootloader"
         progress.update("bootloader", 0.0)
-        booted = engine.bootloader(distributor=distributor)
+        booted = engine.bootloader(distributor=distributor,
+                                   console_keymap=decided["console_keymap"])
         progress.update("bootloader", 1.0)
 
         step = "verify"
@@ -136,6 +140,7 @@ def run(request_raw: dict, settings: system.Settings, password: str,
         problems = system.verify(engine.TARGET, settings, password, engine.run,
                                  decided["console_keymap"])
         problems += engine.verify_boot_chain()
+        problems += engine.verify_encryption()
         for problem in problems:
             engine.log(f"verify: {problem}")
         if problems:
