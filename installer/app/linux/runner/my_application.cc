@@ -21,10 +21,12 @@
 // Light and dark follow the desktop's colour scheme, so that the window
 // buttons match the page under them.
 //
-// The window always fills the screen: it starts in full screen, and goes back
-// to it whenever something takes it out (a keyboard shortcut, a double click),
-// unless it was minimised. "Try the live system" minimises it; starting the
-// installer again from the dock raises it, in full screen and as it was left.
+// The window always fills the screen between the top bar and the dock: it
+// starts maximised, and goes back to it whenever something takes it out (a
+// keyboard shortcut, a double click, dragging it), unless it was minimised.
+// Not full screen: the dock stays on top of full-screen windows and would
+// cover the page's buttons. "Try the live system" minimises it; starting the
+// installer again from the dock raises it, maximised and as it was left.
 
 struct _MyApplication {
   GtkApplication parent_instance;
@@ -62,8 +64,10 @@ static void color_scheme_changed(GSettings* settings, gchar* key, gpointer user_
 
 static gboolean window_state_cb(GtkWidget* widget, GdkEventWindowState* event, gpointer user_data) {
   const GdkWindowState state = event->new_window_state;
-  if (!(state & GDK_WINDOW_STATE_FULLSCREEN) && !(state & GDK_WINDOW_STATE_ICONIFIED)) {
-    gtk_window_fullscreen(GTK_WINDOW(widget));
+  if (state & GDK_WINDOW_STATE_FULLSCREEN) {
+    gtk_window_unfullscreen(GTK_WINDOW(widget));
+  } else if (!(state & GDK_WINDOW_STATE_MAXIMIZED) && !(state & GDK_WINDOW_STATE_ICONIFIED)) {
+    gtk_window_maximize(GTK_WINDOW(widget));
   }
   return FALSE;
 }
@@ -170,7 +174,7 @@ static void my_application_activate(GApplication* application) {
   gtk_window_set_icon_name(window, "system-software-install");
   g_signal_connect(window, "delete-event", G_CALLBACK(delete_event_cb), self);
   g_signal_connect(window, "window-state-event", G_CALLBACK(window_state_cb), self);
-  gtk_window_fullscreen(window);
+  gtk_window_maximize(window);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(project, self->dart_entrypoint_arguments);

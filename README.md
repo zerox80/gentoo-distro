@@ -129,7 +129,8 @@ the same bound, so a GNOME upgrade is held back until the dock supports it.
 ## The installer
 
 "Install Oboro OS" in the live session's dock opens the installer: one
-window, always filling the screen, from the language to the restart, in English, German, French,
+window, always filling the screen between the top bar and the dock, from the
+language to the restart, in English, German, French,
 Spanish, Italian, Portuguese (Portugal and Brazil), Dutch, Polish, Turkish,
 Russian, Ukrainian, Japanese, Chinese (simplified and traditional), Korean
 and Arabic, which is laid out from right to left. Any other language glibc
@@ -159,8 +160,9 @@ and `@home`, zstd compression) with GRUB as boot loader.
 ### How it is built
 
 - **The window** ([`installer/app`](installer/app)) runs as the live
-  session's user, always in full screen: it goes back to full screen whenever
-  something takes it out of it. "Try the live system", at the bottom of the
+  session's user, always maximised: it goes back to that whenever something
+  takes it out of it. Not full screen, because the dock stays on top of
+  full-screen windows and would cover the page's buttons. "Try the live system", at the bottom of the
   list of steps and also while it installs, gets it out of the way without
   losing anything; the installer's launcher in the dock brings it back. It starts its privileged half through `sudo` and talks to it
   in JSON lines. A second start raises the window that is open; while it

@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/generated/app_localizations.dart';
@@ -15,14 +14,6 @@ import 'scope.dart';
 import 'texts.dart';
 import 'theme.dart';
 import 'widgets/moon.dart';
-
-class NextIntent extends Intent {
-  const NextIntent();
-}
-
-class BackIntent extends Intent {
-  const BackIntent();
-}
 
 /// The wizard: the list of steps beside the page, and Back and Next below it.
 class Shell extends StatelessWidget {
@@ -50,18 +41,7 @@ class Shell extends StatelessWidget {
     final page = installing
         ? ProgressPage(key: const ValueKey('progress'), autoAdvance: animate)
         : KeyedSubtree(key: ValueKey(state.step), child: _page(state.step));
-    return Shortcuts(
-      shortcuts: const {
-        SingleActivator(LogicalKeyboardKey.enter, control: true): NextIntent(),
-        SingleActivator(LogicalKeyboardKey.arrowRight, alt: true): NextIntent(),
-        SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): BackIntent(),
-      },
-      child: Actions(
-        actions: {
-          NextIntent: CallbackAction<NextIntent>(onInvoke: (_) => state.next()),
-          BackIntent: CallbackAction<BackIntent>(onInvoke: (_) => state.back()),
-        },
-        child: LayoutBuilder(builder: (context, constraints) {
+    return LayoutBuilder(builder: (context, constraints) {
           final wide = constraints.maxWidth >= 900;
           final content = Column(children: [
             if (!wide) _TopSteps(state: state),
@@ -100,9 +80,7 @@ class Shell extends StatelessWidget {
             _Sidebar(state: state),
             Expanded(child: content),
           ]);
-        }),
-      ),
-    );
+        });
   }
 }
 

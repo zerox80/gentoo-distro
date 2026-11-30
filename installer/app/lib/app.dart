@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'l10n/generated/app_localizations.dart';
@@ -27,6 +28,7 @@ class _InstallerAppState extends State<InstallerApp> {
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
     widget.state.addListener(_follow);
     widget.window.onCloseRefused = () {
       final context = _messenger.currentContext;
@@ -38,8 +40,26 @@ class _InstallerAppState extends State<InstallerApp> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
     widget.state.removeListener(_follow);
     super.dispose();
+  }
+
+  /// Ctrl+Enter or Alt+Right for Next, Alt+Left for Back, wherever the focus
+  /// is, and also when nothing has it: after a click in a list nothing may
+  /// hold the focus, and a Shortcuts widget then hears no key at all.
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    final keyboard = HardwareKeyboard.instance;
+    final key = event.logicalKey;
+    final enter = key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter;
+    if ((keyboard.isControlPressed && enter) || (keyboard.isAltPressed && key == LogicalKeyboardKey.arrowRight)) {
+      return widget.state.next();
+    }
+    if (keyboard.isAltPressed && key == LogicalKeyboardKey.arrowLeft) {
+      return widget.state.back();
+    }
+    return false;
   }
 
   void _follow() {

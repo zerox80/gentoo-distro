@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oboro_installer/app.dart';
@@ -102,6 +103,35 @@ void main() {
     await tester.tap(find.text('Back'));
     await tester.pump();
     expect(state.step, WizardStep.disk);
+    await unmount(tester);
+  });
+
+  testWidgets('Ctrl+Enter and Alt+arrows work even when nothing has the focus', (tester) async {
+    final (state, _, clock, _) = await pumpApp(tester);
+    // A click in the list, as in the live system: afterwards no widget has
+    // the keyboard focus.
+    await tester.tap(find.text('Deutsch (Deutschland)'));
+    await tester.pump();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    clock.pass();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(state.step, WizardStep.keyboard);
+    clock.pass();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pump();
+    expect(state.step, WizardStep.timezone);
+    clock.pass();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pump();
+    expect(state.step, WizardStep.keyboard);
     await unmount(tester);
   });
 
