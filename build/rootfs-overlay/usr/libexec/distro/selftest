@@ -328,6 +328,10 @@ case "$favorites" in
     *org.chromium.Chromium.desktop*) check "pinned apps" ok "$favorites" ;;
     *) check "pinned apps" fail "${favorites:-unreadable}" ;;
 esac
+# Out of the way of a window in full screen, unless the user turns it on.
+fullscreen=$(as_user gsettings get org.gnome.shell.extensions.gdx-dock show-in-fullscreen 2>/dev/null)
+check "dock in full screen" "$([ "$fullscreen" = false ] && echo ok || echo fail)" \
+    "show-in-fullscreen is ${fullscreen:-unreadable}"
 
 # --- language and keyboard layout ---------------------------------------------
 # The desktop session has to run in the language of /etc/locale.conf. It is

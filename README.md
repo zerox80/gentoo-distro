@@ -105,7 +105,9 @@ this repository writes to a physical disk.
   Gentoo has marked stable, or a series like `6.18` to stay on it. The choice
   is written to `/etc/portage`, so an installed system's updates keep to it.
 - **Desktop:** GNOME on Wayland with [GDX Dock](https://github.com/zerox80/gdx-dock)
-  enabled for every user by default. It can be turned off in Extensions. The
+  enabled for every user by default. It stays out of the way of a window in
+  full screen (its settings can show it there), and it can be turned off in
+  Extensions. The
   power mode (balanced, performance, power saver) is in the quick settings:
   power-profiles-daemon runs, which GNOME needs for it and Gentoo's GNOME
   does not bring along.
