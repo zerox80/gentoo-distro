@@ -94,8 +94,9 @@ class InstallerState extends ChangeNotifier {
   // --- encryption ---
   bool encrypt = false;
 
-  /// Opened by the TPM at start, when it can be: on unless turned off.
-  bool tpmUnlock = true;
+  /// Opened by the TPM at start rather than with the password at every
+  /// start (the disk page's third way, offered when it can be).
+  bool tpmUnlock = false;
   String passphrase = '';
   String passphraseRepeat = '';
 
@@ -440,10 +441,21 @@ class InstallerState extends ChangeNotifier {
 
   bool get tpmUnlocking => encrypting && tpmUnlock && tpmAvailable;
 
-  void setTpmUnlock(bool on) {
-    tpmUnlock = on;
+  /// The way the system is encrypted, as the disk page offers it: 'none',
+  /// 'password' (asked for at every start) or 'tpm' (opened by the TPM, the
+  /// password kept for when it does not).
+  String get encryptionMode => !encrypt ? 'none' : (tpmUnlock && tpmAvailable ? 'tpm' : 'password');
+
+  void setEncryptionMode(String mode) {
+    encrypt = mode != 'none';
+    tpmUnlock = mode == 'tpm';
     notifyListeners();
   }
+
+  /// Automatic login on a system the TPM opens would give everything to
+  /// whoever switches the computer on: it stays off (install.check refuses
+  /// the two together as well).
+  bool get autologinBlocked => tpmUnlocking;
 
   void setEncrypt(bool on) {
     encrypt = on;
@@ -509,7 +521,7 @@ class InstallerState extends ChangeNotifier {
         'hostname': account.hostname,
         'fullname': account.fullname.trim(),
         'username': account.username,
-        'autologin': account.autologin,
+        'autologin': account.autologin && !autologinBlocked,
       };
 
   Future<void> refreshVerdict() async {

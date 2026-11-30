@@ -274,17 +274,22 @@ void main() {
       clock.pass();
       state.back();
     }
+    await tester.pump();
+    final tpmCard = find.byKey(const ValueKey('encryption-tpm'));
+    await tester.scrollUntilVisible(tpmCard, 300, scrollable: find.byType(Scrollable).last);
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -250));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('encryption-none')), findsOneWidget);
+    expect(find.byKey(const ValueKey('encryption-password')), findsOneWidget);
+    expect(find.text('Open with this computer’s TPM'), findsOneWidget);
+    await tester.tap(tpmCard);
+    await tester.pump();
+    expect(state.encryptionMode, 'tpm');
     await tester.runAsync(() async {
-      state.setEncrypt(true);
       state.updatePassphrase(value: 'Platte-geheim-1', repeat: 'Platte-geheim-1');
       await settle();
     });
     await tester.pump();
-    await tester.pump();
-    await tester.scrollUntilVisible(find.byKey(const ValueKey('tpm-switch')), 300,
-        scrollable: find.byType(Scrollable).last);
-    expect(find.text('Open with this computer’s TPM'), findsOneWidget);
-    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('tpm-switch'))).value, isTrue);
     while (state.step != WizardStep.summary) {
       clock.pass();
       state.next();
@@ -323,7 +328,7 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('switching encryption on asks for the disk password twice', (tester) async {
+  testWidgets('choosing a password at every start asks for the disk password twice', (tester) async {
     final (state, _, clock, _) = await pumpApp(tester);
     while (state.step != WizardStep.disk) {
       clock.pass();
@@ -334,10 +339,11 @@ void main() {
     expect(find.byKey(const ValueKey('passphrase')), findsNothing);
     // The card is below the methods: scrolled well into view, away from the
     // buttons at the bottom of the window.
-    await tester.scrollUntilVisible(find.text('Encrypt the system'), 300, scrollable: find.byType(Scrollable).last);
+    final password = find.byKey(const ValueKey('encryption-password'));
+    await tester.scrollUntilVisible(password, 300, scrollable: find.byType(Scrollable).last);
     await tester.drag(find.byType(Scrollable).last, const Offset(0, -250));
     await tester.pump();
-    await tester.tap(find.text('Encrypt the system'));
+    await tester.tap(password);
     await tester.pump();
     expect(find.byKey(const ValueKey('passphrase')), findsOneWidget);
     expect(find.byKey(const ValueKey('passphrase-repeat')), findsOneWidget);

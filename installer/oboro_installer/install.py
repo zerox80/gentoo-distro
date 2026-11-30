@@ -69,11 +69,15 @@ class Progress:
                      "steps": self.steps, "elapsed": round(time.monotonic() - self.started, 1)})
 
 
-def tpm_problems(request_raw: dict, sb: bool | None = None, tpm: bool | None = None) -> list[str]:
+def tpm_problems(request_raw: dict, sb: bool | None = None, tpm: bool | None = None,
+                 autologin: bool = False) -> list[str]:
     """Why the system cannot be opened with the TPM, as codes. Only with
     Secure Boot on: the key is bound to its state (PCR 7), and with it off
     any system started from a stick would get the same key. Not for a disk
-    that goes from computer to computer."""
+    that goes from computer to computer, and not with automatic login:
+    whoever switched the computer on would be in, files and all."""
+    if autologin:
+        return ["tpm-autologin"]
     if not request_raw.get("encrypt"):
         return ["tpm-needs-encryption"]
     if request_raw.get("scenario") == "isolated":
@@ -97,7 +101,7 @@ def check(request_raw: dict, settings: system.Settings, password: str,
     if request_raw.get("encrypt"):
         problems += system.check_passphrase(passphrase or "", settings)
     if request_raw.get("tpm_unlock"):
-        problems += tpm_problems(request_raw)
+        problems += tpm_problems(request_raw, autologin=settings.autologin)
     for name in request_raw.get("extras", []) or []:
         if not isinstance(name, str):
             problems.append("extras-invalid")

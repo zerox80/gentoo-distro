@@ -406,14 +406,19 @@ void main() {
         state.back();
       }
       expect(state.tpmAvailable, isTrue);
-      expect(state.request.containsKey('tpm_unlock'), isFalse);   // not without encryption
-      state.setEncrypt(true);
+      expect(state.encryptionMode, 'none');
+      expect(state.request.containsKey('tpm_unlock'), isFalse);
+      state.updateAccount((a) => a.autologin = true);
+      state.setEncryptionMode('password');
       state.updatePassphrase(value: 'Platte-geheim-1', repeat: 'Platte-geheim-1');
+      expect(state.request['encrypt'], isTrue);
+      expect(state.request.containsKey('tpm_unlock'), isFalse);
+      expect(state.settings['autologin'], isTrue);       // the password protects the disk
+      state.setEncryptionMode('tpm');
       expect(state.tpmUnlocking, isTrue);
       expect(state.request['tpm_unlock'], isTrue);
-      state.setTpmUnlock(false);
-      expect(state.request.containsKey('tpm_unlock'), isFalse);
-      state.setTpmUnlock(true);
+      expect(state.autologinBlocked, isTrue);
+      expect(state.settings['autologin'], isFalse);      // nobody gets in without a password
       while (state.step != WizardStep.summary) {
         clock.pass();
         state.next();
@@ -427,6 +432,7 @@ void main() {
       state.next();
       await settle();
       expect(backend.installedRequest!['tpm_unlock'], isTrue);
+      expect(backend.installedSettings!['autologin'], isFalse);
       expect(backend.installedPassphrase, 'Platte-geheim-1');   // still the way back in
     });
 
@@ -438,8 +444,9 @@ void main() {
       ]) {
         final (state, _, clock) = await started(secureBoot: sb, tpm2: tpm);
         await toSummary(state, clock, disk: disk, choice: disk == '/dev/sdb' ? null : 'free-space');
-        state.setEncrypt(true);
+        state.setEncryptionMode('tpm');
         expect(state.tpmAvailable, isFalse, reason: 'secure boot $sb, tpm $tpm, $disk');
+        expect(state.encryptionMode, 'password');
         expect(state.request.containsKey('tpm_unlock'), isFalse);
       }
     });

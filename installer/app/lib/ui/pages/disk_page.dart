@@ -238,15 +238,36 @@ class _EncryptionCardState extends State<_EncryptionCard> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SwitchListTile(
-            key: const ValueKey('encrypt-switch'),
-            contentPadding: EdgeInsets.zero,
-            secondary: Icon(Icons.lock_outline_rounded, color: theme.colorScheme.primary),
-            value: state.encrypt && possible,
-            onChanged: possible ? state.setEncrypt : null,
-            title: Text(l.encryptTitle),
-            subtitle: Text(possible ? l.encryptBody : l.encryptNoRoom),
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 10),
+            child: Row(children: [
+              Icon(Icons.lock_outline_rounded, color: theme.colorScheme.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Semantics(header: true, child: Text(l.summaryEncryption, style: theme.textTheme.titleMedium)),
+              ),
+            ]),
           ),
+          // Three ways, like the ways of installing above them: none, the
+          // password at every start, or the TPM (only where it protects).
+          for (final (mode, icon, title, body) in [
+            ('none', Icons.lock_open_rounded, l.encryptionNoneTitle, l.encryptionNoneBody),
+            ('password', Icons.password_rounded, l.encryptionPasswordTitle, l.encryptBody),
+            if (state.tpmAvailable)
+              ('tpm', Icons.memory_rounded, l.tpmUnlockTitle, '${l.tpmUnlockBody} ${l.tpmUnlockAutologin}'),
+          ]) ...[
+            ChoiceCard(
+              key: ValueKey('encryption-$mode'),
+              selected: (possible ? state.encryptionMode : 'none') == mode,
+              enabled: mode == 'none' || possible,
+              onTap: () => state.setEncryptionMode(mode),
+              icon: icon,
+              title: title,
+              subtitle: body,
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (!possible) InfoBanner(text: l.encryptNoRoom, icon: Icons.info_outline_rounded),
           if (state.encrypting) ...[
             const SizedBox(height: 8),
             TextField(
@@ -321,18 +342,6 @@ class _EncryptionCardState extends State<_EncryptionCard> {
             ]),
             const SizedBox(height: 12),
             InfoBanner(text: l.encryptWarning, kind: BannerKind.warning, icon: Icons.edit_note_rounded),
-            if (state.tpmAvailable) ...[
-              const SizedBox(height: 8),
-              SwitchListTile(
-                key: const ValueKey('tpm-switch'),
-                contentPadding: EdgeInsets.zero,
-                secondary: Icon(Icons.memory_rounded, color: theme.colorScheme.primary),
-                value: state.tpmUnlock,
-                onChanged: state.setTpmUnlock,
-                title: Text(l.tpmUnlockTitle),
-                subtitle: Text(l.tpmUnlockBody),
-              ),
-            ],
           ],
         ]),
       ),
