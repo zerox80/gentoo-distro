@@ -6,8 +6,8 @@
   },
   "nvidia-current": {
     "title": "NVIDIA graphics driver",
-    "description": "NVIDIA's own driver (595 series). It is not open source.",
-    "packages": ["x11-drivers/nvidia-drivers:0/595"],
+    "description": "NVIDIA's own driver, in the newest series at the time the ISO was built. It is not open source.",
+    "packages": ["x11-drivers/nvidia-drivers"],
     "kernel_args": ["rd.driver.blacklist=nouveau", "modprobe.blacklist=nouveau"],
     "modprobe": "options nvidia-drm modeset=1 fbdev=1"
   },

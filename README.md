@@ -110,10 +110,12 @@ this repository writes to a physical disk.
     off by default.
   - *NVIDIA graphics driver*: offered, preselected, when an NVIDIA card is
     found. The series is chosen from the list of supported cards that NVIDIA
-    ships with its driver: the current 595 series, or the 580 series for
-    cards the current one has dropped (GeForce GTX 700 to 1000). The legacy
-    series is pinned so an update cannot replace it. Cards older than that
-    stay on the open-source driver.
+    ships with its driver: the newest series Gentoo has released when the ISO
+    is built, or the 580 series for cards the newest one has dropped (GeForce
+    GTX 700 to 1000). The current series is not pinned, so a card newer than
+    the ISO's driver only needs an ISO built with `--latest`; the legacy series
+    is pinned so an update cannot replace it. Cards older than that stay on
+    the open-source driver.
 - **Software from other distributions.** "Package Installer" opens `.deb` and
   `.rpm` files. podman and Distrobox are installed for the packages that only
   work in the system they were made for; see below.
