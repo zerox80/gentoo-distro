@@ -112,9 +112,8 @@ this repository writes to a physical disk.
     found. The series is chosen from the list of supported cards that NVIDIA
     ships with its driver: the current 595 series, or the 580 series for
     cards the current one has dropped (GeForce GTX 700 to 1000). The legacy
-    series is pinned so an update cannot replace it. The current series
-    follows Gentoo, but only to a series that still supports the card (see
-    Updates). Cards older than that stay on the open-source driver.
+    series is pinned so an update cannot replace it. Cards older than that
+    stay on the open-source driver.
 - **Software from other distributions.** "Package Installer" opens `.deb` and
   `.rpm` files. podman and Distrobox are installed for the packages that only
   work in the system they were made for; see below.
