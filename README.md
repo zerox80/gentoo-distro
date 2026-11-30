@@ -64,7 +64,15 @@ installer/app/build/linux/x64/release/bundle/oboro-installer --demo installer/ap
 ```
 
 Almost every package comes as a signed binary from the official Gentoo binary
-package host; about a dozen are compiled. A first build takes roughly an hour
+package host; a few dozen are compiled (48 of 523 in the 0.8 build). What is
+compiled, for the live system and for the optional software on the medium, is
+kept as binary packages in podman's build cache (rootless: under
+`/var/tmp/buildah-cache-$UID`), next to the downloads from Gentoo. When a later
+build redoes a layer, it installs them again instead of compiling, as long as
+version, USE flags and dependencies still match; packages from our own overlay
+are always compiled. The cache is not part of any image, and whenever the
+package layers are rebuilt, `build/prune-binpkgs.py` removes what the current
+Gentoo snapshot can no longer use. A first build takes roughly an hour
 on a 14-core machine, mostly installing packages. Later builds reuse the cached
 layers and only redo what changed: a rebuild after a change to our own files
 takes roughly 15 to 20 minutes. The image is compressed with zstd level 6;
@@ -625,6 +633,7 @@ build/Containerfile     the live system as cached container layers
 build/portage/          package sets, USE flags, make.conf
 build/flatpak-apps      Flatpak applications installed into the image
 build/build-extras.sh   optional software as binary packages for the ISO
+build/prune-binpkgs.py  keeps the build's cache of compiled packages bounded
 build/install-sources.sh  our own files into the rootfs image, in one build step
 installer/extras.json   what that optional software is
 build/rootfs-overlay/   files copied into the system as they are
