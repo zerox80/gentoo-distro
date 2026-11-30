@@ -81,6 +81,11 @@ vm_overlay() {
         updater/oboro_updater updater/gui pkgtool/oboro_pkg pkgtool/gui \
         scroll/oboro_scroll scroll/gui "${app_args[@]}" \
         -C build/rootfs-overlay .
+    # fw_cfg hands the file to the guest a few bytes at a time, and with the
+    # installer's window the archive is tens of megabytes: compressed it
+    # arrives in half the time. tar in the guest recognises the compression.
+    gzip -f -6 "$1/overlay.tar"
+    mv -f "$1/overlay.tar.gz" "$1/overlay.tar"
     VM_ARGS+=(-fw_cfg "name=opt/oboro/overlay.tar,file=$1/overlay.tar")
     vm_credential distro.overlay 1
 }
