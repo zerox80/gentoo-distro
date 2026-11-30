@@ -18,6 +18,7 @@ class StatusPage extends StatelessWidget {
     required this.title,
     required this.body,
     this.actions = const [],
+    this.beforeActions,
     this.below,
     this.busy = false,
   });
@@ -26,6 +27,10 @@ class StatusPage extends StatelessWidget {
   final String title;
   final String body;
   final List<Widget> actions;
+
+  /// What must be read before a button is pressed: it comes first, so that
+  /// nobody reaches the buttons without passing it.
+  final Widget? beforeActions;
   final Widget? below;
   final bool busy;
 
@@ -53,6 +58,7 @@ class StatusPage extends StatelessWidget {
                 const SizedBox(height: 26),
                 const SizedBox(width: 180, child: LinearProgressIndicator()),
               ],
+              if (beforeActions != null) ...[const SizedBox(height: 24), beforeActions!],
               if (actions.isNotEmpty) ...[
                 const SizedBox(height: 28),
                 Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: actions),
@@ -131,34 +137,39 @@ class DonePage extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final palette = Palette.of(context);
     final isolated = state.selectedChoice?.scenario == 'isolated';
+    final secure = state.finished?.secureBoot;
+    final steps = secure != null && SecureBootSteps.needed(secure, isolated: isolated)
+        ? SecureBootSteps(result: secure, isolated: isolated, distro: state.distroName)
+        : null;
     return StatusPage(
       icon: Stack(alignment: Alignment.bottomRight, children: [
-        const HazyMoon(size: 104),
+        // Smaller when the steps for the first start follow, so that they
+        // fit on a laptop's screen.
+        HazyMoon(size: steps == null ? 104 : 72),
         Container(
           decoration: BoxDecoration(color: palette.card, shape: BoxShape.circle),
           padding: const EdgeInsets.all(2),
-          child: Icon(Icons.check_circle_rounded, color: palette.success, size: 34),
+          child: Icon(Icons.check_circle_rounded, color: palette.success, size: steps == null ? 34 : 26),
         ),
       ]),
       title: l.doneTitle(state.distroName),
       body: isolated ? l.doneIsolatedBody : l.doneBody,
+      // The code for the first start comes before "Restart now": below it,
+      // it was off the screen of a laptop, and whoever restarted at once
+      // never saw it, then had no code for MokManager.
+      beforeActions: steps,
       actions: [
         FilledButton.icon(
-          autofocus: true,
+          // With steps to read first, the keyboard and a screen reader start
+          // at the top of the page, not at the button.
+          autofocus: steps == null,
           onPressed: state.reboot,
           icon: const Icon(Icons.restart_alt_rounded),
           label: Text(l.restartNow),
         ),
         OutlinedButton(onPressed: onClose, child: Text(l.keepExploring)),
       ],
-      below: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (state.finished?.secureBoot case final secure?)
-          if (SecureBootSteps.needed(secure, isolated: isolated)) ...[
-            SecureBootSteps(result: secure, isolated: isolated, distro: state.distroName),
-            const SizedBox(height: 14),
-          ],
-        InfoBanner(text: l.doneVerified, kind: BannerKind.success, icon: Icons.verified_user_outlined),
-      ]),
+      below: InfoBanner(text: l.doneVerified, kind: BannerKind.success, icon: Icons.verified_user_outlined),
     );
   }
 }

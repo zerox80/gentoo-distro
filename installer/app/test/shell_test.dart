@@ -188,7 +188,8 @@ void main() {
   });
 
   testWidgets('with Secure Boot on, the last page shows the code for the first start', (tester) async {
-    final (state, _, clock, _) = await pumpApp(tester);
+    // A laptop's screen: 1366×768 less the panel, or 1920×1080 at 150 %.
+    final (state, _, clock, _) = await pumpApp(tester, size: const ui.Size(1280, 720));
     await tester.runAsync(() => toSummary(state, clock, disk: '/dev/nvme0n1', choice: 'free-space'));
     await tester.pump();
     // Said before anything is written, too.
@@ -210,6 +211,13 @@ void main() {
     expect(find.text('4821'), findsOneWidget);
     expect(find.text('9930'), findsOneWidget);
     expect(find.text('Choose “Enroll MOK”, then “Continue” and “Yes”.'), findsOneWidget);
+    // The code is on the screen as the page opens, before "Restart Now":
+    // nobody restarts without having passed it.
+    final code = tester.getRect(find.byKey(const ValueKey('secure-boot-code')));
+    final restart = tester.getRect(find.text('Restart Now'));
+    expect(code.bottom, lessThan(restart.top));
+    expect(code.top, greaterThanOrEqualTo(0));
+    expect(code.bottom, lessThanOrEqualTo(720));
     // A screen reader spells the code.
     final semantics = tester.ensureSemantics();
     await tester.pump();
