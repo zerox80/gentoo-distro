@@ -184,7 +184,10 @@ and `@home`, zstd compression) with GRUB as boot loader.
   its own language and script by glibc itself, xkeyboard-config's layouts and
   tzdata's zones, all translated into the window's language through iso-codes,
   xkeyboard-config and GNOME's catalogs. Each locale preselects the layout and
-  zone most of its speakers use.
+  zone most of its speakers use. The lists sort the way the window's language
+  does ("Dänemark" before "Deutschland", "Łotwa" after "Luksemburg"): the ISO
+  build sorts every name once with glibc's collation for each language of the
+  window and ships only the order, not 2.5 MB of collation per language.
 - **The settings** ([`system.py`](installer/oboro_installer/system.py)) are
   written the way their readers expect them, and read back the same way before
   the installation is reported as done:

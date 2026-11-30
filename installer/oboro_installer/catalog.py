@@ -36,6 +36,7 @@ ISO_CODES = Path("/usr/share/iso-codes/json")
 EVDEV_XML = Path("/usr/share/X11/xkb/rules/evdev.xml")
 ZONE_TAB = Path("/usr/share/zoneinfo/zone.tab")
 ZONEINFO = Path("/usr/share/zoneinfo")
+COLLATION_TABLE = Path("/usr/lib/oboro-installer/collation.json")
 
 DEFAULT_LOCALE = "en_US.UTF-8"
 DEFAULT_LAYOUT = "us"
@@ -45,7 +46,7 @@ DEFAULT_TIMEZONE = "UTC"
 def set_root(root: Path) -> None:
     """Read every file below ``root`` instead of /, for the tests, which run
     against a copy of the live system's data (scripts/image-data.sh)."""
-    global SUPPORTED, LOCALE_SOURCES, LOCALE_DIR, ISO_CODES, EVDEV_XML, ZONE_TAB, ZONEINFO
+    global SUPPORTED, LOCALE_SOURCES, LOCALE_DIR, ISO_CODES, EVDEV_XML, ZONE_TAB, ZONEINFO, COLLATION_TABLE
     root = Path(root)
     SUPPORTED = root / "usr/share/i18n/SUPPORTED"
     LOCALE_SOURCES = root / "usr/share/i18n/locales"
@@ -54,8 +55,88 @@ def set_root(root: Path) -> None:
     EVDEV_XML = root / "usr/share/X11/xkb/rules/evdev.xml"
     ZONE_TAB = root / "usr/share/zoneinfo/zone.tab"
     ZONEINFO = root / "usr/share/zoneinfo"
+    COLLATION_TABLE = root / "usr/lib/oboro-installer/collation.json"
     _iso_json.cache_clear()
     _address_names.cache_clear()
+    _collation_table.cache_clear()
+
+
+# --- sorting -------------------------------------------------------------------
+# The lists sort the way the window's language does: "Dänemark" before
+# "Deutschland" in German, "Łotwa" after "Luksemburg" in Polish, "Çin" after
+# "Cezayir" in Turkish, "Ґана" after "Гана" in Ukrainian. That is glibc's
+# collation for the language, but the live system has only en_US compiled, and
+# compiling the others would put 2.5 MB per language into every installed
+# system. So the ISO build sorts every name the lists can show, once for every
+# language of the window, and keeps only the order (write_collation_table).
+# Without it (the tests, the demo) names compare without their accents first,
+# which is right for most languages.
+
+# The window's languages as it names them when it asks for a catalog
+# (catalogLocaleFor in installer/app/lib/state/installer_state.dart), each with
+# the glibc locale whose collation sorts its lists.
+COLLATIONS = {
+    "en": "en_US.UTF-8", "de": "de_DE.UTF-8", "fr": "fr_FR.UTF-8", "es": "es_ES.UTF-8",
+    "it": "it_IT.UTF-8", "pt": "pt_PT.UTF-8", "pt_BR": "pt_BR.UTF-8", "nl": "nl_NL.UTF-8",
+    "pl": "pl_PL.UTF-8", "tr": "tr_TR.UTF-8", "ru": "ru_RU.UTF-8", "uk": "uk_UA.UTF-8",
+    "ja": "ja_JP.UTF-8", "zh_CN": "zh_CN.UTF-8", "zh_TW": "zh_TW.UTF-8", "ko": "ko_KR.UTF-8",
+    "ar": "ar_EG.UTF-8",
+}
+
+
+@lru_cache(maxsize=None)
+def _collation_table() -> dict:
+    try:
+        return json.loads(COLLATION_TABLE.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def _plain_key(text: str) -> tuple:
+    """Without accents first, then with them, so that "Dänemark" sorts as
+    "Danemark" and right after it."""
+    letters = unicodedata.normalize("NFKD", text)
+    base = "".join(c for c in letters if not unicodedata.combining(c))
+    return (base.casefold(), text.casefold(), text)
+
+
+def sort_key(ui: str):
+    """A key that sorts names the way ``ui``, the window's language, does."""
+    table = _collation_table()
+    ranks = table.get(ui) or table.get(ui.split("_")[0])
+    if not ranks:
+        return _plain_key
+    # A name the build did not see (not expected) goes after the others.
+    return lambda text: (0, ranks[text], ()) if text in ranks else (1, 0, _plain_key(text))
+
+
+def sorted_names(ui: str) -> set[str]:
+    """Every name the lists sort by, in ``ui``."""
+    names: set[str] = set()
+    for entry in languages(ui):
+        names.update((entry["language_name"], entry["country_name"]))
+    for layout in keyboards(ui):
+        names.add(layout["name"])
+        names.update(variant["name"] for variant in layout["variants"])
+    for zone in timezones(ui):
+        names.update((zone["country_name"], zone["city"]))
+    return names
+
+
+def write_collation_table(path: Path) -> None:
+    """For the ISO build (build/configure-rootfs.sh): sorts the names of
+    every language of the window by glibc's collation for it, which must be
+    loadable (compiled, and found through LOCPATH), and writes the order."""
+    import locale as libc_locale
+    table = {}
+    try:
+        for ui, name in COLLATIONS.items():
+            libc_locale.setlocale(libc_locale.LC_COLLATE, name)
+            ordered = sorted(sorted_names(ui), key=lambda text: (libc_locale.strxfrm(text), text))
+            table[ui] = {text: rank for rank, text in enumerate(ordered)}
+    finally:
+        libc_locale.setlocale(libc_locale.LC_COLLATE, "C")
+    Path(path).write_text(json.dumps(table, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n")
 
 
 # --- languages -------------------------------------------------------------
@@ -289,8 +370,8 @@ def languages(ui: str, supported: str | None = None) -> list[dict]:
     if supported is None:
         supported = SUPPORTED.read_text()
     entries = [describe_locale(locale, ui) for locale in utf8_locales(supported)]
-    entries.sort(key=lambda e: (e["language_name"].casefold(), e["country_name"].casefold(),
-                                e["modifier"]))
+    key = sort_key(ui)
+    entries.sort(key=lambda e: (key(e["language_name"]), key(e["country_name"]), e["modifier"]))
     return entries
 
 
@@ -360,12 +441,13 @@ def keyboards(ui: str, xml_text: str | None = None) -> list[dict]:
     if xml_text is None:
         xml_text = EVDEV_XML.read_text()
     tr = _translator("xkeyboard-config", ui)
+    key = sort_key(ui)
     out = []
     for layout in parse_evdev(xml_text):
         variants = [{"variant": v.name, "name": tr(v.description), "english": v.description,
                      "latin_companion": needs_latin_companion(layout.name, v.name)}
                     for v in layout.variants]
-        variants.sort(key=lambda v: v["name"].casefold())
+        variants.sort(key=lambda v: key(v["name"]))
         out.append({
             "layout": layout.name,
             "name": tr(layout.description),
@@ -373,7 +455,7 @@ def keyboards(ui: str, xml_text: str | None = None) -> list[dict]:
             "latin_companion": needs_latin_companion(layout.name),
             "variants": variants,
         })
-    out.sort(key=lambda entry: entry["name"].casefold())
+    out.sort(key=lambda entry: key(entry["name"]))
     return out
 
 
@@ -564,7 +646,8 @@ def timezones(ui: str, text: str | None = None) -> list[dict]:
             "comment": zone.comment,
             "offset_minutes": utc_offset_minutes(zone.zone),
         })
-    out.sort(key=lambda e: (e["country_name"].casefold(), e["city"].casefold()))
+    key = sort_key(ui)
+    out.sort(key=lambda e: (key(e["country_name"]), key(e["city"])))
     out.append({"zone": "UTC", "country": "", "country_name": "", "city": "UTC", "comment": "",
                 "offset_minutes": 0})
     return out
@@ -605,3 +688,10 @@ def catalog(ui_locale: str) -> dict:
         "timezones": timezones(ui, zone_text),
         "defaults": defaults,
     }
+
+
+if __name__ == "__main__":
+    import sys
+    if len(sys.argv) != 3 or sys.argv[1] != "--write-collation":
+        sys.exit("usage: python3 -m oboro_installer.catalog --write-collation <file>")
+    write_collation_table(Path(sys.argv[2]))

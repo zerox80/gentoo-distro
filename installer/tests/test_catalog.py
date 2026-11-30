@@ -355,3 +355,56 @@ def test_the_catalog_names_the_input_method_of_each_locale(real):
     assert defaults["ja_JP.UTF-8"]["input_method"] == "anthy"
     assert defaults["zh_TW.UTF-8"]["input_method"] == "libbopomofo"
     assert defaults["de_DE.UTF-8"]["input_method"] is None
+
+
+# --- sorting -------------------------------------------------------------------
+
+def test_without_the_build_s_table_accents_do_not_push_names_to_the_end():
+    names = ["Dzongkha", "Dänisch", "Dari-Persisch", "Deutsch (Schweiz)", "Deutsch (Österreich)", "Deutsch"]
+    assert sorted(names, key=catalog._plain_key) == [
+        "Dänisch", "Dari-Persisch", "Deutsch", "Deutsch (Österreich)", "Deutsch (Schweiz)", "Dzongkha"]
+
+
+def test_the_build_s_order_decides_and_names_it_did_not_see_come_last(tmp_path, monkeypatch):
+    table = tmp_path / "collation.json"
+    # Polish: Ł is a letter of its own, after L.
+    table.write_text('{"pl": {"Litwa": 0, "Luksemburg": 1, "Łotwa": 2, "Madagaskar": 3}}')
+    monkeypatch.setattr(catalog, "COLLATION_TABLE", table)
+    catalog._collation_table.cache_clear()
+    try:
+        key = catalog.sort_key("pl")
+        assert sorted(["Madagaskar", "Zair", "Łotwa", "Litwa", "Luksemburg"], key=key) == [
+            "Litwa", "Luksemburg", "Łotwa", "Madagaskar", "Zair"]
+        # pl_PL asks for the same order; a language without a table falls back.
+        assert catalog.sort_key("pl_PL")("Łotwa") == key("Łotwa")
+        assert catalog.sort_key("de") is catalog._plain_key
+    finally:
+        catalog._collation_table.cache_clear()
+
+
+def test_every_language_of_the_window_has_a_collation():
+    """The window asks for catalogs by the names catalogLocaleFor gives its
+    languages (installer/app/lib/state/installer_state.dart)."""
+    import re
+    dart = (Path(__file__).parents[1] / "app/lib/state/installer_state.dart").read_text()
+    block = re.search(r"const uiLocales = <Locale>\[(.*?)\];", dart, re.S).group(1)
+    asked = set()
+    for language, country in re.findall(r"Locale\('(\w+)'(?:, '(\w+)')?\)", block):
+        # catalogLocaleFor: with a country "pt_BR", Chinese "zh_CN", else the language.
+        asked.add(f"{language}_{country}" if country else ("zh_CN" if language == "zh" else language))
+    assert len(asked) == 17
+    assert asked == set(catalog.COLLATIONS)
+
+
+def test_the_build_writes_an_order_for_every_language(real, tmp_path, monkeypatch):
+    # The real collations are compiled by the ISO build; C.UTF-8 stands in.
+    monkeypatch.setattr(catalog, "COLLATIONS", {"de": "C.UTF-8", "uk": "C.UTF-8"})
+    out = tmp_path / "collation.json"
+    catalog.write_collation_table(out)
+    import json
+    table = json.loads(out.read_text())
+    assert set(table) == {"de", "uk"}
+    assert "Deutschland" in table["de"] and "Німеччина" in table["uk"]
+    assert sorted(table["de"].values()) == list(range(len(table["de"])))
+    # Every name the lists sort by has its place.
+    assert catalog.sorted_names("de") == set(table["de"])

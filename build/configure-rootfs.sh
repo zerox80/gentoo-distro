@@ -68,6 +68,34 @@ glib-compile-schemas /usr/share/glib-2.0/schemas
 test -x /usr/lib/oboro-installer/app/oboro-installer ||
     { echo "the installer's window is missing" >&2; exit 1; }
 python3 -m compileall -q /usr/lib/oboro-installer
+# The window's lists sort the way its language does (catalog.py, "sorting"):
+# glibc's collation for each of its languages, compiled here only for this,
+# puts every name in order once; the installer keeps only the order.
+collation=$(mktemp -d)
+for name in $(PYTHONPATH=/usr/lib/oboro-installer python3 -c \
+        'from oboro_installer.catalog import COLLATIONS; print(*COLLATIONS.values())'); do
+    # localedef warns about parts of some locales and then exits with 1; the
+    # collation is what counts.
+    localedef --no-archive --inputfile="${name%.UTF-8}" --charmap=UTF-8 "$collation/$name" >/dev/null 2>&1 || true
+    test -s "$collation/$name/LC_COLLATE" || { echo "cannot compile the collation of $name" >&2; exit 1; }
+done
+LOCPATH=$collation PYTHONPATH=/usr/lib/oboro-installer \
+    python3 -m oboro_installer.catalog --write-collation /usr/lib/oboro-installer/collation.json
+rm -rf "$collation"
+PYTHONPATH=/usr/lib/oboro-installer python3 - <<'PY'
+from oboro_installer import catalog
+
+def check(ui, *names):
+    countries = [entry["country_name"] for entry in catalog.timezones(ui)]
+    places = [countries.index(name) for name in names]
+    if places != sorted(places):
+        raise SystemExit(f"the installer sorts {ui} wrongly: {names} come out as {places}")
+
+check("de", "Dänemark", "Deutschland", "Dominica")
+check("pl", "Luksemburg", "Łotwa", "Madagaskar")
+check("tr", "Cezayir", "Çin", "Danimarka")
+check("uk", "Зімбабве", "Ізраїль", "Йорданія")
+PY
 python3 -m compileall -q /usr/lib/oboro-updater
 python3 -m compileall -q /usr/lib/oboro-pkg
 python3 -m compileall -q /usr/lib/oboro-scroll
