@@ -1,30 +1,55 @@
 #!/bin/bash
 # Binds the encrypted system to this computer's TPM, so that the initramfs
 # gets its key from the TPM and does not ask for the password
-# (crypttab and rd.luks.options: tpm2-device=auto).
+# (crypttab and rd.luks.options: tpm2-device=auto,tpm2-measure-pcr=yes).
 #
 # Runs at every start of a system installed with "open with the TPM" (the
 # installer leaves the key it uses here, /etc/oboro/luks/tpm-enrol.key,
 # readable by root only, inside the encrypted system). The first start asks
 # for the password once and binds the volume here; later starts only check
-# that the TPM still gives the key out. When it does not (the firmware's
-# Secure Boot keys changed, an update of the Windows revocation list for
-# example, so the password was asked for again), it binds the volume anew.
+# that the binding still fits this computer, and bind anew when it does not:
+# after the firmware's Secure Boot keys changed (an update of the revocation
+# list, say), which makes the TPM refuse and the password necessary once.
 #
-# The key is sealed to PCR 7: the Secure Boot state, the firmware's keys and
-# the certificates that let shim, GRUB and the kernel start. It is bound only
-# while Secure Boot is on: with it off, any system started from a stick would
-# see the same PCR 7 and get the key.
+# What the TPM checks before it gives the key out (PCRs, sha256):
+#   11  a value signed with this computer's PCR key: that of one of its own
+#       unified kernel images (kernel, initramfs, command line) while that
+#       image's initramfs runs, and only then. Kernel updates do not change
+#       the binding: every new image carries its own signature. Once the
+#       initramfs hands over to the system, PCR 11 moves on and the TPM
+#       refuses, so nothing that runs later can ask for the key again.
+#   7   Secure Boot on, the firmware's keys, and the certificates that let
+#       shim, GRUB and the image start. Another loader, another key, Secure
+#       Boot off: another value.
+#   12, 13  what systemd-stub measures besides the image itself: a command
+#       line from outside, credentials, add-ons, system extensions. A clean
+#       start measures nothing there but systemd's separator; anything from
+#       outside the signed image changes them.
+#   15  zero: no volume has been opened yet. systemd-cryptsetup measures the
+#       key of every volume it opens (tpm2-measure-pcr=yes), so a disk put in
+#       place of this one, opened with a password of somebody else's, leaves
+#       the TPM refusing.
+#
+# The binding is only made from a start through such an image: from any
+# other the values above would be wrong. A binding of the kind Oboro OS 0.2
+# made (PCR 7 alone) is removed, because it does not protect the disk.
 set -euo pipefail
 
 key=/etc/oboro/luks/tpm-enrol.key
+record=/etc/oboro/luks/tpm-binding
+pcr_pub=/etc/oboro/secureboot/tpm2-pcr-public.pem
+pcrs=/sys/class/tpm/tpm0/pcr-sha256
+# Set by systemd-stub when it measured the image it started.
+stub_measured=/sys/firmware/efi/efivars/StubPcrKernelImage-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+zero=0000000000000000000000000000000000000000000000000000000000000000
+
 [ -f "$key" ] || exit 0
 
 if [ "$(mokutil --sb-state 2>/dev/null | head -n1)" != "SecureBoot enabled" ]; then
     echo "Secure Boot is off: the encrypted system is not bound to the TPM, the password stays needed"
     exit 0
 fi
-if [ ! -e /dev/tpmrm0 ]; then
+if [ ! -e /dev/tpmrm0 ] || [ ! -d "$pcrs" ]; then
     echo "no TPM 2.0: the password stays needed"
     exit 0
 fi
@@ -33,12 +58,77 @@ uuid=$(awk '$1 == "oboro-root" { sub(/^UUID=/, "", $2); print $2 }' /etc/cryptta
 [ -n "$uuid" ] || { echo "/etc/crypttab names no oboro-root" >&2; exit 1; }
 device=/dev/disk/by-uuid/$uuid
 
-if cryptsetup open --test-passphrase --token-only --token-type systemd-tpm2 "$device" 2>/dev/null; then
-    echo "the TPM gives out the key of $device"
+# The TPM bindings in the volume's header: "current" when one is of the kind
+# made here with this public key, "old" when there are only others, "none".
+bindings() {
+    cryptsetup luksDump --dump-json-metadata "$device" | python3 -I -c '
+import base64, json, sys
+tokens = [t for t in json.load(sys.stdin).get("tokens", {}).values() if t.get("type") == "systemd-tpm2"]
+pub = open(sys.argv[1], "rb").read() if sys.argv[1] else b""
+def current(t):
+    try:
+        key = base64.b64decode(t.get("tpm2_pubkey", ""))
+    except ValueError:
+        return False
+    return (sorted(t.get("tpm2-pcrs", [])) == [7, 12, 13, 15] and t.get("tpm2_pubkey_pcrs") == [11]
+            and t.get("tpm2-pcr-bank") == "sha256" and pub != b"" and key == pub)
+print("current" if any(map(current, tokens)) else "old" if tokens else "none")
+' "$([ -f "$pcr_pub" ] && echo "$pcr_pub")"
+}
+
+if [ ! -f "$pcr_pub" ] || [ ! -e "$stub_measured" ]; then
+    # Started without a signed unified kernel image. Nothing here could be
+    # bound safely, and a binding to PCR 7 alone gives the key to anyone who
+    # edits the boot menu or the initramfs on the unencrypted /boot.
+    if [ "$(bindings)" != none ]; then
+        systemd-cryptenroll --unlock-key-file="$key" --wipe-slot=tpm2 "$device"
+        rm -f "$record"
+        echo "removed the TPM binding of $device: this system does not start from signed kernel images, so the binding did not protect the disk; the password is needed again"
+    else
+        echo "not started from a signed kernel image: the encrypted system is not bound to the TPM, the password stays needed"
+    fi
     exit 0
 fi
-# A new binding first, then the old one goes (the new slot is kept).
+
+pcr() { tr -d '[:space:]' < "$pcrs/$1" | tr 'A-F' 'a-f'; }
+p7=$(pcr 7)
+p12=$(pcr 12)
+p13=$(pcr 13)
+# systemd puts the same separator into both at the start of the OS; anything
+# else in either came from outside the signed image (a credential, an add-on,
+# a command line from SMBIOS). That is not a state to bind the disk to.
+if [ "$p12" != "$p13" ]; then
+    echo "this start measured more than the signed kernel image (PCR 12 $p12, PCR 13 $p13): not binding the disk to it" >&2
+    exit 1
+fi
+
+pub=$(sha256sum < "$pcr_pub" | cut -d' ' -f1)
+want="policy=2 pcr7=$p7 pcr12=$p12 pcr13=$p13 pubkey=$pub"
+have=$(cat "$record" 2>/dev/null || true)
+state=$(bindings)
+
+if [ "$state" = current ] && [ "$have" = "$want" ]; then
+    if journalctl -b -o cat --no-pager -u 'systemd-cryptsetup@*' 2>/dev/null |
+            grep -q 'falling back to traditional unlocking'; then
+        echo "WARNING: the TPM did not give out the key at this start although nothing it checks has changed; the password was needed" >&2
+    fi
+    echo "the binding of $device to the TPM is current"
+    exit 0
+fi
+
+case "$state:$have" in
+    none:*) reason="first binding" ;;
+    old:*) reason="replacing a binding that did not protect the disk" ;;
+    *:policy=2\ pcr7=$p7\ *) reason="the binding was incomplete" ;;
+    *) reason="the firmware's Secure Boot state changed (PCR 7), so the password was needed at this start" ;;
+esac
+
+# The new binding first, then the old ones go (the new slot is kept).
 systemd-cryptenroll --unlock-key-file="$key" --wipe-slot=tpm2 \
-    --tpm2-device=auto --tpm2-pcrs=7 "$device"
-cryptsetup open --test-passphrase --token-only --token-type systemd-tpm2 "$device"
-echo "bound $device to the TPM (PCR 7): the next start opens it without the password"
+    --tpm2-device=auto \
+    --tpm2-pcrs="7:sha256=$p7+12:sha256=$p12+13:sha256=$p13+15:sha256=$zero" \
+    --tpm2-public-key="$pcr_pub" --tpm2-public-key-pcrs=11 \
+    "$device"
+[ "$(bindings)" = current ] || { echo "the new binding of $device is not in its header" >&2; exit 1; }
+(umask 077 && echo "$want" > "$record.new" && mv -f "$record.new" "$record")
+echo "bound $device to the TPM ($reason): the next start opens it without the password"

@@ -60,6 +60,7 @@ def plan_grub_install(
     boot_directory: str,
     bootloader_id: str,
     secure_boot: bool = False,
+    uki: bool = False,
 ) -> BootloaderPlan:
     """Plan the installation of the boot loader.
 
@@ -67,7 +68,9 @@ def plan_grub_install(
     created ESP is known. ``esp_device`` is the partition mounted at
     ``esp_mountpoint`` inside the target system. For BIOS it is ignored and
     GRUB goes to the target disk. ``secure_boot`` says whether this computer
-    was started with Secure Boot on."""
+    was started with Secure Boot on. ``uki``: the system starts from signed
+    unified kernel images, and GRUB can start nothing else (a system the TPM
+    opens); UEFI only."""
     target = inv.disk(req.target_disk)
     if target is None:
         raise SafetyViolation(f"{req.target_disk} is not a disk")
@@ -79,6 +82,8 @@ def plan_grub_install(
         notes.append("Windows is left out of the boot menu because of BitLocker")
 
     if req.firmware is Firmware.BIOS:
+        if uki:
+            raise SafetyViolation("unified kernel images need UEFI")
         if req.scenario is Scenario.ALONGSIDE and target.has_windows:
             raise SafetyViolation("BIOS boot code would overwrite the Windows MBR")
         return BootloaderPlan(
@@ -103,6 +108,8 @@ def plan_grub_install(
         )
 
     argv = [SECUREBOOT_TOOL, "install", f"--esp={esp_mountpoint}"]
+    if uki:
+        argv.append("--uki")
     if req.scenario is Scenario.ISOLATED:
         # The disk carries its own ESP. The fallback path makes it bootable on
         # any machine from the firmware boot menu, and no boot entry is stored

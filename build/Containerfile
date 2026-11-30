@@ -222,7 +222,8 @@ RUN --mount=type=cache,target=/var/cache/binhost \
 # --- encryption: systemd that opens LUKS volumes (systemd-cryptsetup), for an
 # encrypted installation. Gentoo's binary systemd is built without it, so it
 # is compiled here; configure-rootfs.sh then makes the installed system's
-# initramfs again with it. --------------------------------------------------
+# initramfs again with it. For a system the TPM opens: systemd-stub, ukify and
+# systemd-pcrextend, which make and measure its unified kernel images. ------
 COPY build/portage/package.use/70-encryption /etc/portage/package.use/70-encryption
 # tpm2-tools is what makes dracut take its TPM module (73tpm2-tss) into an
 # initramfs that is not made for one machine.
@@ -233,7 +234,11 @@ RUN --mount=type=cache,target=/var/cache/binhost \
     && test -x /usr/lib/systemd/systemd-cryptsetup \
     && systemctl --version | grep -q -- '+TPM2' \
     && test -x /usr/bin/tpm2 \
-    && find /usr/lib64/cryptsetup -name 'libcryptsetup-token-systemd-tpm2.so' | grep -q .
+    && find /usr/lib64/cryptsetup -name 'libcryptsetup-token-systemd-tpm2.so' | grep -q . \
+    && test -f /usr/lib/systemd/boot/efi/linuxx64.efi.stub \
+    && test -x /usr/lib/systemd/systemd-pcrextend \
+    && test -x /usr/lib/systemd/systemd-measure \
+    && ukify --version
 
 # ---------------------------------------------------------------------------
 # rootfs: exactly what ends up in the squashfs of the ISO

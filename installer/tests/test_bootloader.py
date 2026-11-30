@@ -123,3 +123,18 @@ def test_bios_has_no_secure_boot_steps():
     req = InstallRequest(Scenario.ISOLATED, USB, firmware=Firmware.BIOS)
     plan = plan_grub_install(inv, req, esp_device="", secure_boot=True, **KW)
     assert plan.argv[0] == "grub-install" and not plan.enrol_key and not plan.loader
+
+
+def test_a_system_the_tpm_opens_asks_for_unified_kernel_images():
+    inv = inventory(windows_bitlocker_disk(free_linux=True))
+    req = InstallRequest(Scenario.ALONGSIDE, NVME, recovery_key_confirmed=True)
+    plan = plan_grub_install(inv, req, esp_device=f"{NVME}p1", secure_boot=True, uki=True, **KW)
+    assert "--uki" in plan.argv and plan.argv[:2] == ("/usr/libexec/distro/secureboot", "install")
+    assert "--uki" not in plan_grub_install(inv, req, esp_device=f"{NVME}p1", secure_boot=True, **KW).argv
+
+
+def test_unified_kernel_images_need_uefi():
+    inv = inventory(windows_plain_disk(), installed_usb_ssd())
+    req = InstallRequest(Scenario.ISOLATED, USB, firmware=Firmware.BIOS)
+    with pytest.raises(SafetyViolation):
+        plan_grub_install(inv, req, esp_device="", uki=True, **KW)

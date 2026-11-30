@@ -12,21 +12,46 @@
 # module it needs built in (with Secure Boot on it may load no more from
 # disk), and every kernel.
 #
-#   secureboot install --esp=DIR (--id=NAME | --removable)
+# Unified kernel images (--uki, for a system the TPM opens). The kernel, its
+# initramfs and its command line are then one file, a UKI, signed as a whole
+# and with a signature for the value it gives PCR 11 while its initramfs runs
+# (systemd-stub measures it; tpm-seal binds the disk to that signature). The
+# initramfs and the command line can no longer be changed on the unencrypted
+# /boot, and nothing else may start with this computer's key:
+#   - GRUB is built without its "linux" command: it starts a UKI with
+#     "chainloader", which hands it no initramfs of its own;
+#   - a bare kernel is never signed, and the one inside a UKI neither (shim
+#     16 lets a signed UKI start its unsigned kernel);
+#   - GRUB's 10_linux, which makes entries for bare kernels, is removed and
+#     kept out (INSTALL_MASK); /etc/grub.d/09_oboro_uki makes the entries.
+#
+#   secureboot install --esp=DIR (--id=NAME | --removable) [--uki]
 #       put shim, MokManager, a signed GRUB and the key to enrol on the ESP
 #       mounted at DIR: under EFI/NAME, or in the removable media path EFI/BOOT,
 #       where shim is BOOTX64.EFI. Makes the key first if there is none. Writes
 #       no firmware variable: the boot entry and the enrolment request are the
-#       installer's (oboro_installer.engine).
+#       installer's (oboro_installer.engine). With --uki: unified kernel images
+#       from then on, made with the command line in /etc/kernel/cmdline.
+#   secureboot kernel-added VERSION / kernel-removed VERSION
+#       for the kernel-install plugin 91-oboro-secureboot.install: sign
+#       /boot/kernel-VERSION, or make its UKI; forget the UKI of a kernel that
+#       is gone.
 #   secureboot sign-kernel FILE
-#       sign a kernel image with this computer's key, unless it already is.
-#       The kernel-install plugin 91-oboro-secureboot.install calls it.
+#       sign a kernel image with this computer's key, unless it already is (on
+#       a system with UKIs: make the kernel's UKI instead).
 #   secureboot sign-modules
 #       sign the kernel modules that did not come with the kernel (the NVIDIA
 #       driver's): with Secure Boot on, the kernel loads no unsigned module.
 #   secureboot refresh
-#       after an update: sign every kernel in /boot, and put a new GRUB or shim
-#       on the ESP when their packages have changed.
+#       after an update: sign every kernel in /boot or make its UKI anew, and
+#       put a new GRUB or shim on the ESP when their packages have changed.
+#   secureboot restore-uki NAME SUBVOLUME
+#       a UKI for the restore point NAME, under /boot/oboro-restore/NAME: the
+#       newest kernel, started with the root in SUBVOLUME. Prints its path.
+#   secureboot unpack-uki FILE
+#       put the kernel and initramfs of a UKI back into /boot as
+#       kernel-VERSION and initramfs-VERSION.img (keeping a restore point).
+#       Prints VERSION.
 #   secureboot status
 #       what is set up, in key=value lines.
 set -euo pipefail
@@ -36,12 +61,35 @@ key=$dir/MOK.key
 crt=$dir/MOK.crt
 cer=$dir/MOK.cer
 conf=$dir/config
+# The key that signs what PCR 11 is when a UKI's initramfs runs. Its public
+# half goes into every UKI, and the disk is bound to it (tpm-seal).
+pcr_key=$dir/tpm2-pcr-private.pem
+pcr_pub=$dir/tpm2-pcr-public.pem
 share=/usr/share/oboro-secureboot
 shim=/usr/share/shim
+stub=/usr/lib/systemd/boot/efi/linuxx64.efi.stub
+cmdline_file=/etc/kernel/cmdline
+uki_dir=/boot/oboro-uki
+restore_dir=/boot/oboro-restore
 # The name MokManager's file browser shows when the key is enrolled from disk.
 enrol_name=ENROLL_THIS_KEY_IN_MOKMANAGER.cer
+# GRUB commands that start a kernel with whatever initramfs and command line
+# they are given. A GRUB for UKIs has none of them.
+kernel_loaders="linux linux16 linuxefi multiboot multiboot2 xnu bsd plan9 appleloader"
+
+# What the configuration says (load_conf); "yes" for --uki.
+ESP="" ID="" LOADER="" GRUB_VERSION="" SHIM="" UKI=no
 
 die() { echo "secureboot: $*" >&2; exit 1; }
+
+load_conf() {
+    [ -f "$conf" ] || return 1
+    # shellcheck disable=SC1090
+    . "$conf"
+    UKI=${UKI:-no}
+}
+
+uki_mode() { [ "$UKI" = yes ]; }
 
 make_key() {
     [ -f "$key" ] && [ -f "$crt" ] && [ -f "$cer" ] && return 0
@@ -63,8 +111,23 @@ make_key() {
     chmod 0600 "$key"
 }
 
+make_pcr_key() {
+    [ -f "$pcr_key" ] && [ -f "$pcr_pub" ] && return 0
+    install -d -m 0700 "$dir"
+    (umask 077 && openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$pcr_key" 2>/dev/null) ||
+        die "the key for PCR signatures could not be made"
+    openssl pkey -in "$pcr_key" -pubout -out "$pcr_pub" 2>/dev/null ||
+        die "the key for PCR signatures has no public half"
+    chmod 0600 "$pcr_key"
+    chmod 0644 "$pcr_pub"
+}
+
 signed() { # <file>: signed with this computer's key?
     sbverify --cert "$crt" "$1" >/dev/null 2>&1
+}
+
+has_signature() { # <file>: signed with any key at all?
+    sbverify --list "$1" 2>/dev/null | grep -q '^signature [0-9]'
 }
 
 sign() { # <file>
@@ -73,6 +136,15 @@ sign() { # <file>
         { rm -f "$1.signed"; die "$1 could not be signed"; }
     mv -f "$1.signed" "$1"
     signed "$1" || die "$1 does not verify after signing"
+}
+
+unsign() { # <file>: a bare kernel must start nothing by itself
+    local tries=0
+    while has_signature "$1"; do
+        [ "$tries" -lt 8 ] || die "the signatures of $1 do not come off"
+        sbattach --remove "$1" >/dev/null || die "the signature of $1 could not be removed"
+        tries=$((tries + 1))
+    done
 }
 
 grub_version() {
@@ -84,7 +156,15 @@ sbat_csv() { # GRUB's SBAT metadata: which generation of security fixes it carri
 }
 
 grub_modules() {
-    grep -v -E '^[[:space:]]*(#|$)' "$share/grub-modules" | tr '\n' ' '
+    local module loader
+    for module in $(grep -v -E '^[[:space:]]*(#|$)' "$share/grub-modules"); do
+        if uki_mode; then
+            for loader in $kernel_loaders; do
+                [ "$module" != "$loader" ] || continue 2
+            done
+        fi
+        printf '%s ' "$module"
+    done
 }
 
 install_chain() { # <esp> <id or empty for removable>
@@ -93,24 +173,33 @@ install_chain() { # <esp> <id or empty for removable>
     mountpoint -q "$esp" || die "no EFI system partition is mounted at $esp"
     [ -f "$shim/BOOTX64.EFI" ] && [ -f "$shim/mmx64.efi" ] || die "shim is not installed (sys-boot/shim)"
     make_key
+    if uki_mode; then
+        [ -f "$stub" ] || die "systemd-stub is not installed ($stub)"
+        command -v ukify >/dev/null || die "ukify is not installed"
+        make_pcr_key
+    fi
     sbat=$(mktemp)
-    trap 'rm -f "$sbat"' RETURN
     sbat_csv > "$sbat"
     local args=(--target=x86_64-efi "--efi-directory=$esp" --boot-directory=/boot --no-nvram
                 "--modules=$(grub_modules)" "--sbat=$sbat")
     if [ -n "$id" ]; then
         out=$esp/EFI/$id
         loader=shimx64.efi
-        grub-install "${args[@]}" "--bootloader-id=$id"
+        grub-install "${args[@]}" "--bootloader-id=$id" || { rm -f "$sbat"; die "grub-install failed"; }
     else
         out=$esp/EFI/BOOT
         loader=BOOTX64.EFI
-        grub-install "${args[@]}" --removable
+        grub-install "${args[@]}" --removable || { rm -f "$sbat"; die "grub-install failed"; }
         # grub-install put GRUB where the firmware looks; shim goes there and
         # starts GRUB under the name it looks for.
         mv -f "$out/BOOTX64.EFI" "$out/grubx64.efi"
     fi
+    rm -f "$sbat"
     [ -f "$out/grubx64.efi" ] || die "grub-install made no $out/grubx64.efi"
+    if uki_mode && grep -a -q 'Load Linux\.' "$out/grubx64.efi"; then
+        rm -f "$out/grubx64.efi"
+        die "GRUB came out with its linux command; it would start kernels with any initramfs"
+    fi
     sign "$out/grubx64.efi"
     cp "$shim/BOOTX64.EFI" "$out/$loader.new" && mv -f "$out/$loader.new" "$out/$loader"
     cp "$shim/mmx64.efi" "$out/mmx64.efi.new" && mv -f "$out/mmx64.efi.new" "$out/mmx64.efi"
@@ -127,8 +216,14 @@ ID=$id
 LOADER=$out/$loader
 GRUB_VERSION=$(grub_version)
 SHIM=$(sha256sum "$shim/BOOTX64.EFI" | cut -d' ' -f1)
+UKI=$UKI
 EOF
-    sign_kernels
+    if uki_mode; then
+        grub_entries_for_ukis_only
+        refresh_ukis
+    else
+        sign_kernels
+    fi
     sign_modules
     portage_signs_modules
 }
@@ -139,6 +234,208 @@ sign_kernels() {
         [ -f "$kernel" ] || continue
         sign "$kernel"
     done
+}
+
+# --- unified kernel images ---------------------------------------------------
+
+kernel_cmdline() { # what every UKI starts the kernel with, on one line
+    [ -s "$cmdline_file" ] || die "$cmdline_file is missing: it holds what the kernel images start with"
+    tr -s '[:space:]' ' ' < "$cmdline_file" | sed 's/^ //; s/ $//'
+}
+
+with_root_subvolume() { # <subvolume>: the command line on stdin, started from that subvolume
+    local line
+    line=$(cat)
+    if [[ " $line " == *" rootflags=subvol="* ]]; then
+        sed -E "s#(^| )rootflags=subvol=[^ ,]*#\\1rootflags=subvol=$1#" <<<"$line"
+    else
+        echo "$line rootflags=subvol=$1"
+    fi
+}
+
+uki_section() { # <uki> <section> <file, or - for stdout>: what the section holds
+    python3 -I - "$@" <<'PY'
+import sys
+import pefile
+
+path, name, out = sys.argv[1:4]
+pe = pefile.PE(path, fast_load=True)
+for section in pe.sections:
+    if section.Name.rstrip(b"\0").decode(errors="replace") == name:
+        # The raw data is padded to the file alignment; VirtualSize is what
+        # systemd-stub takes.
+        data = section.get_data()[:section.Misc_VirtualSize]
+        if out == "-":
+            sys.stdout.buffer.write(data)
+        else:
+            with open(out, "wb") as handle:
+                handle.write(data)
+        sys.exit(0)
+sys.exit(1)
+PY
+}
+
+uki_cmdline() { # <uki>
+    uki_section "$1" .cmdline - | tr -d '\0\n'
+}
+
+check_uki() { # <uki> <command line> <work dir>: what it must be before GRUB may start it
+    local uki=$1 want=$2 work=$3 section
+    signed "$uki" || { echo "$uki is not signed with this computer's key" >&2; return 1; }
+    for section in .linux .initrd .cmdline .osrel .uname .pcrsig .pcrpkey; do
+        uki_section "$uki" "$section" /dev/null ||
+            { echo "$uki has no $section section" >&2; return 1; }
+    done
+    [ "$(uki_cmdline "$uki")" = "$want" ] ||
+        { echo "$uki starts the kernel with \"$(uki_cmdline "$uki")\", not \"$want\"" >&2; return 1; }
+    cmp -s <(uki_section "$uki" .pcrpkey -) "$pcr_pub" ||
+        { echo "$uki carries another key for PCR signatures" >&2; return 1; }
+    uki_section "$uki" .linux "$work/linux"
+    if has_signature "$work/linux"; then
+        echo "the kernel inside $uki is signed: it could be started on its own" >&2
+        return 1
+    fi
+}
+
+build_uki() { # <kernel version> <command line> <output>
+    local kver=$1 cmdline=$2 out=$3 kernel=/boot/kernel-$1 initrd=/boot/initramfs-$1.img work ucode
+    [ -f "$kernel" ] || die "there is no $kernel"
+    [ -f "$initrd" ] || die "there is no $initrd"
+    [ -n "$cmdline" ] || die "no command line for $out"
+    [ -f "$stub" ] || die "systemd-stub is not installed ($stub)"
+    unsign "$kernel"
+    # On the disk, not in memory: a UKI is the size of its initramfs.
+    work=$(mktemp -d /var/tmp/oboro-uki.XXXXXX)
+    # Both vendors' early microcode, as GRUB loaded it before the initramfs.
+    for ucode in /boot/amd-uc.img /boot/intel-uc.img; do
+        [ -f "$ucode" ] && cat "$ucode" >> "$work/ucode.img"
+    done
+    local args=(build "--linux=$kernel" "--initrd=$initrd" "--cmdline=$cmdline" "--uname=$kver"
+                "--os-release=@/etc/os-release" "--stub=$stub"
+                # Signed as a whole; the kernel inside stays unsigned, or it
+                # could be cut out and started with a command line of anyone's.
+                --signtool=sbsign "--secureboot-private-key=$key" "--secureboot-certificate=$crt"
+                --no-sign-kernel
+                # PCR 11 as it is while this initramfs runs, and only then:
+                # once it hands over to the system, the TPM gives nothing out.
+                "--pcr-private-key=$pcr_key" "--pcr-public-key=$pcr_pub"
+                --phases=enter-initrd --pcr-banks=sha256
+                "--output=$work/uki.efi")
+    [ ! -s "$work/ucode.img" ] || args+=("--microcode=$work/ucode.img")
+    if ! ukify "${args[@]}" >"$work/ukify.log" 2>&1; then
+        cat "$work/ukify.log" >&2
+        rm -rf "$work"
+        die "the kernel image for $kver could not be made"
+    fi
+    if ! check_uki "$work/uki.efi" "$cmdline" "$work"; then
+        rm -rf "$work"
+        die "the kernel image for $kver came out wrong"
+    fi
+    install -d -m 0755 "$(dirname "$out")"
+    if ! cp "$work/uki.efi" "$out.new"; then
+        rm -f "$out.new"
+        rm -rf "$work"
+        die "$out could not be written (is /boot full?)"
+    fi
+    mv -f "$out.new" "$out"
+    rm -rf "$work"
+}
+
+uki_current() { # <uki> <kernel version> <command line>: made from what is there now
+    local uki=$1 file
+    [ -f "$uki" ] || return 1
+    for file in "/boot/kernel-$2" "/boot/initramfs-$2.img" /boot/amd-uc.img /boot/intel-uc.img \
+                /etc/os-release "$crt" "$pcr_pub" "$stub"; do
+        [ ! -e "$file" ] || [ "$uki" -nt "$file" ] || return 1
+    done
+    [ "$(uki_cmdline "$uki")" = "$3" ]
+}
+
+refresh_ukis() {
+    local cmdline kernel kver uki
+    cmdline=$(kernel_cmdline)
+    install -d -m 0755 "$uki_dir"
+    for kernel in /boot/kernel-*; do
+        [ -f "$kernel" ] || continue
+        # Not one bare kernel signed, not even an old one.
+        unsign "$kernel"
+        case "$kernel" in *.old) continue ;; esac
+        kver=${kernel#/boot/kernel-}
+        uki=$uki_dir/oboro-$kver.efi
+        uki_current "$uki" "$kver" "$cmdline" || build_uki "$kver" "$cmdline" "$uki"
+    done
+    for uki in "$uki_dir"/oboro-*.efi; do
+        [ -f "$uki" ] || continue
+        kver=${uki##*/oboro-}
+        kver=${kver%.efi}
+        [ -f "/boot/kernel-$kver" ] || rm -f "$uki"
+    done
+    # Restore points made before the system had UKIs kept bare kernels.
+    for kernel in "$restore_dir"/*/kernel-* "$restore_dir"/*/vmlinuz-*; do
+        [ -f "$kernel" ] && unsign "$kernel"
+    done
+    return 0
+}
+
+grub_entries_for_ukis_only() {
+    # 10_linux would offer every bare kernel in /boot, with a command line from
+    # /etc/default/grub. Kept out of the system for good, also when GRUB is
+    # updated; the entries come from 09_oboro_uki.
+    local make_conf=/etc/portage/make.conf marker="# --- unified kernel images, written by /usr/libexec/distro/secureboot ---"
+    if [ -f "$make_conf" ] && ! grep -qF "$marker" "$make_conf"; then
+        printf '\n%s\nINSTALL_MASK="${INSTALL_MASK} /etc/grub.d/10_linux"\n' "$marker" >> "$make_conf"
+    fi
+    rm -f /etc/grub.d/10_linux
+}
+
+newest_kernel() {
+    local kernel
+    kernel=$(find /boot -maxdepth 1 -name 'kernel-*' ! -name '*.old' -type f | sort -V | tail -n1)
+    [ -n "$kernel" ] || return 1
+    echo "${kernel#/boot/kernel-}"
+}
+
+restore_uki() { # <name> <subvolume>
+    local name=$1 subvol=$2 kver cmdline out
+    case "$name" in ''|.*|*/*) die "$name is not a restore point's name" ;; esac
+    [ -n "$subvol" ] || die "restore-uki needs the subvolume"
+    load_conf && uki_mode || die "this system does not start from unified kernel images"
+    kver=$(newest_kernel) || die "there is no kernel in /boot"
+    cmdline=$(kernel_cmdline | with_root_subvolume "$subvol")
+    out=$restore_dir/$name/oboro-$kver.efi
+    build_uki "$kver" "$cmdline" "$out"
+    echo "$out"
+}
+
+unpack_uki() { # <uki>
+    local uki=$1 kver
+    [ -f "$uki" ] || die "there is no $uki"
+    signed "$uki" || die "$uki is not signed with this computer's key"
+    kver=$(uki_section "$uki" .uname - | tr -d '\0\n')
+    case "$kver" in ''|.*|*/*) die "$uki names no kernel version" ;; esac
+    uki_section "$uki" .linux "/boot/kernel-$kver.new" &&
+        uki_section "$uki" .initrd "/boot/initramfs-$kver.img.new" ||
+        { rm -f "/boot/kernel-$kver.new" "/boot/initramfs-$kver.img.new"; die "$uki could not be unpacked"; }
+    unsign "/boot/kernel-$kver.new"
+    mv -f "/boot/kernel-$kver.new" "/boot/kernel-$kver"
+    mv -f "/boot/initramfs-$kver.img.new" "/boot/initramfs-$kver.img"
+    echo "$kver"
+}
+
+kernel_added() { # <version>
+    load_conf || exit 0          # not set up: nothing to keep signed
+    [ -f "/boot/kernel-$1" ] || exit 0
+    if uki_mode; then
+        build_uki "$1" "$(kernel_cmdline)" "$uki_dir/oboro-$1.efi"
+    else
+        sign "/boot/kernel-$1"
+    fi
+}
+
+kernel_removed() { # <version>
+    load_conf || exit 0
+    case "$1" in ''|.*|*/*) exit 0 ;; esac
+    rm -f "$uki_dir/oboro-$1.efi"
 }
 
 # Modules built apart from the kernel: Portage puts them under video/ and
@@ -176,11 +473,12 @@ portage_signs_modules() {
 }
 
 refresh() {
-    [ -f "$conf" ] || exit 0
-    local ESP ID LOADER GRUB_VERSION SHIM
-    # shellcheck disable=SC1090
-    . "$conf"
-    sign_kernels
+    load_conf || exit 0
+    if uki_mode; then
+        refresh_ukis
+    else
+        sign_kernels
+    fi
     sign_modules
     if [ "$GRUB_VERSION" != "$(grub_version)" ] ||
        [ "$SHIM" != "$(sha256sum "$shim/BOOTX64.EFI" | cut -d' ' -f1)" ]; then
@@ -196,8 +494,12 @@ status() {
     local state=off
     [ -f "$conf" ] && state=installed
     echo "state=$state"
-    [ -f "$conf" ] || return 0
+    load_conf || return 0
     grep -E '^(ESP|ID|LOADER|GRUB_VERSION)=' "$conf"
+    echo "uki=$UKI"
+    if uki_mode; then
+        echo "ukis=$(find "$uki_dir" -maxdepth 1 -name 'oboro-*.efi' 2>/dev/null | wc -l)"
+    fi
     echo "key=$(openssl x509 -in "$crt" -noout -subject 2>/dev/null | sed 's/^subject=//')"
     echo "firmware=$(mokutil --sb-state 2>/dev/null | head -n1 || echo unknown)"
     # mokutil answers on standard error, and not with its exit code.
@@ -220,6 +522,7 @@ case "$command" in
                 --esp=*) esp=${arg#--esp=} ;;
                 --id=*) id=${arg#--id=} ;;
                 --removable) removable=1 ;;
+                --uki) UKI=yes ;;
                 *) die "unknown option $arg" ;;
             esac
         done
@@ -229,16 +532,36 @@ case "$command" in
         case "$id" in */*|BOOT|boot|Microsoft|microsoft) die "EFI/$id is not a directory of our own" ;; esac
         install_chain "$esp" "$id"
         ;;
+    kernel-added)
+        [ -n "${1:-}" ] || die "kernel-added needs a kernel version"
+        kernel_added "$1"
+        ;;
+    kernel-removed)
+        [ -n "${1:-}" ] || die "kernel-removed needs a kernel version"
+        kernel_removed "$1"
+        ;;
     sign-kernel)
         [ -n "${1:-}" ] || die "sign-kernel needs a file"
-        [ -f "$conf" ] || exit 0          # not set up: nothing to keep signed
-        sign "$1"
+        load_conf || exit 0          # not set up: nothing to keep signed
+        if uki_mode; then
+            case "$1" in /boot/kernel-*) kernel_added "${1#/boot/kernel-}" ;; *) die "$1 is not a kernel in /boot" ;; esac
+        else
+            sign "$1"
+        fi
         ;;
     sign-modules)
-        [ -f "$conf" ] || exit 0
+        load_conf || exit 0
         sign_modules
+        ;;
+    restore-uki)
+        restore_uki "${1:-}" "${2:-}"
+        ;;
+    unpack-uki)
+        [ -n "${1:-}" ] || die "unpack-uki needs a file"
+        load_conf || true
+        unpack_uki "$1"
         ;;
     refresh) refresh ;;
     status) status ;;
-    *) sed -n '2,35p' "$0" >&2; exit 2 ;;
+    *) sed -n '2,/^set -euo/p' "$0" | sed '$d' >&2; exit 2 ;;
 esac

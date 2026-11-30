@@ -1,8 +1,17 @@
 #!/bin/bash
 # kernel-install plugin: a kernel that is installed or updated is signed with
-# this computer's Secure Boot key, so that shim lets GRUB start it. Runs after
-# 90-compat.install, which put it in /boot. Does nothing on a system without
-# that key (BIOS, or set up by hand).
-[ "$1" = add ] || exit 0
-[ -f "/boot/kernel-$2" ] || exit 0
-exec /usr/libexec/distro/secureboot sign-kernel "/boot/kernel-$2"
+# this computer's Secure Boot key, so that shim lets GRUB start it; on a system
+# that starts from unified kernel images (one the TPM opens) its UKI is made
+# instead, and the kernel itself stays unsigned. Runs after 90-compat.install,
+# which put the kernel and its initramfs in /boot. Does nothing on a system
+# without that key (BIOS, or set up by hand).
+case "$1" in
+    add)
+        [ -f "/boot/kernel-$2" ] || exit 0
+        exec /usr/libexec/distro/secureboot kernel-added "$2"
+        ;;
+    remove)
+        exec /usr/libexec/distro/secureboot kernel-removed "$2"
+        ;;
+esac
+exit 0
