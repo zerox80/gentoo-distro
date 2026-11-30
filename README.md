@@ -502,7 +502,12 @@ system even with the image's own PCR signature at hand. A third start comes
 after [`tamper-boot-menu.py`](scripts/tamper-boot-menu.py) has added
 `init=/bin/sh` to every entry of `grub.cfg` on the unencrypted `/boot`, as
 anyone with the switched-off computer could: it must be the ordinary start,
-with nothing of that in the kernel's command line.
+with nothing of that in the kernel's command line. On the whole second disk
+all of it passes with 0.21; with 0.2 (the key bound to PCR 7 alone) the third
+start ends in a root shell on the opened disk, without the password. Next to
+Windows (`alongside`) an encrypted installation adds two partitions, `/boot`
+and the encrypted one, and the comparison of the Windows disk, which expects
+one, still fails there.
 
 `scripts/test-dualboot.sh` goes one step further, against a real Windows 11
 that `scripts/make-windows-vm.sh` installs from Microsoft's evaluation ISO:
