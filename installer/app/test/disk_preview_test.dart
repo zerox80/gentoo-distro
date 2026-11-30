@@ -75,4 +75,20 @@ void main() {
     expect(scan.driver, isNull);
     expect(scan.extras, isEmpty);
   });
+
+  test('making room shortens the partition and puts the new system behind it', () {
+    final scan = ScanResult.fromJson(
+        (jsonDecode(File('test/fixtures/scan_dualboot.json').readAsStringSync()) as Map).cast());
+    final disk = scan.disk('/dev/sda')!;
+    final choice = disk.choice('shrink:/dev/sda3')!;
+    const gib = 1 << 30;
+    final after = previewSegments(disk, choice, scan, uefi: true, share: 200 * gib);
+    final windows = after.firstWhere((s) => s.path == '/dev/sda3');
+    final fresh = after.firstWhere((s) => s.kind == 'new');
+    expect(windows.size, 200 * gib);
+    expect(windows.kept, isTrue);
+    expect(fresh.start, windows.start + windows.size);
+    expect(fresh.size, 200 * gib);
+    expect(after.map((s) => s.path), contains('/dev/sda4'));      // recovery stays where it is
+  });
 }

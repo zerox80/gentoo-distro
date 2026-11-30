@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
@@ -86,6 +87,9 @@ class InstallerState extends ChangeNotifier {
   final Set<String> ticked = {};
   Verdict verdict = const Verdict.pending();
   bool checking = false;
+
+  /// The new system's share of a partition that is made smaller, per choice.
+  final Map<String, int> _shares = {};
 
   // --- encryption ---
   bool encrypt = false;
@@ -373,6 +377,40 @@ class InstallerState extends ChangeNotifier {
           if (extras.contains(e.key)) e.key,
       ];
 
+  // --- making room ---
+
+  /// The smallest share for the new system: /boot needs room as well when
+  /// the system is encrypted.
+  int shareMin(ChoiceInfo choice) {
+    final split = choice.split!;
+    final extra = encrypting && choice.key == choiceKey ? scan!.bootBytes : 0;
+    return math.min(split.min + extra, split.max);
+  }
+
+  /// The new system's share of a partition that is made smaller: the
+  /// proposal until the user moves the slider.
+  int share(ChoiceInfo choice) {
+    final split = choice.split;
+    if (split == null) return 0;
+    final value = _shares[choice.key] ?? split.recommended;
+    return value.clamp(shareMin(choice), split.max);
+  }
+
+  void setShare(ChoiceInfo choice, int bytes) {
+    final split = choice.split;
+    if (split == null) return;
+    // Whole GB, the unit the window shows sizes in; the helper puts the
+    // partitions on MiB boundaries.
+    const gb = 1000000000;
+    _shares[choice.key] = ((bytes / gb).round() * gb).clamp(shareMin(choice), split.max);
+    notifyListeners();
+  }
+
+  void useRecommendedShare(ChoiceInfo choice) {
+    _shares.remove(choice.key);
+    notifyListeners();
+  }
+
   // --- encryption ---
 
   /// Encryption is asked for and the chosen way of installing has room for it.
@@ -437,6 +475,10 @@ class InstallerState extends ChangeNotifier {
       if (choice.rootPartition != null && ticked.contains('partition')) 'root_partition': choice.rootPartition,
       if (pickedExtras.isNotEmpty) 'extras': pickedExtras,
       if (encrypting) 'encrypt': true,
+      if (choice.shrinkPartition != null && ticked.contains('backup')) ...{
+        'shrink_partition': choice.shrinkPartition,
+        'oboro_size': share(choice),
+      },
       // The drive that was confirmed, not only its name.
       'target_identity': disk.identity,
     };

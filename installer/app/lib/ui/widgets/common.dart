@@ -46,8 +46,11 @@ class ChoiceCard extends StatelessWidget {
     this.enabled = true,
     this.danger = false,
     this.radio = true,
+    this.badge,
   });
 
+  /// A short word beside the title, such as "Recommended".
+  final String? badge;
   final bool selected;
   final VoidCallback? onTap;
   final String title;
@@ -70,7 +73,7 @@ class ChoiceCard extends StatelessWidget {
       enabled: enabled,
       inMutuallyExclusiveGroup: radio,
       button: true,
-      label: title,
+      label: badge == null ? title : '$title, $badge',
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         decoration: BoxDecoration(
@@ -103,7 +106,22 @@ class ChoiceCard extends StatelessWidget {
                     ],
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(title, style: theme.textTheme.titleMedium),
+                        Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                          Text(title, style: theme.textTheme.titleMedium),
+                          if (badge != null)
+                            ExcludeSemantics(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: palette.success.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(badge!,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                        color: palette.success, fontWeight: FontWeight.w600)),
+                              ),
+                            ),
+                        ]),
                         if (subtitle != null) ...[
                           const SizedBox(height: 3),
                           Text(subtitle!, style: theme.textTheme.bodyMedium?.copyWith(color: palette.muted)),

@@ -44,7 +44,8 @@ from diskguard import (
 )
 from diskguard.policy import ProtectionPlan
 
-from .layout import Labels, Layout, plan_layout
+from .layout import MIN_ROOT_BYTES, BOOT_SIZE_MIB, ESP_SIZE_MIB, Labels, Layout, Shrink, plan_layout
+from . import shrink as shrinking
 from .system import hash_password
 
 STATE_DIR = Path("/run/oboro-installer")
@@ -120,10 +121,12 @@ def load_request(path: Path = REQUEST_FILE) -> tuple[InstallRequest, dict]:
 
 def request_from_raw(raw: dict, firmware: Firmware) -> InstallRequest:
     """The request as diskguard judges it. A partition chosen as the new root
-    counts as released for replacement, and only that one does."""
+    counts as released for replacement, and only that one does; a partition
+    chosen to make room counts as released for shrinking."""
     replace = set(raw.get("replace_partitions", []))
     if raw.get("root_partition"):
         replace.add(raw["root_partition"])
+    shrink = {raw["shrink_partition"]} if raw.get("shrink_partition") else set()
     return InstallRequest(
         scenario=Scenario(raw["scenario"]),
         target_disk=raw["target_disk"],
@@ -132,6 +135,7 @@ def request_from_raw(raw: dict, firmware: Firmware) -> InstallRequest:
         confirmed_destroy_windows=bool(raw.get("confirmed_destroy_windows", False)),
         recovery_key_confirmed=bool(raw.get("recovery_key_confirmed", False)),
         replace_partitions=frozenset(replace),
+        shrink_partitions=frozenset(shrink),
         target_identity=raw.get("target_identity"),
     )
 
@@ -299,6 +303,109 @@ def _drop_duplicate_firmware_entries(state: dict, loader: str) -> None:
             run(["efibootmgr", "--delete-bootnum", "--bootnum", number], check=False)
     except Exception as exc:  # noqa: BLE001 - tidying up must not fail an installation
         log(f"could not tidy up the firmware boot entries: {exc}")
+
+
+def output_of(argv) -> tuple[int, str]:
+    """Run a command that only reads, and return its exit code and everything
+    it printed: the file system tools say why on standard error."""
+    argv = [str(a) for a in argv]
+    log("$ " + " ".join(argv))
+    result = subprocess.run(argv, capture_output=True, text=True)
+    text = (result.stdout or "") + (result.stderr or "")
+    if text.strip():
+        log(text.rstrip())
+    return result.returncode, text
+
+
+def smallest_size(partition: str, fstype: str) -> int:
+    """How small the file system on ``partition`` can become, by its own tool.
+    Only reads; a btrfs is mounted read-only, without replaying its log.
+    Raises shrinking.ShrinkError with the reason when it cannot be shrunk."""
+    fstype = fstype.lower()
+    if fstype == "ntfs":
+        # Without --force: a volume Windows wants checked, or did not shut down
+        # (hibernation, "Fast startup"), is refused with its reason.
+        return shrinking.ntfs_min_size(output_of(["ntfsresize", "--info", "--no-progress-bar",
+                                                  partition])[1])
+    if fstype in ("ext2", "ext3", "ext4"):
+        return shrinking.ext_min_size(output_of(["resize2fs", "-P", partition])[1],
+                                      output_of(["dumpe2fs", "-h", partition])[1])
+    if fstype == "btrfs":
+        mnt = STATE_DIR / "shrink-probe"
+        mnt.mkdir(parents=True, exist_ok=True)
+        code, text = output_of(["mount", "-o", "ro,rescue=nologreplay", partition, mnt])
+        if code != 0:
+            raise shrinking.ShrinkError("btrfs-unreadable", text.strip())
+        try:
+            return shrinking.btrfs_min_size(output_of(["btrfs", "filesystem", "usage", "-b", mnt])[1])
+        finally:
+            output_of(["umount", mnt])
+    raise shrinking.ShrinkError("shrink-unsupported", fstype)
+
+
+def _shrink_filesystem(partition: str, fstype: str, new_size: int) -> None:
+    """Shrink the file system on ``partition`` to ``new_size`` bytes, the way
+    its own tool does it: a trial run first where the tool has one, and a
+    check afterwards. Done before the partition is shortened, never after."""
+    fstype = fstype.lower()
+    if smallest_size(partition, fstype) > new_size:
+        raise InstallError(f"{partition} holds more than fits into {new_size} bytes now")
+    if fstype == "ntfs":
+        run(["ntfsresize", "--no-action", "--force", "--no-progress-bar", "--size", str(new_size),
+             partition], stdin="y\n")
+        run(["ntfsresize", "--force", "--no-progress-bar", "--size", str(new_size), partition],
+            stdin="y\n")
+        code, text = output_of(["ntfsresize", "--info", "--force", "--no-progress-bar", partition])
+        if code != 0:
+            raise InstallError(f"{partition} does not read back after shrinking: {text.strip()[-200:]}")
+    elif fstype in ("ext2", "ext3", "ext4"):
+        # resize2fs wants a freshly checked file system. -p repairs only what
+        # is safe without asking; exit codes 0 to 2 mean it is consistent.
+        code, text = output_of(["e2fsck", "-f", "-p", partition])
+        if code > 2:
+            raise InstallError(f"{partition} has errors that need a check by hand: {text.strip()[-200:]}")
+        run(["resize2fs", partition, f"{new_size // 1024}K"])
+        code, text = output_of(["e2fsck", "-f", "-n", partition])
+        if code != 0:
+            raise InstallError(f"{partition} does not check clean after shrinking: {text.strip()[-200:]}")
+    elif fstype == "btrfs":
+        mnt = STATE_DIR / "shrink"
+        mnt.mkdir(parents=True, exist_ok=True)
+        run(["mount", partition, mnt])
+        try:
+            run(["btrfs", "filesystem", "resize", str(new_size), mnt])
+        finally:
+            run(["umount", mnt], check=False)
+    else:
+        raise InstallError(f"{fstype} cannot be shrunk")
+
+
+def plan_shrink(inv: Inventory, raw: dict, encrypt: bool) -> Shrink:
+    """The partition to shrink and its new size, from the share the user
+    picked. The same rule as the window's proposal decides what is allowed,
+    with the file system's own idea of how small it can get, read now."""
+    path = raw["shrink_partition"]
+    part = inv.partition(path)
+    if part is None:
+        raise InstallError(f"{path} is no longer there")
+    try:
+        need = smallest_size(path, part.fstype)
+    except shrinking.ShrinkError as exc:
+        raise InstallError(f"{path} cannot be shrunk now ({exc.code}) {exc.detail}".strip()) from exc
+    number, first, last = _partition_region(part.disk, path)
+    size = (last - first + 1) * 512
+    disk = inv.disk(part.disk)
+    oboro_min = MIN_ROOT_BYTES + (BOOT_SIZE_MIB * 1024**2 if encrypt else 0) \
+        + (0 if disk and disk.esps else ESP_SIZE_MIB * 1024**2)
+    split = shrinking.split_for(size, need, oboro_min)
+    if split is None:
+        raise InstallError(f"{path} has no room for {oboro_min} bytes")
+    try:
+        share = shrinking.checked_share(split, int(raw.get("oboro_size") or split.recommended))
+    except shrinking.ShrinkError as exc:
+        raise InstallError(f"the size asked for does not fit: {exc.detail}") from exc
+    return Shrink(partition=path, number=number, first=first, last=last,
+                  new_size=shrinking.round_down(size - share), fstype=part.fstype)
 
 
 def _lock(state: dict) -> None:
@@ -473,15 +580,18 @@ def prepare(request_file: Path = REQUEST_FILE, passphrase: str | None = None) ->
 
     root_partition = raw.get("root_partition")
     free = None
-    if req.scenario is Scenario.ALONGSIDE and not root_partition:
+    if req.scenario is Scenario.ALONGSIDE and not root_partition and not raw.get("shrink_partition"):
         free = largest_free_bytes(req.target_disk)
     region = None
     if encrypt and root_partition:
         region = _partition_region(req.target_disk, root_partition)
+    shrink = plan_shrink(inv, raw, encrypt) if raw.get("shrink_partition") else None
+    if shrink:
+        free = None
     labels = Labels(secrets.token_hex(4))
     layout: Layout = plan_layout(
         inv, req, labels, root_partition=root_partition, largest_free_bytes=free,
-        encrypt=encrypt, root_region=region,
+        encrypt=encrypt, root_region=region, shrink=shrink,
     )
     violations = check_operations(inv, req, list(layout.operations))
     if violations:
@@ -498,6 +608,7 @@ def prepare(request_file: Path = REQUEST_FILE, passphrase: str | None = None) ->
     # What must be identical afterwards: every partition we do not create or
     # replace ourselves, on every disk.
     protected: dict[str, dict] = {}
+    shrunk: dict[str, dict] = {}
     for disk in inv.disks:
         entries = _table_entries(disk.path)
         if disk.path == target.path:
@@ -506,6 +617,12 @@ def prepare(request_file: Path = REQUEST_FILE, passphrase: str | None = None) ->
             # The partition given up is formatted, or, for an encrypted
             # system, replaced by two new ones under the same number.
             entries.pop(root_partition or "", None)
+            # The partition shrunk keeps all but its size, which is checked
+            # against what was planned.
+            if shrink and shrink.partition in entries:
+                resized = dict(entries.pop(shrink.partition))
+                resized["size"] = shrink.new_size // 512
+                shrunk[shrink.partition] = resized
         protected.update(entries)
 
     run_dir = backup_before_writing(plan, inv, target.path)
@@ -523,6 +640,8 @@ def prepare(request_file: Path = REQUEST_FILE, passphrase: str | None = None) ->
         "target_root": str(TARGET),
         "backup_dir": str(run_dir),
         "encrypt": encrypt,
+        # Partitions made smaller, as they must look afterwards.
+        "shrunk": shrunk,
     }
     save_state(state)
 
@@ -544,6 +663,11 @@ def _write_target(state: dict, layout: Layout, labels: Labels, target_path: str,
                   passphrase: str | None = None) -> None:
     """Partition, format and mount the target; adds what it made to ``state``."""
     uefi = state["firmware"] == Firmware.UEFI.value
+    # --- make room ---------------------------------------------------------
+    # The file system first, then its partition: a partition shorter than its
+    # file system would cut it off.
+    if layout.shrink:
+        _shrink_filesystem(*layout.shrink)
     # --- partition ---------------------------------------------------------
     for argv, stdin in layout.commands:
         run(argv, stdin=stdin)
@@ -1016,6 +1140,10 @@ def finish() -> dict:
     for node, before in state["protected"].items():
         if now.get(node) != before:
             findings.append(f"partition {node} changed: {before} -> {now.get(node)}")
+    for node, planned in (state.get("shrunk") or {}).items():
+        if now.get(node) != planned:
+            findings.append(f"partition {node} is not what it was to be shrunk to: "
+                            f"{planned} -> {now.get(node)}")
     if state["request"]["scenario"] == Scenario.ISOLATED.value and state["firmware_entries"] is not None:
         if _firmware_entries() != state["firmware_entries"]:
             findings.append("firmware boot entries changed during an isolated installation")

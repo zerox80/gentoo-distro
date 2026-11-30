@@ -308,6 +308,67 @@ class AppLocalizationsPl extends AppLocalizations {
       'Włączone: hasło do dysku jest wymagane przy każdym uruchomieniu';
 
   @override
+  String get recommended => 'Zalecane';
+
+  @override
+  String choiceShrinkTitle(String name) {
+    return 'Zainstaluj obok systemu $name';
+  }
+
+  @override
+  String choiceShrinkDetail(String name, String distro) {
+    return '$name zachowuje wszystkie pliki i się zmniejsza; $distro dostaje zwolnione miejsce. Przesuń linię, aby podzielić miejsce.';
+  }
+
+  @override
+  String shareKeep(String name, String size) {
+    return '$name zachowuje $size';
+  }
+
+  @override
+  String shareNew(String distro, String size) {
+    return '$distro dostaje $size';
+  }
+
+  @override
+  String shareSuggested(String name) {
+    return 'Propozycja: po połowie, dopóki $name ma miejsce, by rosnąć.';
+  }
+
+  @override
+  String get shareUseSuggested => 'Użyj propozycji';
+
+  @override
+  String shareSlider(String name, String distro) {
+    return 'Miejsce dla $name i dla $distro';
+  }
+
+  @override
+  String confirmBackup(String partition) {
+    return 'Mam kopię zapasową ważnych plików z $partition';
+  }
+
+  @override
+  String shrinkHibernated(String partition) {
+    return 'Windows na $partition nie został całkowicie zamknięty (hibernacja lub szybkie uruchamianie) i nie można go teraz zmniejszyć. Uruchom Windows, wyłącz szybkie uruchamianie, zamknij go i wyszukaj ponownie.';
+  }
+
+  @override
+  String shrinkNeedsCheck(String partition) {
+    return 'Windows chce najpierw sprawdzić $partition. Uruchom Windows dwa razy i wyszukaj ponownie.';
+  }
+
+  @override
+  String shrinkNoRoom(String partition, String distro) {
+    return '$partition jest zbyt pełna, by oddać miejsce dla $distro.';
+  }
+
+  @override
+  String shrinkUnreadable(String partition) {
+    return 'Nie można zmniejszyć $partition.';
+  }
+
+  @override
   String get diskNow => 'Teraz';
 
   @override
@@ -393,9 +454,6 @@ class AppLocalizationsPl extends AppLocalizations {
   String driverNotOnMedium(String device) {
     return '$device: odpowiedniego sterownika nie ma na tym nośniku instalacyjnym, więc używany jest otwartoźródłowy sterownik.';
   }
-
-  @override
-  String get recommended => 'Zalecane';
 
   @override
   String get accountTitle => 'Twoje konto';

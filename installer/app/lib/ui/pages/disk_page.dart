@@ -37,6 +37,10 @@ class DiskPage extends StatelessWidget {
           _ChoiceCard(disk: disk, choice: choice, state: state),
           const SizedBox(height: 10),
         ],
+        for (final (partition, code) in disk.shrinkBlocked) ...[
+          InfoBanner(text: l.shrinkBlocked(partition, code, state.distroName), icon: Icons.info_outline_rounded),
+          const SizedBox(height: 10),
+        ],
         if (_needsRoom(disk, scan, state)) ...[
           InfoBanner(text: l.makeRoomHint(l.size(scan.minRootBytes)), icon: Icons.tips_and_updates_outlined),
           const SizedBox(height: 10),
@@ -58,7 +62,7 @@ class DiskPage extends StatelessWidget {
       disk.table == 'gpt' &&
       scan.firmware == 'uefi' &&
       disk.choice('free-space') == null &&
-      !disk.choices.any((c) => c.rootPartition != null);
+      !disk.choices.any((c) => c.rootPartition != null || c.split != null);
 }
 
 class _NoDisk extends StatelessWidget {
@@ -132,6 +136,7 @@ class _ChoiceCard extends StatelessWidget {
     final icon = switch (choice.key) {
       'isolated' => Icons.usb_rounded,
       'free-space' => Icons.splitscreen_rounded,
+      _ when choice.split != null => Icons.vertical_split_rounded,
       _ => choice.rootPartition != null
           ? Icons.swap_horiz_rounded
           : (disk.hasData ? Icons.delete_sweep_rounded : Icons.check_box_outline_blank_rounded),
@@ -142,6 +147,7 @@ class _ChoiceCard extends StatelessWidget {
       onTap: () => state.selectChoice(choice.key),
       icon: icon,
       danger: destructive,
+      badge: disk.recommended == choice.key ? l.recommended : null,
       title: l.choiceTitle(choice, disk, state.distroName),
       subtitle: l.choiceDetail(choice, disk, state.distroName),
       child: !selected
@@ -155,11 +161,16 @@ class _ChoiceCard extends StatelessWidget {
               const SizedBox(height: 6),
               DiskBar(
                 key: ValueKey('after-${choice.key}'),
-                segments: previewSegments(disk, choice, state.scan!, uefi: state.scan!.firmware == 'uefi'),
+                segments: previewSegments(disk, choice, state.scan!,
+                    uefi: state.scan!.firmware == 'uefi', share: state.share(choice)),
                 distro: state.distroName,
                 height: 26,
-                animate: true,
+                animate: choice.split == null,
               ),
+              if (choice.split != null) ...[
+                const SizedBox(height: 10),
+                _ShareSlider(choice: choice),
+              ],
             ]),
     );
   }
@@ -314,5 +325,66 @@ class _EncryptionCardState extends State<_EncryptionCard> {
         ]),
       ),
     );
+  }
+}
+
+
+/// Where the line between the system that is there and the new one goes.
+/// The slider moves that line as the bar above draws it: left to right, in
+/// every language, as on the disk.
+class _ShareSlider extends StatelessWidget {
+  const _ShareSlider({required this.choice});
+
+  final ChoiceInfo choice;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = InstallerScope.of(context);
+    final l = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final palette = Palette.of(context);
+    const gb = 1000000000;
+    final split = choice.split!;
+    final name = l.shrinkName(choice);
+    final share = state.share(choice);
+    final keep = split.size - share;
+    final keepMin = split.size - split.max;
+    final keepMax = split.size - state.shareMin(choice);
+    final steps = ((keepMax - keepMin) / gb).floor();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Expanded(
+          child: Text(l.shareKeep(name, l.size(keep)),
+              style: theme.textTheme.titleSmall?.copyWith(color: OboroColors.windows)),
+        ),
+        Text(l.shareNew(state.distroName, l.size(share)),
+            style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
+      ]),
+      if (steps > 0)
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Semantics(
+            label: l.shareSlider(name, state.distroName),
+            child: Slider(
+              key: const ValueKey('share-slider'),
+              value: keep.toDouble().clamp(keepMin.toDouble(), keepMax.toDouble()),
+              min: keepMin.toDouble(),
+              max: keepMax.toDouble(),
+              divisions: steps,
+              label: '${l.shareKeep(name, l.size(keep))} · ${l.shareNew(state.distroName, l.size(share))}',
+              semanticFormatterCallback: (_) =>
+                  '${l.shareKeep(name, l.size(keep))}, ${l.shareNew(state.distroName, l.size(share))}',
+              onChanged: (value) => state.setShare(choice, split.size - value.round()),
+            ),
+          ),
+        ),
+      Row(children: [
+        Expanded(
+          child: Text(l.shareSuggested(name), style: theme.textTheme.bodySmall?.copyWith(color: palette.muted)),
+        ),
+        if (share != split.recommended.clamp(state.shareMin(choice), split.max))
+          TextButton(onPressed: () => state.useRecommendedShare(choice), child: Text(l.shareUseSuggested)),
+      ]),
+    ]);
   }
 }

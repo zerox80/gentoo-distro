@@ -630,6 +630,84 @@ abstract class AppLocalizations {
   /// **'On: the disk’s password is asked for at every start'**
   String get summaryEncryptionOn;
 
+  /// No description provided for @recommended.
+  ///
+  /// In en, this message translates to:
+  /// **'Recommended'**
+  String get recommended;
+
+  /// No description provided for @choiceShrinkTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Install next to {name}'**
+  String choiceShrinkTitle(String name);
+
+  /// No description provided for @choiceShrinkDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} keeps every file and gets smaller; {distro} gets the space it gives up. Move the line to share the space.'**
+  String choiceShrinkDetail(String name, String distro);
+
+  /// No description provided for @shareKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} keeps {size}'**
+  String shareKeep(String name, String size);
+
+  /// No description provided for @shareNew.
+  ///
+  /// In en, this message translates to:
+  /// **'{distro} gets {size}'**
+  String shareNew(String distro, String size);
+
+  /// No description provided for @shareSuggested.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggested: half each, as long as {name} keeps room to grow.'**
+  String shareSuggested(String name);
+
+  /// No description provided for @shareUseSuggested.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the suggestion'**
+  String get shareUseSuggested;
+
+  /// No description provided for @shareSlider.
+  ///
+  /// In en, this message translates to:
+  /// **'Space for {name} and for {distro}'**
+  String shareSlider(String name, String distro);
+
+  /// No description provided for @confirmBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'My important files on {partition} are backed up'**
+  String confirmBackup(String partition);
+
+  /// No description provided for @shrinkHibernated.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows on {partition} was not shut down completely (hibernation or Fast startup) and cannot be made smaller now. Start Windows, switch Fast startup off, shut it down, then look again.'**
+  String shrinkHibernated(String partition);
+
+  /// No description provided for @shrinkNeedsCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows wants to check {partition} first. Start Windows twice, then look again.'**
+  String shrinkNeedsCheck(String partition);
+
+  /// No description provided for @shrinkNoRoom.
+  ///
+  /// In en, this message translates to:
+  /// **'{partition} is too full to give {distro} room.'**
+  String shrinkNoRoom(String partition, String distro);
+
+  /// No description provided for @shrinkUnreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'{partition} cannot be made smaller.'**
+  String shrinkUnreadable(String partition);
+
   /// No description provided for @diskNow.
   ///
   /// In en, this message translates to:
@@ -779,12 +857,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{device}: the matching driver is not on this installation medium, so the open-source driver is used.'**
   String driverNotOnMedium(String device);
-
-  /// No description provided for @recommended.
-  ///
-  /// In en, this message translates to:
-  /// **'Recommended'**
-  String get recommended;
 
   /// No description provided for @accountTitle.
   ///

@@ -311,6 +311,67 @@ class AppLocalizationsIt extends AppLocalizations {
       'Attiva: la password del disco viene chiesta a ogni avvio';
 
   @override
+  String get recommended => 'Consigliato';
+
+  @override
+  String choiceShrinkTitle(String name) {
+    return 'Installa accanto a $name';
+  }
+
+  @override
+  String choiceShrinkDetail(String name, String distro) {
+    return '$name conserva tutti i file e diventa più piccolo; $distro riceve lo spazio liberato. Sposta la linea per dividere lo spazio.';
+  }
+
+  @override
+  String shareKeep(String name, String size) {
+    return '$name conserva $size';
+  }
+
+  @override
+  String shareNew(String distro, String size) {
+    return '$distro riceve $size';
+  }
+
+  @override
+  String shareSuggested(String name) {
+    return 'Suggerimento: metà ciascuno, finché $name ha spazio per crescere.';
+  }
+
+  @override
+  String get shareUseSuggested => 'Usa il suggerimento';
+
+  @override
+  String shareSlider(String name, String distro) {
+    return 'Spazio per $name e per $distro';
+  }
+
+  @override
+  String confirmBackup(String partition) {
+    return 'I miei file importanti su $partition hanno una copia di sicurezza';
+  }
+
+  @override
+  String shrinkHibernated(String partition) {
+    return 'Windows su $partition non è stato spento del tutto (ibernazione o avvio rapido) e ora non può essere ridotto. Avvia Windows, disattiva l’avvio rapido, spegnilo e poi cerca di nuovo.';
+  }
+
+  @override
+  String shrinkNeedsCheck(String partition) {
+    return 'Windows vuole prima controllare $partition. Avvia Windows due volte, poi cerca di nuovo.';
+  }
+
+  @override
+  String shrinkNoRoom(String partition, String distro) {
+    return '$partition è troppo pieno per cedere spazio a $distro.';
+  }
+
+  @override
+  String shrinkUnreadable(String partition) {
+    return '$partition non può essere ridotto.';
+  }
+
+  @override
   String get diskNow => 'Ora';
 
   @override
@@ -396,9 +457,6 @@ class AppLocalizationsIt extends AppLocalizations {
   String driverNotOnMedium(String device) {
     return '$device: il driver adatto non è su questo supporto di installazione, quindi viene usato il driver open source.';
   }
-
-  @override
-  String get recommended => 'Consigliato';
 
   @override
   String get accountTitle => 'Il tuo account';

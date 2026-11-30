@@ -294,6 +294,67 @@ class AppLocalizationsZh extends AppLocalizations {
   String get summaryEncryptionOn => '开启：每次启动时询问磁盘密码';
 
   @override
+  String get recommended => '推荐';
+
+  @override
+  String choiceShrinkTitle(String name) {
+    return '安装在 $name 旁边';
+  }
+
+  @override
+  String choiceShrinkDetail(String name, String distro) {
+    return '$name 保留所有文件并缩小；$distro 使用腾出的空间。拖动分隔线来分配空间。';
+  }
+
+  @override
+  String shareKeep(String name, String size) {
+    return '$name 保留 $size';
+  }
+
+  @override
+  String shareNew(String distro, String size) {
+    return '$distro 获得 $size';
+  }
+
+  @override
+  String shareSuggested(String name) {
+    return '建议：各占一半，只要 $name 仍有增长空间。';
+  }
+
+  @override
+  String get shareUseSuggested => '使用建议';
+
+  @override
+  String shareSlider(String name, String distro) {
+    return '$name 和 $distro 的空间';
+  }
+
+  @override
+  String confirmBackup(String partition) {
+    return '我已备份 $partition 上的重要文件';
+  }
+
+  @override
+  String shrinkHibernated(String partition) {
+    return '$partition 上的 Windows 没有完全关机（休眠或快速启动），现在无法缩小。请启动 Windows，关闭快速启动并关机，然后重新查找。';
+  }
+
+  @override
+  String shrinkNeedsCheck(String partition) {
+    return 'Windows 想先检查 $partition。请启动 Windows 两次，然后重新查找。';
+  }
+
+  @override
+  String shrinkNoRoom(String partition, String distro) {
+    return '$partition 太满，无法为 $distro 腾出空间。';
+  }
+
+  @override
+  String shrinkUnreadable(String partition) {
+    return '$partition 无法缩小。';
+  }
+
+  @override
   String get diskNow => '现在';
 
   @override
@@ -376,9 +437,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String driverNotOnMedium(String device) {
     return '$device：此安装介质上没有匹配的驱动，因此使用开源驱动。';
   }
-
-  @override
-  String get recommended => '推荐';
 
   @override
   String get accountTitle => '您的账户';
@@ -1125,6 +1183,67 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get summaryEncryptionOn => '開啟：每次開機時詢問磁碟密碼';
 
   @override
+  String get recommended => '建議';
+
+  @override
+  String choiceShrinkTitle(String name) {
+    return '安裝在 $name 旁邊';
+  }
+
+  @override
+  String choiceShrinkDetail(String name, String distro) {
+    return '$name 保留所有檔案並縮小；$distro 使用騰出的空間。拖動分隔線來分配空間。';
+  }
+
+  @override
+  String shareKeep(String name, String size) {
+    return '$name 保留 $size';
+  }
+
+  @override
+  String shareNew(String distro, String size) {
+    return '$distro 取得 $size';
+  }
+
+  @override
+  String shareSuggested(String name) {
+    return '建議：各佔一半，只要 $name 仍有成長空間。';
+  }
+
+  @override
+  String get shareUseSuggested => '使用建議';
+
+  @override
+  String shareSlider(String name, String distro) {
+    return '$name 和 $distro 的空間';
+  }
+
+  @override
+  String confirmBackup(String partition) {
+    return '我已備份 $partition 上的重要檔案';
+  }
+
+  @override
+  String shrinkHibernated(String partition) {
+    return '$partition 上的 Windows 沒有完全關機（休眠或快速啟動），現在無法縮小。請啟動 Windows，關閉快速啟動並關機，然後重新尋找。';
+  }
+
+  @override
+  String shrinkNeedsCheck(String partition) {
+    return 'Windows 想先檢查 $partition。請啟動 Windows 兩次，然後重新尋找。';
+  }
+
+  @override
+  String shrinkNoRoom(String partition, String distro) {
+    return '$partition 太滿，無法為 $distro 騰出空間。';
+  }
+
+  @override
+  String shrinkUnreadable(String partition) {
+    return '$partition 無法縮小。';
+  }
+
+  @override
   String get diskNow => '現在';
 
   @override
@@ -1207,9 +1326,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String driverNotOnMedium(String device) {
     return '$device：此安裝媒體上沒有相符的驅動程式，因此使用開放原始碼驅動程式。';
   }
-
-  @override
-  String get recommended => '建議';
 
   @override
   String get accountTitle => '您的帳號';

@@ -225,3 +225,59 @@ def test_replacing_with_encryption_needs_gpt_and_the_position():
     req = InstallRequest(Scenario.ALONGSIDE, NVME, replace_partitions=frozenset({f"{NVME}p5"}))
     with pytest.raises(LayoutError, match="position"):
         plan_layout(inv, req, LABELS, root_partition=f"{NVME}p5", encrypt=True)
+
+
+# --- making room by shrinking a partition --------------------------------------------
+
+from oboro_installer.layout import Shrink  # noqa: E402
+
+FIRST, LAST = 2099200, 2099200 + 400 * GIB // 512 - 1
+
+
+def _shrink(new_gib, partition="/dev/sda3", number=3):
+    return Shrink(partition=partition, number=number, first=FIRST, last=LAST,
+                  new_size=new_gib * GIB, fstype="ntfs")
+
+
+def test_shrinking_keeps_the_partition_where_it_is_and_fills_what_it_gave_up():
+    from disks import windows_plain_disk
+    inv = inventory(windows_plain_disk())
+    req = InstallRequest(Scenario.ALONGSIDE, "/dev/sda", shrink_partitions=frozenset({"/dev/sda3"}))
+    layout = plan_layout(inv, req, LABELS, shrink=_shrink(200))
+    (sfdisk, size), (sgdisk, _) = layout.commands
+    assert sfdisk[:2] == ("sfdisk", "--no-reread") and "-N" in sfdisk and sfdisk[-1] == "/dev/sda"
+    assert size == f",{200 * GIB // 512}\n"                       # the size only: start and type stay
+    new_last = FIRST + 200 * GIB // 512 - 1
+    assert f"--new=0:{new_last + 1}:{LAST}" in sgdisk           # already on a MiB boundary
+    assert f"--change-name=0:{LABELS.root}" in sgdisk
+    assert layout.reuse_esp == "/dev/sda1" and layout.shrink == ("/dev/sda3", "ntfs", 200 * GIB)
+    assert kinds(layout)[:2] == [OpKind.RESIZE, OpKind.CREATE]
+    assert check_operations(inv, req, list(layout.operations)) == []
+
+
+def test_shrinking_for_an_encrypted_system_puts_boot_first():
+    from disks import windows_plain_disk
+    inv = inventory(windows_plain_disk())
+    req = InstallRequest(Scenario.ALONGSIDE, "/dev/sda", shrink_partitions=frozenset({"/dev/sda3"}))
+    sgdisk = plan_layout(inv, req, LABELS, shrink=_shrink(200), encrypt=True).commands[1][0]
+    assert sgdisk.index(f"--change-name=0:{LABELS.boot}") < sgdisk.index(f"--change-name=0:{LABELS.root}")
+
+
+def test_shrinking_a_disk_without_esp_makes_one_in_the_room():
+    data = disk("sda", 500, "sata", [part("sda1", 450, "ext4", LINUX)])
+    req = InstallRequest(Scenario.ALONGSIDE, "/dev/sda", shrink_partitions=frozenset({"/dev/sda1"}))
+    layout = plan_layout(inventory(data), req, LABELS, shrink=_shrink(200, "/dev/sda1", 1))
+    sgdisk = layout.commands[1][0]
+    assert layout.creates_esp and f"--change-name=0:{LABELS.esp}" in sgdisk
+
+
+def test_shrinking_needs_room_and_a_released_partition():
+    from disks import windows_plain_disk
+    inv = inventory(windows_plain_disk())
+    req = InstallRequest(Scenario.ALONGSIDE, "/dev/sda", shrink_partitions=frozenset({"/dev/sda3"}))
+    with pytest.raises(LayoutError, match="leaves"):
+        plan_layout(inv, req, LABELS, shrink=_shrink(390))
+    with pytest.raises(LayoutError, match="not released"):
+        plan_layout(inv, InstallRequest(Scenario.ALONGSIDE, "/dev/sda"), LABELS, shrink=_shrink(200))
+    with pytest.raises(LayoutError, match="would not get smaller"):
+        plan_layout(inv, req, LABELS, shrink=_shrink(401))

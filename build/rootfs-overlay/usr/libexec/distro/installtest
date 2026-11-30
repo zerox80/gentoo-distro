@@ -50,7 +50,7 @@ finish() { # <PASS|FAIL> <message>
 
 case "$scenario" in
     isolated|whole-disk) target=$(find_disk OBOROTARGET) ;;
-    alongside) target=$(find_disk WINDOWS) ;;
+    alongside|shrink) target=$(find_disk WINDOWS) ;;
     *) finish FAIL "unknown scenario" ;;
 esac
 [ -n "$target" ] || finish FAIL "target disk not found"
@@ -110,11 +110,14 @@ disk = next((d for d in scan["disks"] if d["path"] == target), None)
 if disk is None:
     print(f"RESULT FAIL the helper does not list {target}")
     sys.exit(0)
-keys = {"isolated": "isolated", "whole-disk": "whole-disk", "alongside": "free-space"}
-choice = next((c for c in disk["choices"] if c["key"] == keys[scenario]), None)
+keys = {"isolated": "isolated", "whole-disk": "whole-disk", "alongside": "free-space", "shrink": "shrink:"}
+choice = next((c for c in disk["choices"] if c["key"].startswith(keys[scenario]) and
+               (scenario == "shrink" or c["key"] == keys[scenario])), None)
 if choice is None:
-    print(f"RESULT FAIL {target} offers no {keys[scenario]}: {[c['key'] for c in disk['choices']]}")
+    print(f"RESULT FAIL {target} offers no {keys[scenario]}: {[c['key'] for c in disk['choices']]} "
+          f"blocked: {disk.get('shrink_blocked')}")
     sys.exit(0)
+print(f"CHOICE {choice['key']} recommended={disk.get('recommended')} split={json.dumps(choice.get('split'))}")
 ticks = {c["key"] for c in choice["confirmations"]} - {"windows"}
 request = {
     "scenario": choice["scenario"],
@@ -126,6 +129,10 @@ request = {
 }
 if extras:
     request["extras"] = extras.split("+")
+if choice.get("shrink_partition"):
+    # The proposal, as a user who leaves the slider where it is gets it.
+    request["shrink_partition"] = choice["shrink_partition"]
+    request["oboro_size"] = choice["split"]["recommended"]
 if passphrase:
     if not choice.get("can_encrypt"):
         print(f"RESULT FAIL {target} has no room for an encrypted system")

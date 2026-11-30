@@ -309,6 +309,67 @@ class AppLocalizationsRu extends AppLocalizations {
       'Включено: пароль диска запрашивается при каждом запуске';
 
   @override
+  String get recommended => 'Рекомендуется';
+
+  @override
+  String choiceShrinkTitle(String name) {
+    return 'Установить рядом с $name';
+  }
+
+  @override
+  String choiceShrinkDetail(String name, String distro) {
+    return '$name сохраняет все файлы и становится меньше; $distro получает освободившееся место. Передвиньте линию, чтобы разделить место.';
+  }
+
+  @override
+  String shareKeep(String name, String size) {
+    return '$name сохраняет $size';
+  }
+
+  @override
+  String shareNew(String distro, String size) {
+    return '$distro получает $size';
+  }
+
+  @override
+  String shareSuggested(String name) {
+    return 'Предложение: поровну, пока у $name остаётся место для роста.';
+  }
+
+  @override
+  String get shareUseSuggested => 'Использовать предложение';
+
+  @override
+  String shareSlider(String name, String distro) {
+    return 'Место для $name и для $distro';
+  }
+
+  @override
+  String confirmBackup(String partition) {
+    return 'У меня есть резервная копия важных файлов с $partition';
+  }
+
+  @override
+  String shrinkHibernated(String partition) {
+    return 'Windows на $partition не был полностью выключен (гибернация или быстрый запуск), поэтому его сейчас нельзя уменьшить. Запустите Windows, отключите быстрый запуск, выключите компьютер и выполните поиск снова.';
+  }
+
+  @override
+  String shrinkNeedsCheck(String partition) {
+    return 'Windows хочет сначала проверить $partition. Запустите Windows дважды и выполните поиск снова.';
+  }
+
+  @override
+  String shrinkNoRoom(String partition, String distro) {
+    return '$partition слишком заполнен, чтобы освободить место для $distro.';
+  }
+
+  @override
+  String shrinkUnreadable(String partition) {
+    return '$partition нельзя уменьшить.';
+  }
+
+  @override
   String get diskNow => 'Сейчас';
 
   @override
@@ -394,9 +455,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String driverNotOnMedium(String device) {
     return '$device: подходящего драйвера нет на этом установочном носителе, поэтому используется открытый драйвер.';
   }
-
-  @override
-  String get recommended => 'Рекомендуется';
 
   @override
   String get accountTitle => 'Ваша учётная запись';

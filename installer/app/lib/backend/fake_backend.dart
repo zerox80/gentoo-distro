@@ -16,7 +16,11 @@ class FakeBackend implements Backend {
     this.taken = const {'root', 'live', 'wheel', 'audio', 'video', 'users', 'gdm'},
     this.instant = true,
     this.secureBoot = true,
+    this.scanFile = 'scan_laptop.json',
   });
+
+  /// The machine's disks, as the helper describes them (a file in [fixtures]).
+  final String scanFile;
 
   /// Directory with `catalog_<locale>.json` and `scan_laptop.json`.
   final Directory fixtures;
@@ -75,7 +79,7 @@ class FakeBackend implements Backend {
   }
 
   @override
-  Future<ScanResult> scan() async => ScanResult.fromJson(_read('scan_laptop.json'));
+  Future<ScanResult> scan() async => ScanResult.fromJson(_read(scanFile));
 
   @override
   Future<Verdict> check(Json request) async {

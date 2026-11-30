@@ -1,0 +1,161 @@
+{
+  "firmware": "uefi",
+  "disks": [
+    {
+      "path": "/dev/sda",
+      "model": "WDC WDS500G2B0A",
+      "size": 500107862016,
+      "identity": "WD-123|||500107862016",
+      "external": false,
+      "transport": "sata",
+      "table": "gpt",
+      "selectable": true,
+      "in_use": false,
+      "in_use_reason": "",
+      "live_medium": false,
+      "too_small": false,
+      "read_only": false,
+      "has_windows": true,
+      "has_bitlocker": false,
+      "has_data": true,
+      "user_mounted": false,
+      "free_bytes": 0,
+      "segments": [
+        {
+          "kind": "partition",
+          "path": "/dev/sda1",
+          "start": 1048576,
+          "size": 104857600,
+          "fstype": "vfat",
+          "label": "",
+          "role": "esp",
+          "mounted": false
+        },
+        {
+          "kind": "partition",
+          "path": "/dev/sda2",
+          "start": 105906176,
+          "size": 16777216,
+          "fstype": "",
+          "label": "",
+          "role": "msr",
+          "mounted": false
+        },
+        {
+          "kind": "partition",
+          "path": "/dev/sda3",
+          "start": 122683392,
+          "size": 429496729600,
+          "fstype": "ntfs",
+          "label": "Windows",
+          "role": "windows",
+          "mounted": false
+        },
+        {
+          "kind": "partition",
+          "path": "/dev/sda4",
+          "start": 429619412992,
+          "size": 70487400448,
+          "fstype": "ntfs",
+          "label": "",
+          "role": "recovery",
+          "mounted": false
+        }
+      ],
+      "choices": [
+        {
+          "key": "shrink:/dev/sda3",
+          "scenario": "alongside",
+          "root_partition": null,
+          "erases_disk": false,
+          "free_bytes": null,
+          "partition_size": null,
+          "partition_fstype": null,
+          "creates_esp": false,
+          "can_encrypt": true,
+          "shrink_partition": "/dev/sda3",
+          "shrink_role": "windows",
+          "split": {
+            "size": 429496729600,
+            "keep_min": 154618822656,
+            "min": 17179869184,
+            "max": 274877906944,
+            "recommended": 214748364800
+          },
+          "confirmations": [
+            {
+              "key": "backup",
+              "reason": ""
+            }
+          ],
+          "untouched": [
+            {
+              "kind": "partitions",
+              "partitions": [
+                "/dev/sda1",
+                "/dev/sda2",
+                "/dev/sda4"
+              ]
+            }
+          ]
+        },
+        {
+          "key": "whole-disk",
+          "scenario": "whole-disk",
+          "root_partition": null,
+          "erases_disk": true,
+          "free_bytes": null,
+          "partition_size": null,
+          "partition_fstype": null,
+          "creates_esp": true,
+          "can_encrypt": true,
+          "shrink_partition": null,
+          "shrink_role": null,
+          "split": null,
+          "confirmations": [
+            {
+              "key": "erase",
+              "reason": ""
+            },
+            {
+              "key": "windows",
+              "reason": "this-disk"
+            }
+          ],
+          "untouched": []
+        }
+      ],
+      "recommended": "shrink:/dev/sda3",
+      "shrink_blocked": []
+    }
+  ],
+  "has_windows": true,
+  "has_bitlocker": false,
+  "extras": {
+    "offered": [
+      {
+        "key": "nvidia-current",
+        "title": "NVIDIA graphics driver",
+        "description": "NVIDIA's own driver (595 series). It is not open source.",
+        "preselected": true
+      },
+      {
+        "key": "multimedia",
+        "title": "Additional media formats",
+        "description": "Plays H.264, H.265 and other patent-encumbered video formats in the built-in video player, and opens RAR archives. Whether these formats may be used without a licence depends on where you live.",
+        "preselected": false
+      }
+    ],
+    "driver": {
+      "component": "nvidia-current",
+      "device_name": "NVIDIA GeForce RTX 3060",
+      "code": "detected",
+      "series": "",
+      "reason": "detected in this computer"
+    }
+  },
+  "min_disk_bytes": 21474836480,
+  "min_root_bytes": 17179869184,
+  "esp_bytes": 1073741824,
+  "boot_bytes": 2147483648
+}

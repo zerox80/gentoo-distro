@@ -665,3 +665,95 @@ def test_an_encrypted_system_replaces_a_partition_with_two_in_its_place(tmp_path
     assert f"--new=0:{2099200 + 4194304}:{2099200 + 973000000 - 1}" in sgdisk
     # The partition given up is not one that must stay as it was.
     assert "/dev/sdb2" not in state["protected"] and "/dev/sdb1" in state["protected"]
+
+
+# --- making room by shrinking a partition -------------------------------------------
+
+from oboro_installer import shrink as shrinking  # noqa: E402
+
+GIB = 1024**3
+NTFS_START, NTFS_SECTORS = 239616, 400 * GIB // 512
+NTFS_INFO = "You might resize at {} bytes or 1 MB (freeing 1 MB).\n"
+
+
+class ShrinkMachine:
+    """sfdisk --json and the file system tools of a disk with Windows on NTFS."""
+
+    def __init__(self, tmp_path, monkeypatch, used=120 * GIB, ntfs_info=None):
+        def machine(mounts):
+            return inventory(windows_plain_disk("sda"))
+        self.fake = FakeMachine(tmp_path, monkeypatch, machine=machine)
+        self.read: list[list[str]] = []
+        self.info = ntfs_info or NTFS_INFO.format(used)
+        inner = engine.run
+
+        def run(argv, *, stdin=None, check=True):
+            argv = [str(a) for a in argv]
+            if argv[:2] == ["sfdisk", "--json"] and argv[2] == "/dev/sda":
+                self.fake.commands.append(argv)
+                return json.dumps({"partitiontable": {"label": "gpt", "partitions": [
+                    {"node": "/dev/sda1", "start": 2048, "size": 204800, "type": "esp", "uuid": "a"},
+                    {"node": "/dev/sda2", "start": 206848, "size": 32768, "type": "msr", "uuid": "b"},
+                    {"node": "/dev/sda3", "start": NTFS_START, "size": NTFS_SECTORS, "type": "ms",
+                     "uuid": "c"}]}})
+            return inner(argv, stdin=stdin, check=check)
+
+        def output_of(argv):
+            argv = [str(a) for a in argv]
+            self.read.append(argv)
+            self.fake.commands.append(argv)
+            if argv[0] == "ntfsresize":
+                return 0, self.info
+            return 0, ""
+
+        monkeypatch.setattr(engine, "run", run)
+        monkeypatch.setattr(engine, "output_of", output_of)
+        monkeypatch.setattr(engine, "_find_by_label",
+                            lambda disk, label: "/dev/sda4" if "root" in label else "/dev/sda5")
+
+
+def _shrink_request(tmp_path, share=200 * GIB, **more):
+    return write_request(tmp_path, scenario="alongside", target_disk="/dev/sda", confirmed_erase_of=None,
+                         shrink_partition="/dev/sda3", oboro_size=share, **more)
+
+
+def test_shrinking_reads_first_then_shrinks_the_file_system_then_the_partition(tmp_path, monkeypatch):
+    machine = ShrinkMachine(tmp_path, monkeypatch)
+    state = engine.prepare(_shrink_request(tmp_path))
+    commands = [" ".join(c) for c in machine.fake.commands]
+    dry = next(i for i, c in enumerate(commands) if "ntfsresize --no-action" in c)
+    real = next(i for i, c in enumerate(commands) if c.startswith("ntfsresize --force"))
+    table = next(i for i, c in enumerate(commands) if c.startswith("sfdisk --no-reread"))
+    new = next(i for i, c in enumerate(commands) if c.startswith("sgdisk"))
+    assert dry < real < table < new
+    new_size = NTFS_SECTORS * 512 - 200 * GIB
+    assert f"--size {new_size}" in commands[real]
+    assert state["shrunk"]["/dev/sda3"]["size"] == new_size // 512
+    assert state["shrunk"]["/dev/sda3"]["start"] == NTFS_START
+    assert "/dev/sda3" not in state["protected"] and "/dev/sda1" in state["protected"]
+
+
+def test_a_hibernated_windows_is_not_shrunk(tmp_path, monkeypatch):
+    machine = ShrinkMachine(tmp_path, monkeypatch, ntfs_info="Windows is hibernated, refused to mount.\n")
+    with pytest.raises(InstallError, match="windows-hibernated"):
+        engine.prepare(_shrink_request(tmp_path))
+    assert not any(c[0] in ("sfdisk", "sgdisk") and "--no-reread" in c for c in machine.fake.commands)
+    assert not any(c[:2] == ["ntfsresize", "--force"] for c in machine.fake.commands)
+    assert machine.fake.ran("blockdev", "--setro") == []
+
+
+def test_a_share_beyond_what_windows_needs_to_keep_is_refused(tmp_path, monkeypatch):
+    ShrinkMachine(tmp_path, monkeypatch, used=300 * GIB)
+    with pytest.raises(InstallError, match="does not fit"):
+        engine.prepare(_shrink_request(tmp_path, share=200 * GIB))
+
+
+def test_the_check_at_the_end_wants_the_partition_exactly_as_planned(tmp_path, monkeypatch):
+    machine = ShrinkMachine(tmp_path, monkeypatch)
+    state = engine.prepare(_shrink_request(tmp_path))
+    state["shrunk"]["/dev/sda3"]["size"] += 1               # what the table will not say
+    engine.save_state(state)
+    engine.LOG_FILE.write_text("log\n")
+    with pytest.raises(InstallError, match="what it was to be shrunk to"):
+        engine.finish()
+    assert machine

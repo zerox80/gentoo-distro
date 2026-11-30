@@ -206,6 +206,23 @@ class Segment {
       role: role, mounted: mounted, kept: true);
 }
 
+/// How a partition's space can be shared with the new system, in bytes: the
+/// new system gets between [min] and [max], [recommended] to begin with.
+class SplitInfo {
+  SplitInfo.fromJson(Json j)
+      : size = _i(j['size']),
+        keepMin = _i(j['keep_min']),
+        min = _i(j['min']),
+        max = _i(j['max']),
+        recommended = _i(j['recommended']);
+
+  final int size;
+  final int keepMin;
+  final int min;
+  final int max;
+  final int recommended;
+}
+
 class ConfirmationInfo {
   ConfirmationInfo.fromJson(Json j)
       : key = _s(j['key']),
@@ -238,6 +255,9 @@ class ChoiceInfo {
         createsEsp = _b(j['creates_esp']),
         // Older helpers did not say; every way of installing they offered had room.
         canEncrypt = j['can_encrypt'] != false,
+        shrinkPartition = j['shrink_partition'] is String ? j['shrink_partition'] as String : null,
+        shrinkRole = _s(j['shrink_role']),
+        split = j['split'] is Map ? SplitInfo.fromJson(_map(j['split'])) : null,
         confirmations = _list(j['confirmations']).map(ConfirmationInfo.fromJson).toList(),
         untouched = _list(j['untouched']).map(UntouchedItem.fromJson).toList();
 
@@ -252,6 +272,12 @@ class ChoiceInfo {
 
   /// Room for an encrypted system: a /boot of its own beside the root.
   final bool canEncrypt;
+
+  /// Making room: the partition that is made smaller, what is on it
+  /// ("windows", "linux", "data"), and how its space can be shared.
+  final String? shrinkPartition;
+  final String shrinkRole;
+  final SplitInfo? split;
   final List<ConfirmationInfo> confirmations;
   final List<UntouchedItem> untouched;
 }
@@ -277,7 +303,9 @@ class DiskInfo {
         userMounted = _b(j['user_mounted']),
         freeBytes = _i(j['free_bytes']),
         segments = _list(j['segments']).map(Segment.fromJson).toList(),
-        choices = _list(j['choices']).map(ChoiceInfo.fromJson).toList();
+        choices = _list(j['choices']).map(ChoiceInfo.fromJson).toList(),
+        recommended = j['recommended'] is String ? j['recommended'] as String : null,
+        shrinkBlocked = _list(j['shrink_blocked']).map((b) => (_s(b['partition']), _s(b['code']))).toList();
 
   final String path;
   final String model;
@@ -297,6 +325,12 @@ class DiskInfo {
   final bool hasData;
   final bool userMounted;
   final int freeBytes;
+
+  /// The way of installing the window marks as recommended, if any.
+  final String? recommended;
+
+  /// Partitions that could have made room and cannot now: (path, reason).
+  final List<(String, String)> shrinkBlocked;
   final List<Segment> segments;
   final List<ChoiceInfo> choices;
 
@@ -346,7 +380,8 @@ class ScanResult {
         driver = _map(j['extras'])['driver'] is Map ? DriverInfo.fromJson(_map(_map(j['extras'])['driver'])) : null,
         minDiskBytes = _i(j['min_disk_bytes']),
         minRootBytes = _i(j['min_root_bytes']),
-        espBytes = _i(j['esp_bytes']);
+        espBytes = _i(j['esp_bytes']),
+        bootBytes = _i(j['boot_bytes']) > 0 ? _i(j['boot_bytes']) : 2 << 30;
 
   final String firmware;
   final List<DiskInfo> disks;
@@ -357,6 +392,9 @@ class ScanResult {
   final int minDiskBytes;
   final int minRootBytes;
   final int espBytes;
+
+  /// The /boot of an encrypted system.
+  final int bootBytes;
 
   DiskInfo? disk(String path) {
     for (final d in disks) {

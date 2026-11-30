@@ -11,7 +11,29 @@ import '../theme.dart';
 /// (oboro_installer/layout.py): a whole disk becomes an EFI system partition
 /// and the system; an installation next to others takes the largest free
 /// region, or the partition that was chosen.
-List<Segment> previewSegments(DiskInfo disk, ChoiceInfo choice, ScanResult scan, {required bool uefi}) {
+List<Segment> previewSegments(DiskInfo disk, ChoiceInfo choice, ScanResult scan,
+    {required bool uefi, int share = 0}) {
+  if (choice.shrinkPartition != null && choice.split != null) {
+    // The partition keeps its start and gets shorter; the new system takes
+    // what it gave up.
+    final out = <Segment>[];
+    for (final s in disk.segments) {
+      if (s.kind == 'partition' && s.path == choice.shrinkPartition) {
+        final keep = math.max(0, s.size - share);
+        out.add(Segment(kind: s.kind, path: s.path, start: s.start, size: keep, fstype: s.fstype,
+            label: s.label, role: s.role, mounted: s.mounted, kept: true));
+        var start = s.start + keep;
+        if (choice.createsEsp) {
+          out.add(Segment(kind: 'new-esp', start: start, size: scan.espBytes));
+          start += scan.espBytes;
+        }
+        out.add(Segment(kind: 'new', start: start, size: s.start + s.size - start));
+      } else {
+        out.add(s.kind == 'partition' ? s.keptCopy() : s);
+      }
+    }
+    return out;
+  }
   if (choice.erasesDisk) {
     final first = uefi ? scan.espBytes : 1 << 20;
     return [

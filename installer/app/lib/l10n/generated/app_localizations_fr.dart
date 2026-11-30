@@ -314,6 +314,67 @@ class AppLocalizationsFr extends AppLocalizations {
       'Activé : le mot de passe du disque est demandé à chaque démarrage';
 
   @override
+  String get recommended => 'Recommandé';
+
+  @override
+  String choiceShrinkTitle(String name) {
+    return 'Installer à côté de $name';
+  }
+
+  @override
+  String choiceShrinkDetail(String name, String distro) {
+    return '$name garde tous ses fichiers et devient plus petit ; $distro reçoit l’espace libéré. Déplacez la ligne pour partager l’espace.';
+  }
+
+  @override
+  String shareKeep(String name, String size) {
+    return '$name garde $size';
+  }
+
+  @override
+  String shareNew(String distro, String size) {
+    return '$distro reçoit $size';
+  }
+
+  @override
+  String shareSuggested(String name) {
+    return 'Suggestion : moitié-moitié, tant que $name garde de la place pour grandir.';
+  }
+
+  @override
+  String get shareUseSuggested => 'Prendre la suggestion';
+
+  @override
+  String shareSlider(String name, String distro) {
+    return 'Espace pour $name et pour $distro';
+  }
+
+  @override
+  String confirmBackup(String partition) {
+    return 'Mes fichiers importants sur $partition sont sauvegardés';
+  }
+
+  @override
+  String shrinkHibernated(String partition) {
+    return 'Windows sur $partition n’a pas été complètement arrêté (veille prolongée ou démarrage rapide) et ne peut pas être réduit maintenant. Démarrez Windows, désactivez le démarrage rapide, arrêtez-le, puis recherchez à nouveau.';
+  }
+
+  @override
+  String shrinkNeedsCheck(String partition) {
+    return 'Windows veut d’abord vérifier $partition. Démarrez Windows deux fois, puis recherchez à nouveau.';
+  }
+
+  @override
+  String shrinkNoRoom(String partition, String distro) {
+    return '$partition est trop plein pour céder de la place à $distro.';
+  }
+
+  @override
+  String shrinkUnreadable(String partition) {
+    return '$partition ne peut pas être réduit.';
+  }
+
+  @override
   String get diskNow => 'Maintenant';
 
   @override
@@ -399,9 +460,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String driverNotOnMedium(String device) {
     return '$device : le pilote correspondant n’est pas sur ce support d’installation ; le pilote libre est donc utilisé.';
   }
-
-  @override
-  String get recommended => 'Recommandé';
 
   @override
   String get accountTitle => 'Votre compte';

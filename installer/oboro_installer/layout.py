@@ -75,6 +75,21 @@ class Layout:
     # Encrypted: a /boot partition of its own is made (found by labels.boot),
     # and the root partition holds a LUKS volume.
     encrypt: bool = False
+    # Made room by shrinking a partition: (partition, file system, new size in
+    # bytes). The engine shrinks the file system first; the commands then
+    # shorten the partition and make the new ones behind it.
+    shrink: tuple[str, str, int] | None = None
+
+
+@dataclass(frozen=True)
+class Shrink:
+    """A partition to shrink: where it is and how big it becomes."""
+    partition: str
+    number: int
+    first: int          # first sector
+    last: int           # last sector
+    new_size: int       # bytes, a multiple of 1 MiB
+    fstype: str
 
 
 def plan_layout(
@@ -86,6 +101,7 @@ def plan_layout(
     largest_free_bytes: int | None = None,
     encrypt: bool = False,
     root_region: tuple[int, int, int] | None = None,
+    shrink: Shrink | None = None,
 ) -> Layout:
     """Partition layout for the request.
 
@@ -96,6 +112,9 @@ def plan_layout(
     ``encrypt`` adds a /boot partition in front of the root partition. To
     replace a partition then, it is deleted and the two are made in its place:
     ``root_region`` is its (number, first sector, last sector).
+
+    ``shrink`` makes room by shortening a partition: it keeps its start, its
+    number, type and identifier, and the new partitions fill what it gave up.
     """
     target = inv.disk(req.target_disk)
     if target is None:
@@ -139,6 +158,8 @@ def plan_layout(
     notes: list[str] = []
 
     boot_bytes = BOOT_SIZE_MIB * 1024**2 if encrypt else 0
+    if shrink is not None:
+        return _shrink_layout(inv, req, labels, target, reuse_esp, shrink, encrypt)
     if root_partition is not None:
         part = inv.partition(root_partition)
         if part is None or part.disk != target.path:
@@ -225,4 +246,63 @@ def plan_layout(
         creates_esp=reuse_esp is None,
         notes=tuple(notes),
         encrypt=encrypt,
+    )
+
+
+SECTOR = 512
+ALIGN = 2048                # sectors: 1 MiB
+
+
+def _shrink_layout(inv: Inventory, req: InstallRequest, labels: Labels, target, reuse_esp: str | None,
+                   shrink: Shrink, encrypt: bool) -> Layout:
+    part = inv.partition(shrink.partition)
+    if part is None or part.disk != target.path:
+        raise LayoutError(f"{shrink.partition} is not a partition of {target.path}")
+    if shrink.partition not in req.shrink_partitions:
+        raise LayoutError(f"{shrink.partition} was not released for shrinking")
+    if target.table != "gpt":
+        raise LayoutError(f"{target.path} uses a {target.table_label} partition table; "
+                          "making room on it needs GPT")
+    if shrink.new_size % (ALIGN * SECTOR) or shrink.new_size <= 0:
+        raise LayoutError(f"{shrink.new_size} is not a whole number of MiB")
+    new_last = shrink.first + shrink.new_size // SECTOR - 1
+    if new_last >= shrink.last:
+        raise LayoutError(f"{shrink.partition} would not get smaller")
+    cursor = -(-(new_last + 1) // ALIGN) * ALIGN
+    pieces: list[tuple[int, str, str]] = []           # (sectors, typecode, name)
+    if reuse_esp is None:
+        pieces.append((ESP_SIZE_MIB * 1024**2 // SECTOR, SGDISK_ESP, labels.esp))
+    if encrypt:
+        pieces.append((BOOT_SIZE_MIB * 1024**2 // SECTOR, SGDISK_LINUX_FS, labels.boot))
+    room = (shrink.last - cursor + 1) * SECTOR
+    needed = MIN_ROOT_BYTES + sum(n for n, _, _ in pieces) * SECTOR
+    if room < needed:
+        raise LayoutError(f"shrinking {shrink.partition} leaves {room} bytes; {needed} are needed")
+
+    sgdisk: list[str] = ["sgdisk"]
+    for sectors, typecode, name in pieces:
+        sgdisk += [f"--new=0:{cursor}:{cursor + sectors - 1}", f"--typecode=0:{typecode}",
+                   f"--change-name=0:{name}"]
+        cursor += sectors
+    sgdisk += [f"--new=0:{cursor}:{shrink.last}", f"--typecode=0:{SGDISK_LINUX_ROOT}",
+               f"--change-name=0:{labels.root}", target.path]
+    commands = (
+        # Only the size changes: start, type, identifier and name stay.
+        (("sfdisk", "--no-reread", "--no-tell-kernel", "-N", str(shrink.number), target.path),
+         f",{shrink.new_size // SECTOR}\n"),
+        (tuple(sgdisk), None),
+    )
+    ops = [Operation(OpKind.RESIZE, shrink.partition), Operation(OpKind.CREATE, target.path)]
+    if reuse_esp is not None:
+        ops.append(Operation(OpKind.WRITE_FILES, reuse_esp))
+    ops.append(Operation(OpKind.NVRAM))
+    return Layout(
+        commands=commands,
+        operations=tuple(ops),
+        labels=labels,
+        reuse_esp=reuse_esp,
+        creates_esp=reuse_esp is None,
+        encrypt=encrypt,
+        shrink=(shrink.partition, shrink.fstype, shrink.new_size),
+        notes=(f"{shrink.partition} is shrunk to {shrink.new_size} bytes",),
     )

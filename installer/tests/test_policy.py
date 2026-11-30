@@ -413,3 +413,48 @@ def test_a_request_for_a_drive_is_refused_for_another_drive_at_the_same_name():
     unnamed = evaluate(inventory(windows_bitlocker_disk(), usb),
                        InstallRequest(Scenario.ISOLATED, USB, confirmed_erase_of=USB))
     assert unnamed.allowed
+
+
+# --- shrinking to make room ---------------------------------------------------------
+
+def _linux_disk(fstype="ext4", mounted=None):
+    from disks import ESP, LINUX, disk, part
+    return inventory(disk("sda", 500, "sata", [
+        part("sda1", 1, "vfat", ESP), part("sda2", 499, fstype, LINUX, mountpoints=mounted)]))
+
+
+@pytest.mark.parametrize("fstype", ["ext4", "ext3", "btrfs", "ntfs"])
+def test_a_linux_or_plain_windows_file_system_may_be_shrunk(fstype):
+    inv = _linux_disk(fstype)
+    req = InstallRequest(Scenario.ALONGSIDE, "/dev/sda", shrink_partitions=frozenset({"/dev/sda2"}))
+    assert evaluate(inv, req).allowed
+    ops = [Operation(OpKind.RESIZE, "/dev/sda2"), Operation(OpKind.CREATE, "/dev/sda")]
+    assert check_operations(inv, req, ops) == []
+
+
+def test_xfs_cannot_be_shrunk():
+    req = InstallRequest(Scenario.ALONGSIDE, "/dev/sda", shrink_partitions=frozenset({"/dev/sda2"}))
+    assert "shrink-unsupported" in codes(evaluate(_linux_disk("xfs"), req).blockers)
+
+
+def test_the_esp_and_a_mounted_partition_are_never_shrunk():
+    req = InstallRequest(Scenario.ALONGSIDE, "/dev/sda", shrink_partitions=frozenset({"/dev/sda1"}))
+    assert "protected-partition" in codes(evaluate(_linux_disk(), req).blockers)
+    req = InstallRequest(Scenario.ALONGSIDE, "/dev/sda", shrink_partitions=frozenset({"/dev/sda2"}))
+    assert "partition-in-use" in codes(evaluate(_linux_disk(mounted=["/"]), req).blockers)
+
+
+def test_one_partition_is_shrunk_at_a_time_and_none_while_another_is_replaced():
+    from disks import ESP, LINUX, disk, part
+    inv = inventory(disk("sda", 500, "sata", [part("sda1", 1, "vfat", ESP), part("sda2", 200, "ext4", LINUX),
+                                              part("sda3", 299, "ext4", LINUX)]))
+    two = InstallRequest(Scenario.ALONGSIDE, "/dev/sda", shrink_partitions=frozenset({"/dev/sda2", "/dev/sda3"}))
+    assert "request-inconsistent" in codes(evaluate(inv, two).blockers)
+    mixed = InstallRequest(Scenario.ALONGSIDE, "/dev/sda", shrink_partitions=frozenset({"/dev/sda2"}),
+                           replace_partitions=frozenset({"/dev/sda3"}))
+    assert "request-inconsistent" in codes(evaluate(inv, mixed).blockers)
+
+
+def test_a_partition_that_is_not_released_is_never_resized():
+    req = InstallRequest(Scenario.ALONGSIDE, "/dev/sda")
+    assert check_operations(_linux_disk(), req, [Operation(OpKind.RESIZE, "/dev/sda2")])

@@ -299,6 +299,67 @@ class AppLocalizationsJa extends AppLocalizations {
   String get summaryEncryptionOn => 'オン: 起動のたびにディスクのパスワードを求めます';
 
   @override
+  String get recommended => '推奨';
+
+  @override
+  String choiceShrinkTitle(String name) {
+    return '$name と並べてインストール';
+  }
+
+  @override
+  String choiceShrinkDetail(String name, String distro) {
+    return '$name はすべてのファイルを残したまま小さくなり、空いた領域を $distro が使います。線を動かして領域を分けてください。';
+  }
+
+  @override
+  String shareKeep(String name, String size) {
+    return '$name に $size';
+  }
+
+  @override
+  String shareNew(String distro, String size) {
+    return '$distro に $size';
+  }
+
+  @override
+  String shareSuggested(String name) {
+    return '提案: $name が大きくなる余地を残せる限り、半分ずつ。';
+  }
+
+  @override
+  String get shareUseSuggested => '提案を使う';
+
+  @override
+  String shareSlider(String name, String distro) {
+    return '$name と $distro の領域';
+  }
+
+  @override
+  String confirmBackup(String partition) {
+    return '$partition の大切なファイルはバックアップ済みです';
+  }
+
+  @override
+  String shrinkHibernated(String partition) {
+    return '$partition の Windows が完全にシャットダウンされていない (休止状態または高速スタートアップ) ため、今は小さくできません。Windows を起動し、高速スタートアップをオフにしてシャットダウンしてから、もう一度検索してください。';
+  }
+
+  @override
+  String shrinkNeedsCheck(String partition) {
+    return 'Windows が先に $partition を確認しようとしています。Windows を 2 回起動してから、もう一度検索してください。';
+  }
+
+  @override
+  String shrinkNoRoom(String partition, String distro) {
+    return '$partition は空きが少なすぎて $distro に領域を渡せません。';
+  }
+
+  @override
+  String shrinkUnreadable(String partition) {
+    return '$partition は小さくできません。';
+  }
+
+  @override
   String get diskNow => '現在';
 
   @override
@@ -383,9 +444,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String driverNotOnMedium(String device) {
     return '$device: 対応するドライバーがこのインストールメディアにないため、オープンソースのドライバーを使います。';
   }
-
-  @override
-  String get recommended => '推奨';
 
   @override
   String get accountTitle => 'あなたのアカウント';
