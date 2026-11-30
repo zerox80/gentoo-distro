@@ -43,8 +43,11 @@ say "START $(. /etc/os-release && echo "$PRETTY_NAME") kernel $(uname -r)"
 # it must get there, with nobody logged in. The checks of a user's session
 # below are then left to the other tests.
 greeter=$(cat /run/credentials/@system/distro.greeter 2>/dev/null)
+# GDM runs its login screen as a user of its own: gdm, or since GDM 49 a
+# dynamic gdm-greeter-N.
+greeter_up() { ps -C gnome-shell -o user= 2>/dev/null | grep -q '^gdm'; }
 if [ -n "$greeter" ]; then
-    if ! wait_for 300 pgrep -u gdm -x gnome-shell >/dev/null 2>&1; then
+    if ! wait_for 300 greeter_up; then
         say "INFO failed units: $(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)"
         say "FAIL no login screen after 300 s"
         exit 1
