@@ -1,6 +1,8 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
+#include <glib-unix.h>
+#include <signal.h>
 #include <string.h>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -19,12 +21,18 @@
 //                      installer's launcher in the dock brings it back
 //   close()            close it
 //
-// The window always fills the screen between the top bar and the dock: it
-// starts maximised, and goes back to it whenever something takes it out (a
-// keyboard shortcut, say), unless it was minimised.
-// Not full screen: the dock stays on top of full-screen windows and would
-// cover the page's buttons. "Try the live system" minimises it; starting the
-// installer again from the dock raises it, maximised and as it was left.
+// The window always fills the screen below the top bar: it starts maximised,
+// and goes back to it whenever something takes it out (a keyboard shortcut,
+// say), unless it was minimised. Not full screen, so that the top bar's
+// network, sound and power menus stay at hand.
+//
+// The dock (GDX Dock) is switched off while the window is shown, and on again
+// when "Try the live system" minimises the window and when it closes; GNOME's
+// own top bar, which the dock otherwise takes the place of, is there
+// meanwhile. Only a dock that was on when the window opened is touched.
+// Minimised, the window leaves the live system its dock, whose launcher
+// raises the window again, maximised and as it was left; the dock then goes
+// again.
 
 struct _MyApplication {
   GtkApplication parent_instance;
@@ -32,9 +40,55 @@ struct _MyApplication {
   GtkWindow* window;
   FlMethodChannel* channel;
   gboolean closable;
+  gboolean dock;         // the dock was on when the window opened
+  gboolean dock_hidden;  // the window has switched it off
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
+
+// --- the dock -----------------------------------------------------------------
+// Switched through GNOME Shell's extension interface, as Extensions and
+// gnome-extensions do. That changes the user's list of enabled extensions,
+// which is why the window puts it back as it found it.
+static const char kDock[] = "gdx-dock@zerox80.github.io";
+
+static GVariant* call_extensions(MyApplication* self, const char* method, const GVariantType* reply_type) {
+  GDBusConnection* bus = g_application_get_dbus_connection(G_APPLICATION(self));
+  if (bus == nullptr) return nullptr;
+  g_autoptr(GError) error = nullptr;
+  GVariant* reply = g_dbus_connection_call_sync(bus, "org.gnome.Shell", "/org/gnome/Shell",
+                                                "org.gnome.Shell.Extensions", method, g_variant_new("(s)", kDock),
+                                                reply_type, G_DBUS_CALL_FLAGS_NO_AUTO_START, 3000, nullptr, &error);
+  if (reply == nullptr) g_warning("%s %s: %s", method, kDock, error->message);
+  return reply;
+}
+
+// Whether the dock runs: GNOME Shell reports state 1 (ACTIVE) for it.
+static gboolean dock_running(MyApplication* self) {
+  g_autoptr(GVariant) reply = call_extensions(self, "GetExtensionInfo", G_VARIANT_TYPE("(a{sv})"));
+  if (reply == nullptr) return FALSE;
+  g_autoptr(GVariant) info = g_variant_get_child_value(reply, 0);
+  gdouble state = 0;
+  return g_variant_lookup(info, "state", "d", &state) && state == 1;
+}
+
+static void show_dock(MyApplication* self, gboolean shown) {
+  if (!self->dock || self->dock_hidden == !shown) return;
+  g_autoptr(GVariant) reply =
+      call_extensions(self, shown ? "EnableExtension" : "DisableExtension", G_VARIANT_TYPE("(b)"));
+  if (reply != nullptr) self->dock_hidden = !shown;
+}
+
+// Ended from outside (the session closing, kill, Ctrl+C): the dock is given
+// back, and the window then ends as it always did on that signal.
+static gboolean terminate_cb(gpointer user_data) {
+  const int signum = GPOINTER_TO_INT(user_data);
+  GApplication* application = g_application_get_default();
+  if (application != nullptr) show_dock(MY_APPLICATION(application), TRUE);
+  signal(signum, SIG_DFL);
+  raise(signum);
+  return G_SOURCE_REMOVE;
+}
 
 // Whether the desktop is dark, for the colour the view shows before Flutter's
 // first frame (kept in step with OboroColors in lib/ui/theme.dart).
@@ -55,6 +109,14 @@ static gboolean window_state_cb(GtkWidget* widget, GdkEventWindowState* event, g
   } else if (!(state & GDK_WINDOW_STATE_MAXIMIZED) && !(state & GDK_WINDOW_STATE_ICONIFIED)) {
     gtk_window_maximize(GTK_WINDOW(widget));
   }
+  return FALSE;
+}
+
+// Back after "Try the live system" (the dock's launcher, the overview,
+// Alt+Tab): the dock goes again. GTK on Wayland is not told when a window is
+// minimised or comes back, but a window that comes back gets the focus.
+static gboolean focus_in_cb(GtkWidget* widget, GdkEventFocus* event, gpointer user_data) {
+  show_dock(MY_APPLICATION(user_data), FALSE);
   return FALSE;
 }
 
@@ -83,6 +145,8 @@ static void method_call_cb(FlMethodChannel* channel, FlMethodCall* call, gpointe
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   } else if (strcmp(method, "minimize") == 0) {
     gtk_window_iconify(self->window);
+    gdk_display_flush(gtk_widget_get_display(GTK_WIDGET(self->window)));
+    show_dock(self, TRUE);
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   } else if (strcmp(method, "close") == 0) {
     self->closable = TRUE;
@@ -127,6 +191,11 @@ static void my_application_activate(GApplication* application) {
     return;
   }
 
+  // The dock goes before the window is first shown, so that the window
+  // appears at its full size.
+  self->dock = dock_running(self);
+  show_dock(self, FALSE);
+
   GtkWindow* window = GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   self->window = window;
   self->closable = TRUE;
@@ -142,6 +211,7 @@ static void my_application_activate(GApplication* application) {
   gtk_window_set_icon_name(window, "system-software-install");
   g_signal_connect(window, "delete-event", G_CALLBACK(delete_event_cb), self);
   g_signal_connect(window, "window-state-event", G_CALLBACK(window_state_cb), self);
+  g_signal_connect(window, "focus-in-event", G_CALLBACK(focus_in_cb), self);
   gtk_window_maximize(window);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
@@ -192,10 +262,15 @@ static gboolean my_application_local_command_line(GApplication* application, gch
 // Implements GApplication::startup.
 static void my_application_startup(GApplication* application) {
   G_APPLICATION_CLASS(my_application_parent_class)->startup(application);
+  static const int kSignals[] = {SIGTERM, SIGHUP, SIGINT};
+  for (int signum : kSignals) {
+    g_unix_signal_add(signum, terminate_cb, GINT_TO_POINTER(signum));
+  }
 }
 
-// Implements GApplication::shutdown.
+// Implements GApplication::shutdown: the window has closed.
 static void my_application_shutdown(GApplication* application) {
+  show_dock(MY_APPLICATION(application), TRUE);
   G_APPLICATION_CLASS(my_application_parent_class)->shutdown(application);
 }
 
