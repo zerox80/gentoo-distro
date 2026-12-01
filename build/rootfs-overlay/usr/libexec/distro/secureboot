@@ -50,9 +50,10 @@
 #   secureboot sign-modules
 #       sign the kernel modules that did not come with the kernel (the NVIDIA
 #       driver's): with Secure Boot on, the kernel loads no unsigned module.
-#   secureboot refresh
+#   secureboot refresh [--all]
 #       after an update: sign every kernel in /boot, or make the UKI of every
-#       installed kernel anew, and put a new GRUB or shim on the ESP when their
+#       installed kernel anew where what it is made from has changed (with
+#       --all: every one), and put a new GRUB or shim on the ESP when their
 #       packages have changed.
 #   secureboot restore-uki NAME SUBVOLUME
 #       a UKI for the restore point NAME, under /boot/oboro-restore/NAME: the
@@ -419,8 +420,8 @@ uki_current() { # <uki> <kernel version> <command line>: made from what is there
     [ "$(uki_cmdline "$uki")" = "$3" ]
 }
 
-refresh_ukis() {
-    local cmdline kernel kver uki file
+refresh_ukis() { # [all]: every image anew, whatever its age
+    local cmdline kernel kver uki file all=${1:-}
     cmdline=$(kernel_cmdline)
     install -d -m 0755 "$uki_dir"
     # Not one bare kernel in /boot signed, not even an old one.
@@ -429,7 +430,9 @@ refresh_ukis() {
     done
     for kver in $(installed_kernels); do
         uki=$uki_dir/oboro-$kver.efi
-        uki_current "$uki" "$kver" "$cmdline" || build_uki "$kver" "$cmdline" "$uki"
+        if [ -n "$all" ] || ! uki_current "$uki" "$kver" "$cmdline"; then
+            build_uki "$kver" "$cmdline" "$uki"
+        fi
     done
     # Images and kept initramfs of kernels that are no longer installed.
     for uki in "$uki_dir"/oboro-*.efi; do
@@ -503,7 +506,10 @@ kernel_added() { # <version> [<initramfs kernel-install made>]
     load_conf || exit 0          # not set up: nothing to keep signed
     if uki_mode; then
         valid_version "$1" || die "$1 is not a kernel version"
-        kernel_image "$1" >/dev/null || exit 0
+        if ! kernel_image "$1" >/dev/null; then
+            echo "secureboot: kernel $1 has no /lib/modules/$1/vmlinuz; no signed image is made for it, and the boot menu does not offer it" >&2
+            exit 0
+        fi
         if [ -n "${2:-}" ] && [ -s "$2" ]; then
             keep_initramfs "$1" "$2"
         else
@@ -557,10 +563,10 @@ portage_signs_modules() {
     echo "x11-drivers/nvidia-drivers modules-sign" > /etc/portage/package.use/90-secureboot
 }
 
-refresh() {
+refresh() { # [--all]
     load_conf || exit 0
     if uki_mode; then
-        refresh_ukis
+        refresh_ukis "$([ "${1:-}" = --all ] && echo all)"
     else
         sign_kernels
     fi
@@ -646,7 +652,10 @@ case "$command" in
         load_conf || true
         unpack_uki "$1"
         ;;
-    refresh) refresh ;;
+    refresh)
+        case "${1:-}" in ""|--all) ;; *) die "unknown option $1" ;; esac
+        refresh "${1:-}"
+        ;;
     status) status ;;
     *) sed -n '2,/^set -euo/p' "$0" | sed '$d' >&2; exit 2 ;;
 esac

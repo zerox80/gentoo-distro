@@ -132,6 +132,10 @@ fi
 # distro.attack=cmdline the harness has added "init=/bin/sh oboro.attack=1"
 # to every entry of the boot menu: it must not have arrived.
 uki_conf=$(grep -sx 'UKI=yes' /etc/oboro/secureboot/config || true)
+menu=/boot/grub/grub.cfg
+if [ -n "$expect_crypt" ] && [ -z "$uki_conf" ] && [ -d /sys/firmware/efi ]; then
+    check "kernel image" fail "an encrypted system on UEFI that does not start from signed kernel images (no UKI=yes in /etc/oboro/secureboot/config)"
+fi
 if [ -n "$expect_crypt" ] && [ -n "$uki_conf" ]; then
     # Started from a signed unified kernel image, with its own command line.
     stub=/sys/firmware/efi/efivars/StubPcrKernelImage-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
