@@ -58,7 +58,11 @@
 #   secureboot restore-uki NAME SUBVOLUME
 #       a UKI for the restore point NAME, under /boot/oboro-restore/NAME: the
 #       newest installed kernel, started with the root in SUBVOLUME. Prints
-#       its path.
+#       its path. Its PCR 11 signature is made with a key of its own, which
+#       the disk is not bound to: a restore point always asks for the
+#       password. Started without it, a restore point would let anyone at the
+#       computer in with the passwords and the sudo rules it was taken with,
+#       old ones a user has since changed or taken away.
 #   secureboot unpack-uki FILE
 #       keep the initramfs of a UKI signed with this computer's key in
 #       /var/lib/oboro-uki, unless one is kept for its kernel already (keeping
@@ -82,6 +86,10 @@ pcr_key=$dir/tpm2-pcr-private.pem
 pcr_pub=$dir/tpm2-pcr-public.pem
 pcr_sys_key=$dir/tpm2-pcr-system-private.pem
 pcr_sys_pub=$dir/tpm2-pcr-system-public.pem
+# The restore points' images sign their initramfs phase with this one, which
+# no TPM binding names (see restore-uki).
+pcr_restore_key=$dir/tpm2-pcr-restore-private.pem
+pcr_restore_pub=$dir/tpm2-pcr-restore-public.pem
 all_phases="enter-initrd enter-initrd:leave-initrd enter-initrd:leave-initrd:sysinit enter-initrd:leave-initrd:sysinit:ready"
 share=/usr/share/oboro-secureboot
 shim=/usr/share/shim
@@ -103,12 +111,51 @@ ESP="" ID="" LOADER="" GRUB_VERSION="" SHIM="" UKI=no
 
 die() { echo "secureboot: $*" >&2; exit 1; }
 
+# Read, never sourced: a line of it run as shell would run as root. Only the
+# settings "install" writes, with values that are paths, names, versions or
+# hashes.
 load_conf() {
     [ -f "$conf" ] || return 1
-    # shellcheck disable=SC1090
-    . "$conf"
-    UKI=${UKI:-no}
+    [ ! -L "$conf" ] || die "$conf is a symbolic link"
+    local line name value
+    ESP="" ID="" LOADER="" GRUB_VERSION="" SHIM="" UKI=no
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in ''|'#'*) continue ;; esac
+        name=${line%%=*}
+        value=${line#*=}
+        [ "$name" != "$line" ] || die "$conf: \"$line\" is not a setting"
+        case "$value" in *[!A-Za-z0-9/._+~:-]*) die "$conf: $name has a value it may not have" ;; esac
+        case "$name" in
+            ESP) ESP=$value ;;
+            ID) ID=$value ;;
+            LOADER) LOADER=$value ;;
+            GRUB_VERSION) GRUB_VERSION=$value ;;
+            SHIM) SHIM=$value ;;
+            UKI) UKI=$value ;;
+            *) die "$conf: unknown setting $name" ;;
+        esac
+    done < "$conf"
+    case "$UKI" in yes|no) ;; *) die "$conf: UKI is yes or no, not $UKI" ;; esac
 }
+
+# /boot is not encrypted: whoever has the switched-off computer can leave a
+# symbolic link there, to a file inside the encrypted system. A directory
+# under it is used only when neither it nor one on the way is a link, files
+# are written as new ones and renamed into place, and a link in place of a
+# kernel is never signed, unsigned or read.
+boot_dir() { # <directory under /boot>: made where missing
+    local rest=${1#/boot/} path=/boot part
+    [ "$rest" != "$1" ] || die "$1 is not under /boot"
+    local IFS=/
+    for part in $rest; do
+        [ -n "$part" ] && [ "$part" != . ] && [ "$part" != .. ] || die "$1 is not a plain path"
+        path=$path/$part
+        [ ! -L "$path" ] || die "$path is a symbolic link; nothing is written through it"
+        [ -d "$path" ] || mkdir -m 0755 "$path" || die "$path could not be made"
+    done
+}
+
+plain_file() { [ -f "$1" ] && [ ! -L "$1" ]; }
 
 uki_mode() { [ "$UKI" = yes ]; }
 
@@ -199,6 +246,7 @@ install_chain() { # <esp> <id or empty for removable>
         command -v ukify >/dev/null || die "ukify is not installed"
         make_pcr_key "$pcr_key" "$pcr_pub"
         make_pcr_key "$pcr_sys_key" "$pcr_sys_pub"
+        make_pcr_key "$pcr_restore_key" "$pcr_restore_pub"
     fi
     sbat=$(mktemp)
     sbat_csv > "$sbat"
@@ -252,8 +300,14 @@ EOF
 
 sign_kernels() {
     local kernel
+    # A /boot of its own is not encrypted, and an encrypted system starts from
+    # kernel images (refresh_ukis): no kernel found there is signed.
+    if mountpoint -q /boot; then
+        echo "secureboot: /boot is a partition of its own; no kernel on it is signed" >&2
+        return 0
+    fi
     for kernel in /boot/kernel-* /boot/vmlinuz-*; do
-        [ -f "$kernel" ] || continue
+        plain_file "$kernel" || continue
         sign "$kernel"
     done
 }
@@ -304,6 +358,10 @@ uki_cmdline() { # <uki>
 check_uki() { # <uki> <command line> <work dir>: what it must be before GRUB may start it
     local uki=$1 want=$2 work=$3 section
     signed "$uki" || { echo "$uki is not signed with this computer's key" >&2; return 1; }
+    # Its initramfs runs while the TPM gives the key out: it must never
+    # resume a hibernation image, which could come from any disk.
+    [[ " $want " == *" noresume "* ]] ||
+        { echo "$uki would start without noresume" >&2; return 1; }
     for section in .linux .initrd .cmdline .osrel .uname .pcrsig .pcrpkey; do
         uki_section "$uki" "$section" /dev/null ||
             { echo "$uki has no $section section" >&2; return 1; }
@@ -363,8 +421,15 @@ stored_initramfs() { # <kernel version>: the kept initramfs, made by dracut if t
     echo "$file"
 }
 
-build_uki() { # <kernel version> <command line> <output>
+build_uki() { # <kernel version> <command line> <output> [restore]
     local kver=$1 cmdline=$2 out=$3 image initrd work
+    # The key that signs PCR 11 while the initramfs runs: the disk's, or for
+    # a restore point one the disk is not bound to.
+    local initrd_key=$pcr_key initrd_pub=$pcr_pub
+    if [ "${4:-}" = restore ]; then
+        make_pcr_key "$pcr_restore_key" "$pcr_restore_pub"
+        initrd_key=$pcr_restore_key initrd_pub=$pcr_restore_pub
+    fi
     image=$(kernel_image "$kver") || die "kernel $kver is not installed (/lib/modules/$kver/vmlinuz)"
     initrd=$(stored_initramfs "$kver")
     [ -n "$cmdline" ] || die "no command line for $out"
@@ -383,7 +448,7 @@ build_uki() { # <kernel version> <command line> <output>
                 --no-sign-kernel
                 # PCR 11 as it is while this initramfs runs, and only then,
                 # for the disk: once it hands over, the TPM gives nothing out.
-                "--pcr-private-key=$pcr_key" "--pcr-public-key=$pcr_pub" --phases=enter-initrd
+                "--pcr-private-key=$initrd_key" "--pcr-public-key=$initrd_pub" --phases=enter-initrd
                 # Every phase, for what systemd seals itself; its key is the
                 # one the image names.
                 "--pcr-private-key=$pcr_sys_key" "--pcr-public-key=$pcr_sys_pub" "--phases=$all_phases"
@@ -398,7 +463,9 @@ build_uki() { # <kernel version> <command line> <output>
         rm -rf "$work"
         die "the kernel image for $kver came out wrong"
     fi
-    install -d -m 0755 "$(dirname "$out")"
+    boot_dir "$(dirname "$out")"
+    # A link left in place of the new file goes; cp then makes a file of its own.
+    rm -f "$out.new"
     if ! cp "$work/uki.efi" "$out.new"; then
         rm -f "$out.new"
         rm -rf "$work"
@@ -423,10 +490,10 @@ uki_current() { # <uki> <kernel version> <command line>: made from what is there
 refresh_ukis() { # [all]: every image anew, whatever its age
     local cmdline kernel kver uki file all=${1:-}
     cmdline=$(kernel_cmdline)
-    install -d -m 0755 "$uki_dir"
+    boot_dir "$uki_dir"
     # Not one bare kernel in /boot signed, not even an old one.
     for kernel in /boot/kernel-* /boot/vmlinuz-*; do
-        [ -f "$kernel" ] && unsign "$kernel"
+        plain_file "$kernel" && unsign "$kernel"
     done
     for kver in $(installed_kernels); do
         uki=$uki_dir/oboro-$kver.efi
@@ -436,7 +503,7 @@ refresh_ukis() { # [all]: every image anew, whatever its age
     done
     # Images and kept initramfs of kernels that are no longer installed.
     for uki in "$uki_dir"/oboro-*.efi; do
-        [ -f "$uki" ] || continue
+        [ -f "$uki" ] || [ -L "$uki" ] || continue
         kver=${uki##*/oboro-}
         kver=${kver%.efi}
         kernel_image "$kver" >/dev/null || rm -f "$uki"
@@ -449,7 +516,7 @@ refresh_ukis() { # [all]: every image anew, whatever its age
     done
     # Restore points made before the system had UKIs kept bare kernels.
     for kernel in "$restore_dir"/*/kernel-* "$restore_dir"/*/vmlinuz-*; do
-        [ -f "$kernel" ] && unsign "$kernel"
+        plain_file "$kernel" && [ ! -L "$(dirname "$kernel")" ] && [ ! -L "$restore_dir" ] && unsign "$kernel"
     done
     return 0
 }
@@ -474,19 +541,20 @@ newest_kernel() {
 
 restore_uki() { # <name> <subvolume>
     local name=$1 subvol=$2 kver cmdline out
-    case "$name" in ''|.*|*/*) die "$name is not a restore point's name" ;; esac
+    case "$name" in ''|.*|*/*|*[!A-Za-z0-9._-]*) die "$name is not a restore point's name" ;; esac
+    case "$subvol" in *[!A-Za-z0-9@/._-]*) die "$subvol is not a subvolume's name" ;; esac
     [ -n "$subvol" ] || die "restore-uki needs the subvolume"
     load_conf && uki_mode || die "this system does not start from unified kernel images"
     kver=$(newest_kernel) || die "there is no installed kernel"
     cmdline=$(kernel_cmdline | with_root_subvolume "$subvol")
     out=$restore_dir/$name/oboro-$kver.efi
-    build_uki "$kver" "$cmdline" "$out"
+    build_uki "$kver" "$cmdline" "$out" restore
     echo "$out"
 }
 
 unpack_uki() { # <uki>
     local uki=$1 kver work
-    [ -f "$uki" ] || die "there is no $uki"
+    plain_file "$uki" || die "there is no $uki"
     # Read from /boot, so taken only with this computer's signature on it.
     signed "$uki" || die "$uki is not signed with this computer's key"
     kver=$(uki_section "$uki" .uname - | tr -d '\0\n')
@@ -636,7 +704,10 @@ case "$command" in
         load_conf || exit 0          # not set up: nothing to keep signed
         if uki_mode; then
             case "$1" in /boot/kernel-*) kernel_added "${1#/boot/kernel-}" ;; *) die "$1 is not a kernel in /boot" ;; esac
+        elif mountpoint -q /boot && [[ "$(realpath -m "$1")" == /boot/* ]]; then
+            echo "secureboot: /boot is a partition of its own; $1 is not signed" >&2
         else
+            plain_file "$1" || die "$1 is not a file"
             sign "$1"
         fi
         ;;

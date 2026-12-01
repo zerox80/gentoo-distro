@@ -22,11 +22,21 @@ restore point keeps an image of its own, made when it is taken with the
 kernel of that moment and its subvolume (secureboot restore-uki), and its boot
 entry chainloads that. Keeping it unpacks the kernel and initramfs again and
 has the system's images made anew (secureboot unpack-uki, refresh).
+
+That /boot partition is not encrypted: whoever has the switched-off computer
+can put anything there, symbolic links included, and this code runs as root
+inside the opened system. So nothing under /boot is followed through a
+symbolic link, only regular files are read or copied, a file is written as a
+new one and renamed into place, and a file name is used only when it is one
+of the few this code knows (``KERNEL_FILE``, ``INITRD_FILE``, ``UKI_PATTERN``).
 """
 from __future__ import annotations
 
+import os
 import re
+import secrets
 import shutil
+import stat
 import time
 from pathlib import Path
 
@@ -44,7 +54,14 @@ RESTORE_DIR = "oboro-restore"
 # what it was set up with.
 SECUREBOOT_TOOL = "/usr/libexec/distro/secureboot"
 SECUREBOOT_CONFIG = Path("/etc/oboro/secureboot/config")
-UKI_PATTERN = re.compile(r"^oboro-.+\.efi$")
+# What a file name on /boot may be. Such names go into GRUB's menu, and
+# anything else (a space, a quote, "$(") would be GRUB script there.
+_VERSION = r"[A-Za-z0-9][A-Za-z0-9._+-]*"
+UKI_PATTERN = re.compile(rf"oboro-{_VERSION}\.efi")
+KERNEL_FILE = re.compile(rf"(?:kernel|vmlinuz)-{_VERSION}")
+INITRD_FILE = re.compile(rf"initramfs-{_VERSION}\.img|initrd\.img-{_VERSION}|intel-uc\.img|amd-uc\.img")
+# The names the updater gives restore points; nothing else is one.
+RESTORE_NAME = re.compile(rf"{PREFIX}\d{{8}}-\d{{6}}")
 # Updater files that describe the moment of the snapshot, not the restore point.
 LEFTOVERS = ("var/lib/oboro-updater/state.json",)
 
@@ -113,7 +130,7 @@ def boot_files(names: list[str]) -> tuple[str, list[str]] | None:
     def version_key(name: str):
         return [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", name)]
 
-    kernels = sorted((n for n in names if re.match(r"^(kernel|vmlinuz)-", n) and not n.endswith(".old")),
+    kernels = sorted((n for n in names if KERNEL_FILE.fullmatch(n) and not n.endswith(".old")),
                      key=version_key)
     if not kernels:
         return None
@@ -138,7 +155,7 @@ def uki_mode(config: Path | None = None) -> bool:
 
 def uki_file(names: list[str]) -> str | None:
     """The kernel image in a restore point's directory, if there is one."""
-    found = sorted(n for n in names if UKI_PATTERN.match(n))
+    found = sorted(n for n in names if UKI_PATTERN.fullmatch(n))
     return found[-1] if found else None
 
 
@@ -186,6 +203,131 @@ def to_prune(names: list[str], keep: int = KEEP, running: str | None = None) -> 
     ours = sorted(n for n in names if n.startswith(PREFIX))
     doomed = ours[:-keep] if keep else ours
     return [n for n in doomed if n != running]
+
+
+# --- files on /boot, which anyone can change while the computer is off ---------
+
+def _open_dir(base: Path, relative: str | Path = "", create: bool = False) -> int:
+    """A directory under ``base``, opened without following a symbolic link
+    on the way. ``base`` itself (the mount point) is trusted. With
+    ``create``, missing directories are made. The caller closes it."""
+    fd = os.open(base, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for part in Path(relative).parts:
+            if part in (".", "..", "/"):
+                raise OSError(f"{part!r} is not a directory name")
+            if create:
+                try:
+                    os.mkdir(part, 0o755, dir_fd=fd)
+                except FileExistsError:
+                    pass
+            new = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = new
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def regular_files(directory: Path, base: Path) -> list[str]:
+    """The names of the regular files in a directory under ``base``: no
+    symbolic links, no directories. Empty where there is no such directory."""
+    try:
+        fd = _open_dir(base, directory.relative_to(base))
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+    try:
+        return sorted(name for name in os.listdir(fd)
+                      if stat.S_ISREG(os.stat(name, dir_fd=fd, follow_symlinks=False).st_mode))
+    finally:
+        os.close(fd)
+
+
+def _put(directory_fd: int, name: str, write) -> None:
+    """A file ``name`` in a directory, written by ``write(fd)`` to a new
+    temporary file that is then renamed over it. Renaming replaces a symbolic
+    link of that name instead of following it."""
+    temporary = f".{name}.{secrets.token_hex(6)}.new"
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600,
+                 dir_fd=directory_fd)
+    try:
+        try:
+            write(fd)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.replace(temporary, name, src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
+    except BaseException:
+        try:
+            os.unlink(temporary, dir_fd=directory_fd)
+        except OSError:
+            pass
+        raise
+
+
+def _write_all(fd: int, data: bytes) -> None:
+    view = memoryview(data)
+    while view:
+        view = view[os.write(fd, view):]
+
+
+def write_text_file(path: Path, text: str, base: Path) -> None:
+    """Write ``path`` (under ``base``) as a new file, mode 0644."""
+    fd = _open_dir(base, path.parent.relative_to(base))
+
+    def write(out: int) -> None:
+        os.fchmod(out, 0o644)
+        _write_all(out, text.encode())
+    try:
+        _put(fd, path.name, write)
+    finally:
+        os.close(fd)
+
+
+def copy_regular_file(source: Path, target: Path, base: Path) -> None:
+    """Copy a regular file under ``base`` to another place under it, with its
+    mode and time. A symbolic link, a device or a directory is refused."""
+    source_dir = _open_dir(base, source.parent.relative_to(base))
+    try:
+        fd_in = os.open(source.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=source_dir)
+    finally:
+        os.close(source_dir)
+    try:
+        info = os.fstat(fd_in)
+        if not stat.S_ISREG(info.st_mode):
+            raise OSError(f"{source} is not a regular file")
+        target_dir = _open_dir(base, target.parent.relative_to(base), create=True)
+
+        def write(out: int) -> None:
+            os.fchmod(out, stat.S_IMODE(info.st_mode))
+            while chunk := os.read(fd_in, 1 << 20):
+                _write_all(out, chunk)
+            os.utime(out, ns=(info.st_atime_ns, info.st_mtime_ns))
+        try:
+            _put(target_dir, target.name, write)
+        finally:
+            os.close(target_dir)
+    finally:
+        os.close(fd_in)
+
+
+def remove_tree(path: Path, base: Path) -> None:
+    """Remove a directory under ``base`` with what is in it. Where a symbolic
+    link stands in its place, only the link goes."""
+    try:
+        parent = _open_dir(base, path.parent.relative_to(base))
+    except OSError:
+        return
+    try:
+        if stat.S_ISLNK(os.stat(path.name, dir_fd=parent, follow_symlinks=False).st_mode):
+            os.unlink(path.name, dir_fd=parent)
+        else:
+            shutil.rmtree(path.name, dir_fd=parent)
+    except OSError:
+        pass
+    finally:
+        os.close(parent)
 
 
 # --- operations (need root) --------------------------------------------------
@@ -242,17 +384,16 @@ class Snapshots:
         if uki_mode():
             self._do([SECUREBOOT_TOOL, "restore-uki", name, f"{SNAPSHOTS}/{name}"])
             return
-        files = boot_files([p.name for p in BOOT.iterdir()])
+        files = boot_files(regular_files(BOOT, BOOT))
         if not files:
             raise SnapshotError("there is no kernel in /boot to keep with the restore point")
         kernel, initrds = files
-        target = BOOT / RESTORE_DIR / name
-        target.mkdir(parents=True, exist_ok=True)
         for file in (kernel, *initrds):
-            shutil.copy2(BOOT / file, target / file)
+            copy_regular_file(BOOT / file, BOOT / RESTORE_DIR / name / file, BOOT)
 
     def _drop_kernel(self, name: str) -> None:
-        shutil.rmtree(BOOT / RESTORE_DIR / name, ignore_errors=True)
+        if RESTORE_NAME.fullmatch(name):
+            remove_tree(BOOT / RESTORE_DIR / name, BOOT)
 
     def _put_kernel_back(self, top: Path, name: str) -> None:
         """After keeping a restore point on an encrypted system: its kernel goes
@@ -260,23 +401,29 @@ class Snapshots:
         go, and the boot menu is made again."""
         source = BOOT / RESTORE_DIR / name
         uki = uki_mode()
-        if source.is_dir():
-            for file in source.iterdir():
-                if uki and UKI_PATTERN.match(file.name):
-                    # Its kernel and initramfs; the system's images are made
-                    # anew below, with the system's own command line.
-                    self._do([SECUREBOOT_TOOL, "unpack-uki", file])
-                elif re.match(r"^(kernel|vmlinuz)-|^(initramfs|initrd\.img)-", file.name):
-                    shutil.copy2(file, BOOT / file.name)
+        for file in regular_files(source, BOOT) if RESTORE_NAME.fullmatch(name) else []:
+            if uki:
+                # Only its image, which the tool takes only with this
+                # computer's signature on it: its kernel and initramfs go into
+                # the system, whose images are made anew below with its own
+                # command line. Nothing else there is wanted, images are never
+                # made from /boot.
+                if UKI_PATTERN.fullmatch(file):
+                    self._do([SECUREBOOT_TOOL, "unpack-uki", source / file])
+            elif KERNEL_FILE.fullmatch(file) or INITRD_FILE.fullmatch(file):
+                copy_regular_file(source / file, BOOT / file, BOOT)
         modules = top / "@/lib/modules"
         present = {p.name for p in modules.iterdir()} if modules.is_dir() else set()
-        for file in BOOT.iterdir():
-            match = re.match(r"^(?:kernel|vmlinuz)-(.+)$", file.name)
-            if match and not file.name.endswith(".old") and match.group(1) not in present:
-                version = match.group(1)
-                file.unlink()
-                for initrd in (f"initramfs-{version}.img", f"initrd.img-{version}"):
-                    (BOOT / initrd).unlink(missing_ok=True)
+        # Kernels whose modules the kept system does not have, and their
+        # initramfs. Unlinked, never followed: a link goes, not what it names.
+        for file in os.listdir(BOOT):
+            match = re.fullmatch(r"(?:kernel|vmlinuz)-(.+)|initramfs-(.+)\.img|initrd\.img-(.+)", file)
+            version = next((v for v in match.groups() if v is not None), None) if match else None
+            if version and not file.endswith(".old") and version not in present:
+                try:
+                    (BOOT / file).unlink(missing_ok=True)
+                except OSError:
+                    pass                    # a directory of that name, say: not ours to remove
         if uki:
             # All of them anew: an image newer than what the kept system has
             # may come from the system it replaces.
@@ -295,9 +442,12 @@ class Snapshots:
             partition = self.boot_partition()
             uki = uki_mode() and partition is not None
             entries = []
-            for name in sorted((n for n in self._names(top) if n.startswith(PREFIX)), reverse=True):
-                boot = BOOT / RESTORE_DIR / name if partition else top / SNAPSHOTS / name / "boot"
-                names = [p.name for p in boot.iterdir()] if boot.is_dir() else []
+            for name in sorted((n for n in self._names(top) if RESTORE_NAME.fullmatch(n)), reverse=True):
+                if partition:
+                    names = regular_files(BOOT / RESTORE_DIR / name, BOOT)
+                else:
+                    boot = top / SNAPSHOTS / name / "boot"
+                    names = [p.name for p in boot.iterdir()] if boot.is_dir() else []
                 if uki:
                     # Only an image made for the restore point: a bare kernel
                     # kept from before cannot start any more.
@@ -309,10 +459,12 @@ class Snapshots:
                 if files:
                     entries.append({"name": name, "kernel": files[0], "initrds": files[1]})
             args = kernel_args(CMDLINE_FILE.read_text())
-            target = BOOT / "grub/custom.cfg" if partition else top / "@/boot/grub/custom.cfg"
-            if target.parent.is_dir():
-                target.write_text(custom_cfg(root["uuid"], entries, args,
-                                             boot_uuid=partition["uuid"] if partition else None))
+            text = custom_cfg(root["uuid"], entries, args, boot_uuid=partition["uuid"] if partition else None)
+            # As a new file, renamed into place: never through a link someone
+            # left there (to the secureboot tool's configuration, say).
+            base = BOOT if partition else top / "@/boot"
+            if (base / "grub").is_dir():
+                write_text_file(base / "grub/custom.cfg", text, base)
         except OSError as exc:
             raise SnapshotError(f"the boot menu entries could not be written: {exc}") from exc
 
@@ -486,7 +638,9 @@ class Snapshots:
         try:
             top = top or self._mount_top(root)
             env = BOOT / "grub/grubenv" if self.boot_partition() else top / "@/boot/grub/grubenv"
-            if env.exists() and b"next_entry=" in env.read_bytes():
+            # grub-editenv writes through a link; a link is left alone.
+            if env.is_file() and not env.is_symlink() and not env.parent.is_symlink() \
+                    and b"next_entry=" in env.read_bytes():
                 self.run(["grub-editenv", str(env), "unset", "next_entry"])
         finally:
             if mounted_here:
