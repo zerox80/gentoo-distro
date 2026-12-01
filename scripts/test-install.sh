@@ -592,7 +592,9 @@ with open(sys.argv[1], "rb") as image:
     #     (an external disk carried from one laptop to another). Its list has
     #     lost nothing: the password is given once, the disk is bound there,
     #     the next start needs no password. Back on the first computer the
-    #     same again.
+    #     same again. (That the disk was bound to the other TPM is what the
+    #     start without a password shows; what tpm-seal says about it is
+    #     tested in installer/tests/test_tpm_seal.py.)
     start_installed() { # <name> <distro.tpm> <directory of the TPM> <distro.secureboot> [password]
         vm_args "$work" "$firmware"
         VM_ARGS+=(-name "${DISTRO_ID}-installed-$1-$scenario")
@@ -629,8 +631,6 @@ with open(sys.argv[1], "rb") as image:
     echo ">>> [$scenario] the disk on another computer, whose list is the shorter one: starting with the password"
     VM_UUID=$other_computer
     start_installed other-computer bound "$work/other-computer" on "$passphrase"
-    grep -a -q 'INFO tpm-seal: bound .* (this is another computer' "$work/serial.log" ||
-        { echo "    tpm-seal did not say it bound the disk on another computer"; VM_RESULT=fail; }
     echo "    bound on the other computer: $VM_RESULT after ${VM_ELAPSED}s"
     [ "$VM_RESULT" = pass ] ||
         { echo "    (another computer's shorter list is not this one's with entries lost)"; exit 1; }
@@ -645,10 +645,14 @@ with open(sys.argv[1], "rb") as image:
     VM_UUID=$first_computer
     mv -f "$work/OVMF_VARS.first.fd" "$work/OVMF_VARS.fd"
     start_installed first-computer-again bound "$work" "${firmware_keys:-on}" "$passphrase"
-    grep -a -q 'INFO tpm-seal: bound .* (this is another computer' "$work/serial.log" ||
-        { echo "    tpm-seal did not say it bound the disk on another computer"; VM_RESULT=fail; }
     echo "    bound on the first computer again: $VM_RESULT after ${VM_ELAPSED}s"
     [ "$VM_RESULT" = pass ] || exit 1
+
+    echo ">>> [$scenario] starting again on the first computer without the password"
+    start_installed first-computer-again-tpm opened "$work" "${firmware_keys:-on}"
+    echo "    opened by the first computer's TPM again: $VM_RESULT after ${VM_ELAPSED}s"
+    [ "$VM_RESULT" = pass ] ||
+        { echo "    (a start that waits at the password prompt means the TPM did not give out the key)"; exit 1; }
 fi
 
 # --- 4. the Windows disk after running next to it ---------------------------
