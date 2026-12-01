@@ -215,6 +215,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get choiceIsolatedTitle => '使用这块外置磁盘';
 
   @override
+  String get choiceIsolatedEraseTitle => '清除这块外置磁盘并使用它';
+
+  @override
   String get choiceIsolatedDetail =>
       '系统及其引导程序只写入这块磁盘。这台电脑的内置磁盘和固件设置不会改变，这块磁盘在其他电脑上也能启动。';
 
@@ -238,6 +241,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get choiceUnknownContents => '未知内容';
+
+  @override
+  String get choiceExternalKept =>
+      '这块磁盘以外的一切都不会改变。要启动系统，请在电脑的启动菜单中选择这块磁盘；在其他电脑上也可以这样做。';
+
+  @override
+  String get choiceExternalEsp => '那里还会创建一个小的 EFI 系统分区，供电脑从中启动。';
 
   @override
   String get choiceEraseTitle => '清除整块磁盘';
@@ -291,6 +301,10 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get tpmUnlockBody =>
       '只要安全启动保持开启且启动过程没有变化，系统启动时就不再需要密码。如果磁盘被放进另一台电脑，或启动过程有所变化，就会再次询问密码。拿到电脑的人可以一直进到登录界面，所以请为你的账户设置一个好密码。';
+
+  @override
+  String get tpmUnlockExternal =>
+      '外置磁盘一次只能由一台电脑这样打开：在另一台电脑上会询问密码，之后就改由那台电脑打开它。';
 
   @override
   String get tpmUnlockAutologin => '自动登录保持关闭。';
@@ -356,6 +370,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String shareSlider(String name, String distro) {
     return '$name 和 $distro 的空间';
   }
+
+  @override
+  String sizeFree(String size) {
+    return '$size 保持空闲';
+  }
+
+  @override
+  String sizeSlider(String distro) {
+    return '$distro 的空间';
+  }
+
+  @override
+  String get sizeUseAll => '全部使用';
+
+  @override
+  String get sizeHint => '剩余的空间保持空闲，以后可以用来建立自己的分区。';
 
   @override
   String confirmBackup(String partition) {
@@ -903,6 +933,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String secureBootElsewhere(String file) {
+    return '在其他任何开启安全启动的电脑上，此磁盘首次启动时会请求一次登记其密钥：出现“Verification failed”后按回车键，选择“Enroll key from disk”以及磁盘最上层的文件 $file。';
+  }
+
+  @override
+  String secureBootVolume(String volume) {
+    return '在 MokManager 的列表中，它是名为 $volume 的条目。';
+  }
+
+  @override
   String secureBootOff(String distro, String file) {
     return '此电脑的安全启动已关闭，$distro 不需要它也能启动。若以后开启，下次启动时会出现一次“Verification failed”：按回车键，选择“Enroll key from disk”和文件 $file，然后选择“Continue”和“Yes”。';
   }
@@ -1185,6 +1225,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get choiceIsolatedTitle => '使用這顆外接磁碟';
 
   @override
+  String get choiceIsolatedEraseTitle => '清除這顆外接磁碟並使用它';
+
+  @override
   String get choiceIsolatedDetail =>
       '系統與其開機載入程式只會寫入這顆磁碟。這台電腦的內建磁碟與韌體設定不會改變，這顆磁碟在其他電腦上也能開機。';
 
@@ -1208,6 +1251,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get choiceUnknownContents => '未知內容';
+
+  @override
+  String get choiceExternalKept =>
+      '這顆磁碟以外的一切都不會改變。要啟動系統，請在電腦的開機選單中選擇這顆磁碟；在其他電腦上也可以這樣做。';
+
+  @override
+  String get choiceExternalEsp => '那裡還會建立一個小的 EFI 系統分割區，供電腦從中開機。';
 
   @override
   String get choiceEraseTitle => '清除整顆磁碟';
@@ -1261,6 +1311,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   @override
   String get tpmUnlockBody =>
       '只要安全開機保持開啟且開機過程沒有變化，系統開機時就不再需要密碼。如果磁碟被放進另一台電腦，或開機過程有所變化，就會再次詢問密碼。拿到電腦的人可以一直進到登入畫面，所以請為你的帳戶設定一個好密碼。';
+
+  @override
+  String get tpmUnlockExternal =>
+      '外接磁碟一次只能由一台電腦這樣開啟：在另一台電腦上會詢問密碼，之後就改由那台電腦開啟它。';
 
   @override
   String get tpmUnlockAutologin => '自動登入保持關閉。';
@@ -1326,6 +1380,22 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String shareSlider(String name, String distro) {
     return '$name 和 $distro 的空間';
   }
+
+  @override
+  String sizeFree(String size) {
+    return '$size 保持空閒';
+  }
+
+  @override
+  String sizeSlider(String distro) {
+    return '$distro 的空間';
+  }
+
+  @override
+  String get sizeUseAll => '全部使用';
+
+  @override
+  String get sizeHint => '剩餘的空間保持空閒，之後可用來建立自己的分割區。';
 
   @override
   String confirmBackup(String partition) {
@@ -1870,6 +1940,16 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   @override
   String secureBootIsolated(String file) {
     return '在開啟安全開機的電腦上，此磁碟首次開機時會要求一次登錄其金鑰：出現「Verification failed」後按 Enter 鍵，選擇「Enroll key from disk」以及磁碟最上層的檔案 $file。';
+  }
+
+  @override
+  String secureBootElsewhere(String file) {
+    return '在其他任何開啟安全開機的電腦上，此磁碟首次開機時會要求一次登錄其金鑰：出現「Verification failed」後按 Enter 鍵，選擇「Enroll key from disk」以及磁碟最上層的檔案 $file。';
+  }
+
+  @override
+  String secureBootVolume(String volume) {
+    return '在 MokManager 的清單中，它是名為 $volume 的項目。';
   }
 
   @override

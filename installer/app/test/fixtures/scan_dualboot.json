@@ -82,6 +82,7 @@
             "max": 274877906944,
             "recommended": 214748364800
           },
+          "size": null,
           "confirmations": [
             {
               "key": "backup",
@@ -112,6 +113,10 @@
           "shrink_partition": null,
           "shrink_role": null,
           "split": null,
+          "size": {
+            "min": 20401094656,
+            "max": 500105740288
+          },
           "confirmations": [
             {
               "key": "erase",

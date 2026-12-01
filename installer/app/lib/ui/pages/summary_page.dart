@@ -81,17 +81,18 @@ class SummaryPage extends StatelessWidget {
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
         ),
         DiskBar(
-          segments: previewSegments(disk, choice, scan, uefi: scan.firmware == 'uefi', share: state.share(choice)),
+          segments: previewSegments(disk, choice, scan,
+              uefi: scan.firmware == 'uefi', share: state.share(choice), size: state.shownSize(choice)),
           distro: state.distroName,
           height: 24,
         ),
         // Secure Boot stays on; the person at the computer will be asked once.
-        if (state.hello?.secureBoot == true && choice.scenario != 'isolated') ...[
+        if (state.hello?.secureBoot == true && !choice.isolated) ...[
           const SizedBox(height: 10),
           row(l.summarySecureBoot, l.summarySecureBootOn(state.distroName)),
         ]
         // Off, on UEFI: said too, so that nobody wonders where the code went.
-        else if (scan.firmware == 'uefi' && choice.scenario != 'isolated') ...[
+        else if (scan.firmware == 'uefi' && !choice.isolated) ...[
           const SizedBox(height: 10),
           row(l.summarySecureBoot, l.summarySecureBootOff(state.distroName)),
         ],

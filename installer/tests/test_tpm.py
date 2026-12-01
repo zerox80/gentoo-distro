@@ -72,7 +72,10 @@ def test_the_tpm_is_offered_only_where_it_protects():
     encrypted = {"encrypt": True, "scenario": "whole-disk"}
     assert install.tpm_problems(encrypted, sb=True, tpm=True) == []
     assert install.tpm_problems({"scenario": "whole-disk"}, sb=True, tpm=True) == ["tpm-needs-encryption"]
-    assert install.tpm_problems({**encrypted, "scenario": "isolated"}, sb=True, tpm=True) == ["tpm-isolated"]
+    # An external disk too: the key stays in this computer's TPM, the disk
+    # alone or in another computer asks for the password.
+    assert install.tpm_problems({**encrypted, "scenario": "isolated"}, sb=True, tpm=True) == []
+    assert install.tpm_problems({**encrypted, "scenario": "isolated-alongside"}, sb=True, tpm=True) == []
     assert install.tpm_problems(encrypted, sb=True, tpm=False) == ["tpm-missing"]
     assert install.tpm_problems(encrypted, sb=False, tpm=True) == ["tpm-needs-secure-boot"]
     # Opened by the TPM and logged in by itself: open to anyone who switches it on.

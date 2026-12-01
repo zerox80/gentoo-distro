@@ -225,6 +225,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get choiceIsolatedTitle => 'Usar este disco externo';
 
   @override
+  String get choiceIsolatedEraseTitle => 'Apagar este disco externo e usá-lo';
+
+  @override
   String get choiceIsolatedDetail =>
       'O sistema e o seu gestor de arranque vão apenas para este disco. Os discos internos deste computador e as definições do firmware não são alterados, e o disco também arranca noutros computadores.';
 
@@ -248,6 +251,14 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get choiceUnknownContents => 'Conteúdo desconhecido';
+
+  @override
+  String get choiceExternalKept =>
+      'Nada fora deste disco é alterado. Para arrancar o sistema, escolha este disco no menu de arranque do computador; também funciona noutros computadores.';
+
+  @override
+  String get choiceExternalEsp =>
+      'Também é criada aí uma pequena partição de sistema EFI, a partir da qual os computadores arrancam.';
 
   @override
   String get choiceEraseTitle => 'Apagar o disco inteiro';
@@ -305,6 +316,10 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get tpmUnlockBody =>
       'O sistema arranca então sem a palavra-passe, enquanto o Secure Boot continuar ativado e nada mudar no arranque. A palavra-passe volta a ser pedida se o disco passar para outro computador ou se algo mudar no arranque. Quem tiver o computador chega até ao início de sessão: dê uma boa palavra-passe à sua conta.';
+
+  @override
+  String get tpmUnlockExternal =>
+      'Num disco externo, só um computador de cada vez o abre assim: noutro é pedida a palavra-passe e, a partir daí, é esse computador que o abre.';
 
   @override
   String get tpmUnlockAutologin =>
@@ -377,6 +392,23 @@ class AppLocalizationsPt extends AppLocalizations {
   String shareSlider(String name, String distro) {
     return 'Espaço para $name e para o $distro';
   }
+
+  @override
+  String sizeFree(String size) {
+    return 'Ficam livres $size';
+  }
+
+  @override
+  String sizeSlider(String distro) {
+    return 'Espaço para o $distro';
+  }
+
+  @override
+  String get sizeUseAll => 'Usar tudo';
+
+  @override
+  String get sizeHint =>
+      'O resto fica livre, para uma partição sua mais tarde.';
 
   @override
   String confirmBackup(String partition) {
@@ -963,6 +995,16 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String secureBootElsewhere(String file) {
+    return 'Em qualquer outro computador com Secure Boot, este disco pede uma vez, no primeiro arranque, para registar a sua chave: depois de “Verification failed”, prima Enter, escolha “Enroll key from disk” e o ficheiro $file na raiz do disco.';
+  }
+
+  @override
+  String secureBootVolume(String volume) {
+    return 'Na lista do MokManager é a entrada chamada $volume.';
+  }
+
+  @override
   String secureBootOff(String distro, String file) {
     return 'O Secure Boot está desativado neste computador e o $distro arranca sem ele. Se um dia o ativar, o arranque seguinte mostra uma vez “Verification failed”: prima Enter, escolha “Enroll key from disk” e o ficheiro $file, depois “Continue” e “Yes”.';
   }
@@ -1256,6 +1298,9 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String get choiceIsolatedTitle => 'Usar este disco externo';
 
   @override
+  String get choiceIsolatedEraseTitle => 'Apagar este disco externo e usá-lo';
+
+  @override
   String get choiceIsolatedDetail =>
       'O sistema e o seu carregador de inicialização vão apenas para este disco. Os discos internos deste computador e as configurações do firmware não são alterados, e o disco também inicia em outros computadores.';
 
@@ -1279,6 +1324,14 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
 
   @override
   String get choiceUnknownContents => 'Conteúdo desconhecido';
+
+  @override
+  String get choiceExternalKept =>
+      'Nada fora deste disco é alterado. Para iniciar o sistema, escolha este disco no menu de inicialização do computador; isso também funciona em outros computadores.';
+
+  @override
+  String get choiceExternalEsp =>
+      'Também é criada ali uma pequena partição de sistema EFI, a partir da qual os computadores iniciam.';
 
   @override
   String get choiceEraseTitle => 'Apagar o disco inteiro';
@@ -1336,6 +1389,10 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   @override
   String get tpmUnlockBody =>
       'O sistema passa a iniciar sem a senha, enquanto o Secure Boot continuar ativado e nada mudar na inicialização. A senha volta a ser pedida se o disco for para outro computador ou se algo mudar na inicialização. Quem estiver com o computador chega até o login: dê uma boa senha à sua conta.';
+
+  @override
+  String get tpmUnlockExternal =>
+      'Em um disco externo, só um computador por vez o abre assim: em outro, a senha é pedida e, a partir daí, é esse computador que o abre.';
 
   @override
   String get tpmUnlockAutologin => 'O login automático continua desativado.';
@@ -1405,6 +1462,23 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   String shareSlider(String name, String distro) {
     return 'Espaço para $name e para o $distro';
   }
+
+  @override
+  String sizeFree(String size) {
+    return 'Ficam livres $size';
+  }
+
+  @override
+  String sizeSlider(String distro) {
+    return 'Espaço para o $distro';
+  }
+
+  @override
+  String get sizeUseAll => 'Usar tudo';
+
+  @override
+  String get sizeHint =>
+      'O resto fica livre, para uma partição sua mais tarde.';
 
   @override
   String confirmBackup(String partition) {
@@ -1988,6 +2062,16 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   @override
   String secureBootIsolated(String file) {
     return 'Em um computador com Secure Boot, este disco pede uma vez, na primeira inicialização, para registrar a chave dele: depois de “Verification failed”, pressione Enter, escolha “Enroll key from disk” e o arquivo $file na raiz do disco.';
+  }
+
+  @override
+  String secureBootElsewhere(String file) {
+    return 'Em qualquer outro computador com Secure Boot, este disco pede uma vez, na primeira inicialização, para registrar a chave dele: depois de “Verification failed”, pressione Enter, escolha “Enroll key from disk” e o arquivo $file na raiz do disco.';
+  }
+
+  @override
+  String secureBootVolume(String volume) {
+    return 'Na lista do MokManager é a entrada chamada $volume.';
   }
 
   @override

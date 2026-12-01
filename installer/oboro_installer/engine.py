@@ -107,6 +107,9 @@ EFI_GLOBAL_VARIABLE = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
 SECUREBOOT_KEYS = Path("etc/oboro/secureboot")
 # What the key is called on the ESP, for MokManager's "Enroll key from disk".
 ENROL_FILE = "ENROLL_THIS_KEY_IN_MOKMANAGER.cer"
+# The labels of the ESPs the installer makes, which MokManager lists them by.
+ESP_LABEL = "OBORO_EFI"
+ESP_LABEL_EXTERNAL = "OBORO_EXT"
 # MokManager asks for a password before it enrols a key. The installer makes
 # a one-time code and shows it: digits only, because MokManager reads the
 # keyboard through the firmware, which knows nothing but the US layout, and
@@ -297,20 +300,34 @@ def new_enrol_code() -> str:
     return "".join(secrets.choice("0123456789") for _ in range(ENROL_CODE_DIGITS))
 
 
-def _enrol_key(cert: Path) -> str:
+def _enrol_key(cert: Path, efivars_locked: bool = False) -> str:
     """Ask shim to enrol this computer's key at the next start (MokManager
     shows the request and wants the code). Returns the code; it is in no file
-    and no log, and only its hash ever reaches the firmware."""
+    and no log, and only its hash ever reaches the firmware.
+
+    ``efivars_locked``: an external disk's installation keeps the firmware's
+    variables read-only. They are writable for this one call only: shim's
+    request is all it writes, and finish() checks afterwards that the boot
+    entries are what they were."""
     code = new_enrol_code()
     hash_file = STATE_DIR / "mok-password"
     hash_file.touch(mode=0o600)
     # SHA-512 crypt: MokManager does not know yescrypt.
     hash_file.write_text(hash_password(code, prefix=b"$6$") + "\n")
     try:
+        if efivars_locked:
+            run(["mount", "-o", "remount,rw", EFIVARS])
         run(["mokutil", "--import", cert, "--hash-file", hash_file])
     finally:
         hash_file.unlink(missing_ok=True)
+        if efivars_locked:
+            run(["mount", "-o", "remount,ro", EFIVARS], check=False)
     return code
+
+
+def _fs_label(device: str) -> str:
+    """A file system's label, as firmware menus and MokManager show it."""
+    return run(["blkid", "-s", "LABEL", "-o", "value", device], check=False).strip()
 
 
 def _partition_number(device: str) -> int:
@@ -481,12 +498,25 @@ def largest_free_bytes(disk: str) -> int:
 
 
 def parse_largest_free(listing: str) -> int:
-    sizes = []
+    region = parse_largest_free_region(listing)
+    return region[2] if region else 0
+
+
+def largest_free_region(disk: str) -> tuple[int, int, int] | None:
+    """The largest unallocated region as (first sector, last sector, bytes),
+    or None when there is none."""
+    out = run(["sfdisk", "--list-free", "--bytes", disk], check=False)
+    return parse_largest_free_region(out)
+
+
+def parse_largest_free_region(listing: str) -> tuple[int, int, int] | None:
+    regions = []
     for line in listing.splitlines():
         fields = line.split()
         if len(fields) == 4 and all(f.isdigit() for f in fields):
-            sizes.append(int(fields[3]))
-    return max(sizes, default=0)
+            regions.append((int(fields[0]), int(fields[1]), int(fields[3])))
+    # The first of the largest, as sgdisk's --largest-new picks it.
+    return max(regions, key=lambda r: r[2], default=None)
 
 
 def _settle(disk: str) -> None:
@@ -587,6 +617,21 @@ def _save_esp(esp: str, inv: Inventory, run_dir: Path) -> None:
         run(["umount", mnt])
 
 
+def esp_fallback_taken(esp: str) -> bool:
+    """Whether the removable media path of an ESP (EFI/BOOT/BOOTX64.EFI)
+    already starts something other than Oboro OS. An external Oboro OS puts
+    the key to enrol beside it, at the top of the ESP; anything else there is
+    another system's, which a firmware may start from this very path."""
+    mnt = STATE_DIR / "esp-check"
+    mnt.mkdir(exist_ok=True)
+    run(["mount", "-o", "ro", esp, mnt])
+    try:
+        # vfat looks names up without regard to case, as the firmware does.
+        return (mnt / "EFI/BOOT/BOOTX64.EFI").exists() and not (mnt / ENROL_FILE).exists()
+    finally:
+        run(["umount", mnt])
+
+
 def backup_before_writing(plan: ProtectionPlan, inv: Inventory, target_path: str) -> Path:
     """Save the partition tables and the ESP files the plan asks for, into a
     fresh directory. Returns it."""
@@ -636,11 +681,27 @@ def prepare(request_file: Path = REQUEST_FILE, passphrase: str | None = None) ->
     check_extras(list(raw.get("extras", [])), load_extras_manifest())
 
     root_partition = raw.get("root_partition")
+    # How much the new system takes when the user picked less than all (the
+    # rest stays free). Making room has a share of its own (plan_shrink), and
+    # a partition that is replaced is used as it is.
+    oboro_size = None
+    if raw.get("oboro_size") is not None and not raw.get("shrink_partition"):
+        if root_partition:
+            raise InstallError("a partition that is replaced is used whole; no size can be asked for")
+        if isinstance(raw["oboro_size"], bool) or not isinstance(raw["oboro_size"], int):
+            raise InstallError(f"the size asked for is not a number of bytes: {raw['oboro_size']!r}")
+        oboro_size = raw["oboro_size"]
     free = None
-    if req.scenario is Scenario.ALONGSIDE and not root_partition and not raw.get("shrink_partition"):
-        free = largest_free_bytes(req.target_disk)
+    free_region = None
+    if req.scenario.keeps_partitions and not root_partition and not raw.get("shrink_partition"):
+        found = largest_free_region(req.target_disk)
+        free = found[2] if found else 0
+        free_region = (found[0], found[1]) if found else None
     region = None
-    if encrypt and root_partition:
+    target_disk = inv.disk(req.target_disk)
+    # The partition is deleted and new ones are made in its place: /boot for
+    # an encrypted system, an ESP for an external disk that has none.
+    if root_partition and (encrypt or (target_disk is not None and not target_disk.esps)):
         region = _partition_region(req.target_disk, root_partition)
     shrink = plan_shrink(inv, raw, encrypt) if raw.get("shrink_partition") else None
     if shrink:
@@ -649,6 +710,7 @@ def prepare(request_file: Path = REQUEST_FILE, passphrase: str | None = None) ->
     layout: Layout = plan_layout(
         inv, req, labels, root_partition=root_partition, largest_free_bytes=free,
         encrypt=encrypt, root_region=region, shrink=shrink,
+        oboro_size=oboro_size, free_region=free_region,
     )
     violations = check_operations(inv, req, list(layout.operations))
     if violations:
@@ -658,6 +720,15 @@ def prepare(request_file: Path = REQUEST_FILE, passphrase: str | None = None) ->
     # on the target would be damaged by all three. From here on the picture of
     # the machine is the one taken after the unmount.
     inv = release_user_mounts(req.target_disk)
+
+    # An external disk starts through the removable media path of its ESP. One
+    # that is there already may start another system from that very path: it
+    # is never overwritten.
+    if req.scenario.isolated and layout.reuse_esp and esp_fallback_taken(layout.reuse_esp):
+        raise InstallError(
+            f"installation refused: esp-fallback-taken: the EFI system partition "
+            f"{layout.reuse_esp} already starts another system from EFI/BOOT/BOOTX64.EFI, "
+            "which an external disk needs for its own boot loader")
 
     plan = protection_plan(inv, req)
     target = inv.disk(req.target_disk)
@@ -669,7 +740,7 @@ def prepare(request_file: Path = REQUEST_FILE, passphrase: str | None = None) ->
     for disk in inv.disks:
         entries = _table_entries(disk.path)
         if disk.path == target.path:
-            if req.scenario is not Scenario.ALONGSIDE:
+            if not req.scenario.keeps_partitions:
                 continue
             # The partition given up is formatted, or, for an encrypted
             # system, replaced by two new ones under the same number.
@@ -744,7 +815,10 @@ def _write_target(state: dict, layout: Layout, labels: Labels, target_path: str,
     # as they appear, and mkfs refuses a mounted device.
     release_user_mounts(target_path)
     if layout.creates_esp:
-        run(["mkfs.vfat", "-F", "32", "-n", "OBORO_EFI", esp])
+        # MokManager's "Enroll key from disk" lists ESPs by their label: an
+        # external disk's must not look like that of an Oboro OS inside.
+        external = Scenario(state["request"]["scenario"]).isolated
+        run(["mkfs.vfat", "-F", "32", "-n", ESP_LABEL_EXTERNAL if external else ESP_LABEL, esp])
     run(["wipefs", "--all", root])
     filesystem = root
     if layout.encrypt:
@@ -1035,14 +1109,15 @@ def bootloader(distributor: str = "Oboro OS", console_keymap: str = "us") -> dic
         enrolment = "none"
     elif plan.enrol_key:
         try:
-            code = _enrol_key(TARGET / SECUREBOOT_KEYS / "MOK.cer")
+            code = _enrol_key(TARGET / SECUREBOOT_KEYS / "MOK.cer",
+                              efivars_locked=bool(state.get("lock_firmware_variables")))
             enrolment = "queued"
         except InstallError as exc:
             # The system is installed and starts once the key is enrolled from
             # the ESP; the last page says how.
             log(f"the key could not be queued for enrolment: {exc}")
             enrolment = "from-disk"
-    elif secure_boot or req.scenario is Scenario.ISOLATED:
+    elif secure_boot or req.scenario.isolated:
         # Secure Boot on and no request allowed (isolated), or a disk that
         # will meet other computers: the key is enrolled from the disk.
         enrolment = "from-disk"
@@ -1062,9 +1137,11 @@ def bootloader(distributor: str = "Oboro OS", console_keymap: str = "us") -> dic
         "enabled": secure_boot,
         "enrolment": enrolment,
         # Where MokManager's "Enroll key from disk" finds the key: at the top
-        # of a disk of our own, in our directory on a shared ESP.
-        "key_file": ENROL_FILE if req.scenario is Scenario.ISOLATED
+        # of an external disk's ESP, in our directory on a shared one.
+        "key_file": ENROL_FILE if req.scenario.isolated
         else f"{plan.loader_directory}/{ENROL_FILE}",
+        # The name MokManager lists that ESP by.
+        "volume": _fs_label(state["esp_device"]) if state.get("esp_device") else "",
     } if uefi else {"enabled": False, "enrolment": "none"}
     save_state(state)
     # The code goes to the window and nowhere else: not into the state file.
@@ -1407,7 +1484,7 @@ def finish() -> dict:
         if now.get(node) != planned:
             findings.append(f"partition {node} is not what it was to be shrunk to: "
                             f"{planned} -> {now.get(node)}")
-    if state["request"]["scenario"] == Scenario.ISOLATED.value and state["firmware_entries"] is not None:
+    if Scenario(state["request"]["scenario"]).isolated and state["firmware_entries"] is not None:
         if _firmware_entries() != state["firmware_entries"]:
             findings.append("firmware boot entries changed during an isolated installation")
 

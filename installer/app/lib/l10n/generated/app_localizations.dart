@@ -498,6 +498,12 @@ abstract class AppLocalizations {
   /// **'Use this external disk'**
   String get choiceIsolatedTitle;
 
+  /// Way of installing on an external disk that holds data: erase all of it and use it for the new system (other ways keep what is on it).
+  ///
+  /// In en, this message translates to:
+  /// **'Erase this external disk and use it'**
+  String get choiceIsolatedEraseTitle;
+
   /// No description provided for @choiceIsolatedDetail.
   ///
   /// In en, this message translates to:
@@ -533,6 +539,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unknown contents'**
   String get choiceUnknownContents;
+
+  /// Added to the ways of installing next to what is on an external disk: nothing outside that disk changes, and it is started from a computer's boot menu.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing outside this disk is changed. To start the system, choose this disk in the computer’s boot menu; that works on other computers too.'**
+  String get choiceExternalKept;
+
+  /// Added when an external disk has no EFI system partition: a small one is made in the space the new system gets.
+  ///
+  /// In en, this message translates to:
+  /// **'A small EFI system partition, which computers start from, is made there as well.'**
+  String get choiceExternalEsp;
 
   /// No description provided for @choiceEraseTitle.
   ///
@@ -629,6 +647,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The system then starts without the password, as long as Secure Boot stays on and nothing about the start changes. The password is asked for again if the disk goes into another computer or something about the start changes. Whoever has the computer gets as far as the login, so give your account a good password.'**
   String get tpmUnlockBody;
+
+  /// Added to the TPM choice for an external disk: only the computer it was last opened on with the password opens it by itself.
+  ///
+  /// In en, this message translates to:
+  /// **'On an external disk, one computer at a time opens it this way: on another one the password is asked for, and from then on that computer opens it instead.'**
+  String get tpmUnlockExternal;
 
   /// Added to the TPM choice: automatic login cannot be combined with it.
   ///
@@ -731,6 +755,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Space for {name} and for {distro}'**
   String shareSlider(String name, String distro);
+
+  /// Beside the slider for the new system's size: what it leaves unallocated.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} stays free'**
+  String sizeFree(String size);
+
+  /// Screen reader label of the slider that sets how much of the disk the new system takes.
+  ///
+  /// In en, this message translates to:
+  /// **'Space for {distro}'**
+  String sizeSlider(String distro);
+
+  /// Button that moves the size slider back to all of the space.
+  ///
+  /// In en, this message translates to:
+  /// **'Use all of it'**
+  String get sizeUseAll;
+
+  /// Below the size slider: the space the new system does not take stays unallocated.
+  ///
+  /// In en, this message translates to:
+  /// **'The rest stays free, for a partition of your own later.'**
+  String get sizeHint;
 
   /// No description provided for @confirmBackup.
   ///
@@ -1667,6 +1715,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'On a computer with Secure Boot, this disk asks once at its first start to enrol its key: after “Verification failed”, press Enter, choose “Enroll key from disk” and the file {file} at the top of the disk.'**
   String secureBootIsolated(String file);
+
+  /// No description provided for @secureBootElsewhere.
+  ///
+  /// In en, this message translates to:
+  /// **'On any other computer with Secure Boot, this disk asks once at its first start to enrol its key: after “Verification failed”, press Enter, choose “Enroll key from disk” and the file {file} at the top of the disk.'**
+  String secureBootElsewhere(String file);
+
+  /// No description provided for @secureBootVolume.
+  ///
+  /// In en, this message translates to:
+  /// **'In MokManager\'s list it is the one called {volume}.'**
+  String secureBootVolume(String volume);
 
   /// Last page when Secure Boot was off during the installation: what happens should it be switched on later. The menu entries are shim's MokManager's and stay in English.
   ///

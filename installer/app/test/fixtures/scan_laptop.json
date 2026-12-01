@@ -82,6 +82,10 @@
      "partition_size": null,
      "partition_fstype": null,
      "creates_esp": false,
+     "size": {
+      "min": 19327352832,
+      "max": 193273528320
+     },
      "confirmations": [
       {
        "key": "recovery-key",
@@ -113,6 +117,10 @@
      "partition_size": null,
      "partition_fstype": null,
      "creates_esp": true,
+     "size": {
+      "min": 20401094656,
+      "max": 1023273861120
+     },
      "confirmations": [
       {
        "key": "erase",
@@ -173,6 +181,10 @@
      "partition_size": null,
      "partition_fstype": null,
      "creates_esp": true,
+     "size": {
+      "min": 20401094656,
+      "max": 499287851008
+     },
      "confirmations": [],
      "untouched": [
       {

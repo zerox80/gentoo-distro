@@ -10,9 +10,23 @@ import '../theme.dart';
 /// The disk after the installation, as the installer will lay it out
 /// (oboro_installer/layout.py): a whole disk becomes an EFI system partition
 /// and the system; an installation next to others takes the largest free
-/// region, or the partition that was chosen.
+/// region, or the partition that was chosen. [size] is what the new system
+/// takes of a whole disk or of the free region, everything of its own
+/// together; 0 is all of it, and what it leaves stays free.
 List<Segment> previewSegments(DiskInfo disk, ChoiceInfo choice, ScanResult scan,
-    {required bool uefi, int share = 0}) {
+    {required bool uefi, int share = 0, int size = 0}) {
+  // The new system at the start of a region: its EFI system partition (or
+  // BIOS boot partition) when it makes one, the system, and what it leaves.
+  List<Segment> fill(int start, int length, {required String? first, required int firstSize}) {
+    final taken = size > 0 && size < length ? size : length;
+    final firstBytes = first == null ? 0 : math.min(firstSize, taken);
+    return [
+      if (first != null) Segment(kind: first, start: start, size: firstBytes),
+      Segment(kind: 'new', start: start + firstBytes, size: math.max(0, taken - firstBytes)),
+      if (taken < length) Segment(kind: 'free', start: start + taken, size: length - taken),
+    ];
+  }
+
   if (choice.shrinkPartition != null && choice.split != null) {
     // The partition keeps its start and gets shorter; the new system takes
     // what it gave up.
@@ -35,17 +49,21 @@ List<Segment> previewSegments(DiskInfo disk, ChoiceInfo choice, ScanResult scan,
     return out;
   }
   if (choice.erasesDisk) {
-    final first = uefi ? scan.espBytes : 1 << 20;
-    return [
-      Segment(kind: uefi ? 'new-esp' : 'new-bios', size: first),
-      Segment(kind: 'new', start: first, size: math.max(0, disk.size - first)),
-    ];
+    return fill(0, disk.size, first: uefi ? 'new-esp' : 'new-bios', firstSize: uefi ? scan.espBytes : 1 << 20);
   }
   final out = <Segment>[];
   if (choice.rootPartition != null) {
     for (final s in disk.segments) {
       if (s.kind == 'partition' && s.path == choice.rootPartition) {
-        out.add(Segment(kind: 'new', start: s.start, size: s.size, path: s.path));
+        // On a disk without an EFI system partition (an external one) a
+        // small one is made in its place as well.
+        if (choice.createsEsp) {
+          final esp = math.min(scan.espBytes, s.size);
+          out.add(Segment(kind: 'new-esp', start: s.start, size: esp));
+          out.add(Segment(kind: 'new', start: s.start + esp, size: s.size - esp, path: s.path));
+        } else {
+          out.add(Segment(kind: 'new', start: s.start, size: s.size, path: s.path));
+        }
       } else {
         out.add(s.kind == 'partition' ? s.keptCopy() : s);
       }
@@ -59,12 +77,7 @@ List<Segment> previewSegments(DiskInfo disk, ChoiceInfo choice, ScanResult scan,
   }
   for (final s in disk.segments) {
     if (identical(s, largest)) {
-      var start = s.start;
-      if (choice.createsEsp) {
-        out.add(Segment(kind: 'new-esp', start: start, size: scan.espBytes));
-        start += scan.espBytes;
-      }
-      out.add(Segment(kind: 'new', start: start, size: s.start + s.size - start));
+      out.addAll(fill(s.start, s.size, first: choice.createsEsp ? 'new-esp' : null, firstSize: scan.espBytes));
     } else {
       out.add(s.kind == 'partition' ? s.keptCopy() : s);
     }

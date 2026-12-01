@@ -464,18 +464,31 @@ void main() {
       expect(backend.installedPassphrase, 'Platte-geheim-1');   // still the way back in
     });
 
-    test('the TPM is not offered without Secure Boot, without a TPM, or for a disk that travels', () async {
-      for (final (sb, tpm, disk) in [
-        (false, true, '/dev/nvme0n1'),
-        (true, false, '/dev/nvme0n1'),
-        (true, true, '/dev/sdb'), // an external disk: installed isolated
-      ]) {
+    test('the TPM is not offered without Secure Boot or without a TPM', () async {
+      for (final (sb, tpm) in [(false, true), (true, false)]) {
         final (state, _, clock) = await started(secureBoot: sb, tpm2: tpm);
-        await toSummary(state, clock, disk: disk, choice: disk == '/dev/sdb' ? null : 'free-space');
+        await toSummary(state, clock, disk: '/dev/nvme0n1', choice: 'free-space');
         state.setEncryptionMode('tpm');
-        expect(state.tpmAvailable, isFalse, reason: 'secure boot $sb, tpm $tpm, $disk');
+        expect(state.tpmAvailable, isFalse, reason: 'secure boot $sb, tpm $tpm');
         expect(state.encryptionMode, 'password');
         expect(state.request.containsKey('tpm_unlock'), isFalse);
+      }
+    });
+
+    test('an external disk can be opened by the TPM too, erased or next to what is on it', () async {
+      for (final (scan, disk, choice) in [
+        ('scan_laptop.json', '/dev/sdb', null), // empty: installed isolated
+        ('scan_external.json', '/dev/sda', 'free-space'),
+        ('scan_external.json', '/dev/sda', 'isolated'),
+      ]) {
+        final (state, _, clock) = await started(tpm2: true, scanFile: scan);
+        await toSummary(state, clock, disk: disk, choice: choice);
+        expect(state.selectedChoice!.isolated, isTrue);
+        expect(state.tpmAvailable, isTrue, reason: '$disk $choice');
+        state.setEncryptionMode('tpm');
+        state.updatePassphrase(value: 'Platte-geheim-1', repeat: 'Platte-geheim-1');
+        expect(state.request['encrypt'], isTrue);
+        expect(state.request['tpm_unlock'], isTrue);
       }
     });
 
@@ -532,6 +545,138 @@ void main() {
       expect(state.request['shrink_partition'], '/dev/sda3');
       expect(state.request['oboro_size'], 150000000000);
       expect(state.request['scenario'], 'alongside');
+    });
+  });
+
+  group('the new system’s size', () {
+    const gb = 1000000000;
+    const mib = 1 << 20;
+
+    test('all of it until the slider moves; only less than all goes into the request', () async {
+      final (state, _, clock) = await started();
+      await toSummary(state, clock, disk: '/dev/nvme0n1', choice: 'whole-disk');
+      final choice = state.selectedChoice!;
+      final range = choice.size!;
+      expect(state.systemSize(choice), range.max);
+      expect(state.takesAll(choice), isTrue);
+      expect(state.shownSize(choice), 0);
+      expect(state.request.containsKey('oboro_size'), isFalse);
+
+      state.setSystemSize(choice, 400 * gb + 12345);
+      expect(state.systemSize(choice), 400 * gb);          // whole GB, as the window shows sizes
+      expect(state.shownSize(choice), 400 * gb);
+      expect(state.request['oboro_size'], 400 * gb ~/ mib * mib); // where the helper puts partitions
+
+      state.setSystemSize(choice, 1);
+      expect(state.systemSize(choice), range.min);
+      expect(state.request['oboro_size'], range.min);
+
+      // The end of the slider is all of it, not the whole GB below it.
+      state.setSystemSize(choice, range.max - 1000);
+      expect(state.takesAll(choice), isTrue);
+      expect(state.request.containsKey('oboro_size'), isFalse);
+
+      state.setSystemSize(choice, 300 * gb);
+      state.useAllSpace(choice);
+      expect(state.takesAll(choice), isTrue);
+      expect(state.request.containsKey('oboro_size'), isFalse);
+    });
+
+    test('free space has a size of its own, and erasing the disk keeps its own', () async {
+      final (state, _, clock) = await started();
+      await toSummary(state, clock, disk: '/dev/nvme0n1', choice: 'free-space');
+      final free = state.selectedChoice!;
+      state.setSystemSize(free, 50 * gb);
+      expect(state.request['oboro_size'], 50 * gb ~/ mib * mib);
+      state.selectChoice('whole-disk');
+      final whole = state.selectedChoice!;
+      expect(state.takesAll(whole), isTrue);
+      expect(state.request.containsKey('oboro_size'), isFalse);
+      state.selectChoice('free-space');
+      expect(state.systemSize(free), 50 * gb);
+    });
+
+    test('a size is never smaller than the smallest system, encrypted or not', () async {
+      final (state, _, clock) = await started();
+      await toSummary(state, clock, disk: '/dev/nvme0n1', choice: 'free-space');
+      final choice = state.selectedChoice!;
+      // The helper counts /boot in already: room for an encrypted system.
+      expect(choice.size!.min, 18 << 30);
+      state.setEncrypt(true);
+      state.setSystemSize(choice, 0);
+      expect(state.request['oboro_size'], 18 << 30);
+    });
+
+    test('a way of installing without a size range sends none', () async {
+      final (state, _, clock) = await started(scanFile: 'scan_external.json');
+      await toSummary(state, clock, disk: '/dev/sda', choice: 'replace:/dev/sda1');
+      final choice = state.selectedChoice!;
+      expect(choice.size, isNull);
+      state.setSystemSize(choice, 100 * gb);
+      expect(state.systemSize(choice), 0);
+      expect(state.request.containsKey('oboro_size'), isFalse);
+    });
+
+    test('a range with nothing to pick between is no range', () {
+      expect(ChoiceInfo.fromJson({'size': {'min': 5, 'max': 5}}).size, isNull);
+      expect(ChoiceInfo.fromJson({'size': {'min': 0, 'max': 5}}).size, isNull);
+      expect(ChoiceInfo.fromJson({'size': 'all'}).size, isNull);
+      expect(ChoiceInfo.fromJson({'size': {'min': 5, 'max': 9}}).size!.max, 9);
+    });
+  });
+
+  group('an external disk with data on it', () {
+    const mib = 1 << 20;
+
+    test('offers its free space, its partition and erasing it; nothing outside it changes', () async {
+      final (state, _, _) = await started(scanFile: 'scan_external.json');
+      state.selectDisk('/dev/sda');
+      expect(state.choiceKey, isNull, reason: 'three ways: the user picks one');
+      final disk = state.selectedDisk!;
+      expect(disk.choices.map((c) => c.key), ['free-space', 'replace:/dev/sda1', 'isolated']);
+      expect(disk.recommended, 'free-space');
+      expect(disk.choices.every((c) => c.isolated), isTrue);
+      expect(disk.choices.map((c) => c.keepsPartitions), [true, true, false]);
+      expect(disk.choice('free-space')!.untouched.map((u) => u.kind), ['disk', 'firmware', 'partitions']);
+    });
+
+    test('next to the data: the request keeps the partitions and may take less', () async {
+      final (state, _, clock) = await started(scanFile: 'scan_external.json');
+      await toSummary(state, clock, disk: '/dev/sda', choice: 'free-space');
+      expect(state.confirmations, isEmpty);
+      expect(state.request['scenario'], 'isolated-alongside');
+      expect(state.request.containsKey('root_partition'), isFalse);
+      expect(state.request.containsKey('oboro_size'), isFalse);
+      state.setSystemSize(state.selectedChoice!, 250000000000);
+      expect(state.request['oboro_size'], 250000000000 ~/ mib * mib);
+      expect(state.erases, isFalse);
+    });
+
+    test('in place of its partition: only once that is confirmed', () async {
+      final (state, _, clock) = await started(scanFile: 'scan_external.json');
+      await toSummary(state, clock, disk: '/dev/sda', choice: 'replace:/dev/sda1');
+      expect(state.confirmations.map((c) => c.key), ['partition']);
+      expect(state.request['scenario'], 'isolated-alongside');
+      expect(state.request.containsKey('root_partition'), isFalse);
+      state.setTicked('partition', true);
+      expect(state.request['root_partition'], '/dev/sda1');
+      expect(state.erases, isTrue);
+    });
+
+    test('erased: only once that is confirmed', () async {
+      final (state, backend, clock) = await started(scanFile: 'scan_external.json');
+      await toSummary(state, clock, disk: '/dev/sda', choice: 'isolated');
+      await settle();
+      expect(state.request['scenario'], 'isolated');
+      expect(state.canInstall, isFalse);
+      state.setTicked('erase', true);
+      await settle();
+      expect(state.request['confirmed_erase_of'], '/dev/sda');
+      expect(state.canInstall, isTrue);
+      clock.pass();
+      state.next();
+      await settle();
+      expect(backend.installedRequest!['scenario'], 'isolated');
     });
   });
 }

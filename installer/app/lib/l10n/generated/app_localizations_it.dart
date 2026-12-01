@@ -227,6 +227,10 @@ class AppLocalizationsIt extends AppLocalizations {
   String get choiceIsolatedTitle => 'Usa questo disco esterno';
 
   @override
+  String get choiceIsolatedEraseTitle =>
+      'Cancella questo disco esterno e usalo';
+
+  @override
   String get choiceIsolatedDetail =>
       'Il sistema e il suo boot loader vanno solo su questo disco. I dischi interni di questo computer e le impostazioni del suo firmware non vengono modificati, e il disco si avvia anche su altri computer.';
 
@@ -250,6 +254,14 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get choiceUnknownContents => 'Contenuto sconosciuto';
+
+  @override
+  String get choiceExternalKept =>
+      'Nulla viene modificato al di fuori di questo disco. Per avviare il sistema, scegli questo disco nel menu di avvio del computer; funziona anche su altri computer.';
+
+  @override
+  String get choiceExternalEsp =>
+      'Lì viene creata anche una piccola partizione di sistema EFI, da cui i computer si avviano.';
 
   @override
   String get choiceEraseTitle => 'Cancella l’intero disco';
@@ -307,6 +319,10 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get tpmUnlockBody =>
       'Il sistema si avvierà quindi senza la password, finché Secure Boot resta attivo e nulla cambia all’avvio. La password viene chiesta di nuovo se il disco finisce in un altro computer o se cambia qualcosa all’avvio. Chi ha il computer arriva fino all’accesso: dai al tuo account una buona password.';
+
+  @override
+  String get tpmUnlockExternal =>
+      'Su un disco esterno, un solo computer alla volta lo apre così: su un altro viene chiesta la password, e da quel momento è quel computer ad aprirlo.';
 
   @override
   String get tpmUnlockAutologin => 'L’accesso automatico resta disattivato.';
@@ -376,6 +392,23 @@ class AppLocalizationsIt extends AppLocalizations {
   String shareSlider(String name, String distro) {
     return 'Spazio per $name e per $distro';
   }
+
+  @override
+  String sizeFree(String size) {
+    return 'Restano liberi $size';
+  }
+
+  @override
+  String sizeSlider(String distro) {
+    return 'Spazio per $distro';
+  }
+
+  @override
+  String get sizeUseAll => 'Usa tutto';
+
+  @override
+  String get sizeHint =>
+      'Il resto rimane libero, per una tua partizione in seguito.';
 
   @override
   String confirmBackup(String partition) {
@@ -959,6 +992,16 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String secureBootIsolated(String file) {
     return 'Su un computer con Secure Boot, questo disco chiede una volta, al primo avvio, di registrare la sua chiave: dopo «Verification failed» premi Invio, scegli «Enroll key from disk» e il file $file nella cartella principale del disco.';
+  }
+
+  @override
+  String secureBootElsewhere(String file) {
+    return 'Su qualsiasi altro computer con Secure Boot, questo disco chiede una volta, al primo avvio, di registrare la sua chiave: dopo «Verification failed» premi Invio, scegli «Enroll key from disk» e il file $file nella cartella principale del disco.';
+  }
+
+  @override
+  String secureBootVolume(String volume) {
+    return 'Nell’elenco di MokManager è la voce chiamata $volume.';
   }
 
   @override

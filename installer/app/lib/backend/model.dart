@@ -228,6 +228,27 @@ class SplitInfo {
   final int recommended;
 }
 
+/// How much of the disk, or of its free space, the new system may take, in
+/// bytes: everything it makes (its own EFI system partition, the /boot of an
+/// encrypted system, the root) between [min] and [max]. [max] is what it
+/// takes when the user picks nothing; what it leaves stays unallocated.
+class SizeRange {
+  SizeRange.fromJson(Json j)
+      : min = _i(j['min']),
+        max = _i(j['max']);
+
+  /// The range in a choice, or null where there is none or nothing to pick
+  /// between.
+  static SizeRange? offered(Object? v) {
+    if (v is! Map) return null;
+    final range = SizeRange.fromJson(_map(v));
+    return range.min > 0 && range.max > range.min ? range : null;
+  }
+
+  final int min;
+  final int max;
+}
+
 class ConfirmationInfo {
   ConfirmationInfo.fromJson(Json j)
       : key = _s(j['key']),
@@ -263,6 +284,7 @@ class ChoiceInfo {
         shrinkPartition = j['shrink_partition'] is String ? j['shrink_partition'] as String : null,
         shrinkRole = _s(j['shrink_role']),
         split = j['split'] is Map ? SplitInfo.fromJson(_map(j['split'])) : null,
+        size = SizeRange.offered(j['size']),
         confirmations = _list(j['confirmations']).map(ConfirmationInfo.fromJson).toList(),
         untouched = _list(j['untouched']).map(UntouchedItem.fromJson).toList();
 
@@ -283,8 +305,20 @@ class ChoiceInfo {
   final String? shrinkPartition;
   final String shrinkRole;
   final SplitInfo? split;
+
+  /// Erasing a disk or using free space: how much of it the new system may
+  /// take. Null where it takes what it is given (a partition it replaces,
+  /// the share of one that is made smaller).
+  final SizeRange? size;
   final List<ConfirmationInfo> confirmations;
   final List<UntouchedItem> untouched;
+
+  /// Nothing outside the chosen disk is written: no firmware boot entry, the
+  /// disk starts from the firmware's boot menu (an external disk).
+  bool get isolated => scenario == 'isolated' || scenario == 'isolated-alongside';
+
+  /// Every partition that is not given up stays as it is.
+  bool get keepsPartitions => scenario == 'alongside' || scenario == 'isolated-alongside';
 }
 
 class DiskInfo {
@@ -486,7 +520,8 @@ class SecureBootResult {
       : enabled = _b(j['enabled']),
         enrolment = _s(j['enrolment']),
         code = _s(j['code']),
-        keyFile = _s(j['key_file']).isEmpty ? 'ENROLL_THIS_KEY_IN_MOKMANAGER.cer' : _s(j['key_file']);
+        keyFile = _s(j['key_file']).isEmpty ? 'ENROLL_THIS_KEY_IN_MOKMANAGER.cer' : _s(j['key_file']),
+        volume = _s(j['volume']);
 
   final bool enabled;
 
@@ -500,6 +535,10 @@ class SecureBootResult {
 
   /// Where "Enroll key from disk" finds the key on the ESP.
   final String keyFile;
+
+  /// The label of that ESP, which MokManager lists it by (OBORO_EXT on an
+  /// external disk); empty when it has none.
+  final String volume;
 
   bool get queued => enrolment == 'queued' && code.isNotEmpty;
   bool get fromDisk => enrolment == 'from-disk';

@@ -509,15 +509,44 @@ def test_with_secure_boot_off_nothing_is_asked_of_the_firmware_but_the_entry(tmp
     assert state["secure_boot"]["key_file"] == "EFI/oboro/ENROLL_THIS_KEY_IN_MOKMANAGER.cer"
 
 
-def test_an_isolated_disk_asks_nothing_of_the_firmware_even_with_secure_boot_on(tmp_path, monkeypatch):
+def test_an_isolated_disk_asks_this_computer_for_its_key_and_writes_no_boot_entry(tmp_path, monkeypatch):
+    # As for an internal disk: MokManager shows the key at the next start and
+    # wants the code, nobody has to find it on a disk. The request is the one
+    # firmware variable written; efivars are writable for that call only.
     machine, firmware, mokutil, state = _boot_loader_with(tmp_path, monkeypatch, secure_boot=True,
                                                           scenario="isolated")
-    assert machine.ran("mokutil") == [] and machine.ran("efibootmgr", "--create") == []
-    assert firmware.order == ["0001"]
-    assert state["secure_boot"]["enrolment"] == "from-disk" and "code" not in state["secure_boot"]
+    assert machine.ran("efibootmgr", "--create") == [] and firmware.order == ["0001"]
+    assert state["secure_boot"]["enrolment"] == "queued" and state["secure_boot"]["code"].isdigit()
+    assert len(mokutil.hashes) == 1
+    rw, = machine.ran("mount", "-o", "remount,rw", str(engine.EFIVARS))
+    ro = machine.ran("mount", "-o", "remount,ro", str(engine.EFIVARS))
+    imported, = machine.ran("mokutil", "--import")
+    assert rw < imported < ro[-1]
+    # Other computers enrol it from the top of the disk's ESP.
     assert state["secure_boot"]["key_file"] == "ENROLL_THIS_KEY_IN_MOKMANAGER.cer"
     install = [c for c in machine.commands if "/usr/libexec/distro/secureboot" in c][0]
     assert "--removable" in install
+
+
+def test_an_isolated_disk_with_secure_boot_off_asks_nothing_of_the_firmware(tmp_path, monkeypatch):
+    machine, firmware, mokutil, state = _boot_loader_with(tmp_path, monkeypatch, secure_boot=False,
+                                                          scenario="isolated")
+    assert machine.ran("mokutil") == [] and machine.ran("efibootmgr", "--create") == []
+    assert not machine.ran("mount", "-o", "remount,rw", str(engine.EFIVARS))
+    assert state["secure_boot"]["enrolment"] == "from-disk" and "code" not in state["secure_boot"]
+
+
+def test_an_external_disk_gets_an_esp_label_of_its_own(tmp_path, monkeypatch):
+    # MokManager lists ESPs by label: an external Oboro OS beside an internal
+    # one must not show up under the same name.
+    machine = FakeMachine(tmp_path, monkeypatch)
+    engine.prepare(write_request(tmp_path))
+    mkfs, = [c for c in machine.commands if c[0] == "mkfs.vfat"]
+    assert mkfs[mkfs.index("-n") + 1] == engine.ESP_LABEL_EXTERNAL == "OBORO_EXT"
+    machine = FakeMachine(tmp_path, monkeypatch, machine=internal_disk_next_to_windows)
+    engine.prepare(write_request(tmp_path, scenario="whole-disk", confirmed_destroy_windows=True))
+    mkfs, = [c for c in machine.commands if c[0] == "mkfs.vfat"]
+    assert mkfs[mkfs.index("-n") + 1] == "OBORO_EFI"
 
 
 def test_a_refused_enrolment_request_leaves_the_key_to_be_enrolled_from_disk(tmp_path, monkeypatch):
@@ -766,3 +795,101 @@ def test_the_check_at_the_end_wants_the_partition_exactly_as_planned(tmp_path, m
     with pytest.raises(InstallError, match="what it was to be shrunk to"):
         engine.finish()
     assert machine
+
+
+# --- an external disk next to what is on it, a size of the user's own -------------
+
+def exfat_with_free_space(mounts):
+    """A USB SSD: exFAT in front, 400 GB unallocated behind it."""
+    return inventory(windows_bitlocker_disk(), disk("sdb", 1863, "usb", [
+        part("sdb1", 1490, "exfat", MS_DATA, mountpoints=mounts or None)], hotplug=True))
+
+
+FREE_BEHIND_EXFAT = (3124758528, 3907029134, 400522550784)
+
+
+def _new_partitions_behind_sdb1(monkeypatch):
+    def find(disk_path, label):
+        return {"esp": "/dev/sdb2", "boot": "/dev/sdb3", "root": "/dev/sdb4"}[label.split("-")[1]]
+    monkeypatch.setattr(engine, "_find_by_label", find)
+
+
+def test_a_size_of_its_own_on_an_erased_disk_reaches_the_partition_table(tmp_path, monkeypatch):
+    FakeMachine(tmp_path, monkeypatch)
+    stdin = Stdin(monkeypatch)
+    engine.prepare(write_request(tmp_path, oboro_size=100 * GIB))
+    (argv, script), = [(a, s) for a, s in stdin.fed if a[:2] == ["sfdisk", "--wipe"]]
+    assert script.splitlines()[-1].startswith(f"size={100 * 1024 - 1024}MiB, type=4F68BCE3")
+
+
+def test_a_size_is_never_taken_for_a_partition_that_is_replaced(tmp_path, monkeypatch):
+    machine = FakeMachine(tmp_path, monkeypatch)
+    request = write_request(tmp_path, scenario="isolated-alongside", root_partition="/dev/sdb1",
+                            confirmed_erase_of=None, oboro_size=100 * GIB)
+    with pytest.raises(InstallError, match="used whole"):
+        engine.prepare(request)
+    assert machine.ran("blockdev", "--setro") == []
+
+
+@pytest.mark.parametrize("size", ["100", True, 1.5])
+def test_a_size_that_is_not_a_number_of_bytes_is_refused(tmp_path, monkeypatch, size):
+    machine = FakeMachine(tmp_path, monkeypatch)
+    with pytest.raises(InstallError, match="not a number of bytes"):
+        engine.prepare(write_request(tmp_path, oboro_size=size))
+    assert machine.ran("sfdisk", "--wipe") == []
+
+
+def test_an_external_disk_keeps_its_exfat_and_gets_part_of_the_free_space(tmp_path, monkeypatch):
+    machine = FakeMachine(tmp_path, monkeypatch, mounts=[USER_MOUNT], machine=exfat_with_free_space)
+    _new_partitions_behind_sdb1(monkeypatch)
+    monkeypatch.setattr(engine, "largest_free_region", lambda disk_path: FREE_BEHIND_EXFAT)
+    state = engine.prepare(write_request(tmp_path, scenario="isolated-alongside", confirmed_erase_of=None,
+                                         oboro_size=200 * GIB))
+    sgdisk, = [c for c in machine.commands if c[0] == "sgdisk"]
+    first = FREE_BEHIND_EXFAT[0]
+    esp_end = first + 1024 * 2048 - 1
+    assert f"--new=0:{first}:{esp_end}" in sgdisk
+    assert f"--new=0:{esp_end + 1}:{first + 200 * GIB // 512 - 1}" in sgdisk
+    assert machine.ran("sfdisk", "--wipe") == []
+    # The exFAT partition is write-protected, the firmware's variables are
+    # locked, and the desktop's mount is undone first.
+    assert "/dev/sdb1" in state["readonly_devices"]
+    assert state["lock_firmware_variables"] is True
+    assert machine.ran("umount", USER_MOUNT)[0] < machine.ran("blockdev", "--setro")[0]
+    assert machine.commands[machine.ran("mkfs.vfat")[0]][-1] == "/dev/sdb2"
+
+
+def _esp_holding(tmp_path, *files):
+    """What the ESP of the external disk holds once it is mounted to be checked."""
+    for name in files:
+        path = tmp_path / "state" / "esp-check" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x")
+
+
+def _external_with_esp(mounts):
+    return inventory(windows_bitlocker_disk(), disk("sdb", 465, "usb", [
+        part("sdb1", 0.25, "vfat", ESP), part("sdb2", 200, "ext4", LINUX),
+        part("sdb3", 264, "exfat", MS_DATA)], hotplug=True))
+
+
+def test_an_esp_whose_fallback_starts_another_system_is_never_overwritten(tmp_path, monkeypatch):
+    machine = FakeMachine(tmp_path, monkeypatch, machine=_external_with_esp)
+    _esp_holding(tmp_path, "EFI/BOOT/BOOTX64.EFI")
+    request = write_request(tmp_path, scenario="isolated-alongside", root_partition="/dev/sdb2",
+                            confirmed_erase_of=None)
+    with pytest.raises(InstallError, match="esp-fallback-taken"):
+        engine.prepare(request)
+    assert machine.ran("mount", "-o", "ro", "/dev/sdb1")
+    assert not any(c[0] in ("blockdev", "mkfs.btrfs", "mkfs.vfat", "wipefs", "sgdisk")
+                   for c in machine.commands)
+
+
+def test_an_esp_that_an_external_oboro_os_set_up_may_be_used_again(tmp_path, monkeypatch):
+    machine = FakeMachine(tmp_path, monkeypatch, machine=_external_with_esp)
+    _esp_holding(tmp_path, "EFI/BOOT/BOOTX64.EFI", engine.ENROL_FILE)
+    state = engine.prepare(write_request(tmp_path, scenario="isolated-alongside", root_partition="/dev/sdb2",
+                                         confirmed_erase_of=None))
+    assert state["root_device"] == "/dev/sdb2" and state["esp_device"] == "/dev/sdb1"
+    assert machine.ran("mkfs.vfat") == []                    # the ESP is kept, not formatted
+    assert "/dev/sdb3" in state["readonly_devices"] and "/dev/sdb2" not in state["readonly_devices"]

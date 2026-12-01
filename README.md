@@ -178,8 +178,20 @@ every partition that stays has a lock on it.
 Three ways of installing exist:
 
 - **External disk.** The system and its boot loader go on that disk only. It
-  also starts on other computers.
+  also starts on other computers. Either the whole disk is erased, or what is
+  on it is kept: the system goes into its unallocated space, or in place of a
+  partition the user picks (one left without a file system for it is marked
+  "Recommended"), and an exFAT partition for data beside it stays as it is.
+  Such a disk needs GPT and UEFI; it gets an EFI system partition of its own
+  where it has none. An EFI system partition that already starts another
+  system from `EFI/BOOT/BOOTX64.EFI` is never overwritten: the installation
+  stops before anything is written.
 - **Whole internal disk.**
+
+Erasing a disk, or using unallocated space, the system need not take all of
+it: a slider under the picture of the disk sets its size in whole GB (at
+least what an encrypted system needs), and the rest stays unallocated, for a
+partition of one's own later.
 - **Next to what is there**, in unallocated space of a disk, in place of a
   partition the user picks, or **by making room**: a Windows without
   BitLocker, or a Linux on ext2/3/4 or btrfs, that fills its disk is made
@@ -380,7 +392,11 @@ anything else.
     wants at least 8 characters for it, and three wrong passwords lock the
     account for ten minutes. That count is kept on the disk
     (`/var/lib/faillock`), so a restart does not clear it. Not offered
-    without Secure Boot, and not for an external disk. Not covered: whoever
+    without Secure Boot. Offered for an external disk since 0.5: the key
+    stays in the computer's TPM, so the disk alone, or in another computer,
+    asks for the password; where it was typed with Secure Boot on (and the
+    disk's key enrolled there), `oboro-tpm-seal` binds the disk to that
+    computer instead, and the first one asks once again. Not covered: whoever
     becomes root on the running system can read the computer's signing keys
     and the enrolment key, and so open the disk later; attacks on the
     hardware itself (the TPM's bus, the memory, the firmware); a TPM PIN is not
@@ -422,9 +438,14 @@ never changes a firmware setting or the firmware's own keys.
   eight-digit code; at the first start MokManager asks for it, once. Digits,
   because MokManager reads the keyboard as a US keyboard. The code is in no
   file and no log.
-- **An external disk** asks the firmware for nothing, as before: its key lies
-  at the top of its ESP and is enrolled from there by whichever computer with
-  Secure Boot starts it first.
+- **An external disk** (since 0.5): the computer that installs it is asked
+  to enrol its key in the same way, with a code, so that nobody has to look
+  for a file at the first start. shim's request is the one firmware variable
+  written: the firmware's variables are writable for that call only, and the
+  boot entries are checked afterwards. Any other computer with Secure Boot
+  enrols the key from the disk: it lies at the top of its ESP, whose label is
+  `OBORO_EXT` (an internal installation's is `OBORO_EFI`), so that MokManager's
+  list tells the two apart where a computer has both.
 - **What Windows sees.** The firmware's keys (PK, KEK, db, dbx) are not
   touched: shim's list is a variable of shim's own, which the firmware does
   not measure into what BitLocker seals its key to (PCR 7 and 11). Windows is
@@ -456,8 +477,11 @@ them out.
 3. **An external disk is installed in isolated mode.** Its boot loader goes to
    its own EFI system partition, in the removable-media path, and no boot entry
    is written to the computer's firmware. The firmware variables are mounted
-   read-only while installing. Unplug the disk and the computer is exactly
-   what it was.
+   read-only while installing, except for shim's request to enrol the disk's
+   key with Secure Boot on (see Secure Boot); the boot entries are compared
+   afterwards. Unplug the disk and the computer starts as it did. Installed
+   next to what is on it, the partitions it keeps are write-blocked like
+   those of an internal disk, and checked afterwards.
 4. **The boot loader never goes to an EFI system partition on another disk.**
 5. **A shared EFI system partition is never formatted, resized or deleted.**
    The installer adds its own directory. It does not touch `EFI/Microsoft` or
@@ -522,6 +546,7 @@ with a snapshot taken before:
 | External disk, with media formats and the current NVIDIA driver | every byte identical | boots on a VM with fresh firmware and no other disk |
 | Whole second disk, with the 580 series NVIDIA driver | every byte identical | boots through its firmware entry |
 | Next to Windows | partitions byte-identical, every existing ESP file identical, one new partition (two when encrypted), new files only under `EFI/oboro`, and when encrypted systemd-stub's random seed `/loader/random-seed` | boots through its firmware entry |
+| External disk keeping an exFAT partition (`external-free`: into part of its free space, `--size`; `external-replace`: in place of a partition without a file system) | every byte identical | the exFAT partition byte-identical and in place, only `oboro-` partitions added, the space not picked still free ([`verify-external-disk.py`](scripts/verify-external-disk.py)); boots on a VM with fresh firmware and no other disk |
 
 With `--secure-boot` the same tests run on firmware with Secure Boot on and
 Microsoft's keys enrolled, as PCs are sold, and with the steps a person takes
@@ -530,7 +555,9 @@ disk", [`vm-mokmanager.py`](scripts/vm-mokmanager.py) reads the firmware's
 screen from the serial port and presses the keys), the installation runs,
 and at the next start the installed system's key is enrolled with the code
 the installer showed. An isolated installation is then started on fresh
-firmware, which enrols the key from the disk. The installed system's
+firmware, which enrols the key from the disk (`OBORO_EXT`); `external-free`
+and `external-replace` start on the computer that installed them, with the
+code. The installed system's
 self-test checks that Secure Boot is still on, that PK, KEK, db and dbx are
 byte for byte what they were before, that its key is in shim's list, that
 the kernel that runs is signed with it, and that the NVIDIA module is
@@ -626,7 +653,9 @@ read the translations against the English messages, with room for remarks.
 Known limits:
 
 - Whole-disk and external installations need a disk of at least 20 GiB.
-  Installing next to what is there needs a GPT disk.
+  Installing next to what is there needs a GPT disk, on an external disk UEFI
+  as well. An exFAT or FAT partition is not made smaller to make room; the
+  installer does not make a data partition from the space left free either.
 - With Secure Boot on, the first start asks once to enrol a key in
   MokManager, for the ISO and again for an installed system. That is what
   starting a system not signed by Microsoft takes without switching Secure

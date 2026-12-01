@@ -40,8 +40,9 @@ def test_a_usb_disk_the_desktop_mounted_can_be_chosen_and_says_it_is_unmounted()
     ssd = inv.disk(USB)
     assert selectable(ssd)
     assert "unmounted before installing" in disk_summary(ssd)
-    choice, = choices_for(inv, USB, UEFI, 0)
-    assert choice.key == "isolated"
+    offered = choices_for(inv, USB, UEFI, 0)
+    assert keys(offered) == ["replace:/dev/sdb1", "isolated"]
+    choice = offered[-1]
     needed = {c.key for c in confirmations_for(inv, USB, choice)}
     assert needed == {"erase"}
     verdict = evaluate(inv, request_from_raw(build_request(USB, choice, needed), UEFI))
@@ -186,10 +187,15 @@ def test_a_windows_disk_still_gets_its_own_wording():
 def test_an_external_disk_with_an_esp_and_bitlocker_elsewhere_asks_for_the_recovery_key():
     inv = inventory(windows_bitlocker_disk(), disk("sdb", 465, "usb", [
         part("sdb1", 1, "vfat", ESP), part("sdb2", 464, "ext4", LINUX)], hotplug=True))
-    choice, = choices_for(inv, USB, UEFI, 0)
-    needed = {c.key for c in confirmations_for(inv, USB, choice)}
+    replace, erase = choices_for(inv, USB, UEFI, 0)
+    assert (replace.key, erase.key) == ("replace:/dev/sdb2", "isolated")
+    needed = {c.key for c in confirmations_for(inv, USB, erase)}
     assert needed == {"erase", "windows", "recovery-key"}
-    assert evaluate(inv, request_from_raw(build_request(USB, choice, needed), UEFI)).allowed
+    assert evaluate(inv, request_from_raw(build_request(USB, erase, needed), UEFI)).allowed
+    # Next to what is on it, the ESP Windows may start from is kept as it is.
+    needed = {c.key for c in confirmations_for(inv, USB, replace)}
+    assert needed == {"partition"}
+    assert evaluate(inv, request_from_raw(build_request(USB, replace, needed), UEFI)).allowed
 
 
 def test_free_space_is_offered_on_gpt_disks_only():
@@ -208,9 +214,10 @@ def test_replacing_a_partition_stays_possible_on_an_mbr_disk_with_an_esp():
     assert keys(choices_for(mbr, "/dev/sda", UEFI, 300 * GIB)) == ["replace:/dev/sda1", "whole-disk"]
 
 
-def test_an_external_disk_does_not_mention_its_table_type():
-    stick = inventory(disk("sdb", 64, "usb", [part("sdb1", 64, "vfat", "0xc")], hotplug=True, table="dos"))
-    assert "MBR" not in disk_summary(stick.disk("/dev/sdb"))
+def test_an_external_mbr_disk_can_only_be_erased_and_says_why():
+    stick = inventory(disk("sdb", 64, "usb", [part("sdb1", 40, "vfat", "0xc")], hotplug=True, table="dos"))
+    assert "MBR partition table" in disk_summary(stick.disk("/dev/sdb"))
+    assert keys(choices_for(stick, USB, UEFI, 24 * GIB)) == ["isolated"]
 
 
 def test_a_disk_too_small_for_the_system_is_greyed_out_with_the_reason():

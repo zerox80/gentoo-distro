@@ -216,6 +216,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get choiceIsolatedTitle => 'この外付けディスクを使う';
 
   @override
+  String get choiceIsolatedEraseTitle => 'この外付けディスクを消去して使う';
+
+  @override
   String get choiceIsolatedDetail =>
       'システムとブートローダーはこのディスクにだけ書き込まれます。このコンピューターの内蔵ディスクとファームウェアの設定は変更されず、このディスクは他のコンピューターでも起動します。';
 
@@ -239,6 +242,13 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get choiceUnknownContents => '内容不明';
+
+  @override
+  String get choiceExternalKept =>
+      'このディスク以外は何も変更されません。システムを起動するには、コンピューターの起動メニューでこのディスクを選びます。他のコンピューターでも同じように起動できます。';
+
+  @override
+  String get choiceExternalEsp => 'コンピューターの起動に使う小さな EFI システムパーティションもそこに作成されます。';
 
   @override
   String get choiceEraseTitle => 'ディスク全体を消去';
@@ -295,6 +305,10 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get tpmUnlockBody =>
       'セキュアブートがオンのままで起動に変化がない限り、システムはパスワードなしで起動します。ディスクを別のコンピューターに移したり、起動に変化があったりすると、再びパスワードを求めます。コンピューターを手にした人はログイン画面まで進めるため、アカウントには強いパスワードを設定してください。';
+
+  @override
+  String get tpmUnlockExternal =>
+      '外付けディスクの場合、この方法で開けるのは一度に 1 台のコンピューターだけです。別のコンピューターではパスワードを求められ、それ以降はそのコンピューターが代わりに開きます。';
 
   @override
   String get tpmUnlockAutologin => '自動ログインはオフのままです。';
@@ -362,6 +376,22 @@ class AppLocalizationsJa extends AppLocalizations {
   String shareSlider(String name, String distro) {
     return '$name と $distro の領域';
   }
+
+  @override
+  String sizeFree(String size) {
+    return '$size は空きのまま';
+  }
+
+  @override
+  String sizeSlider(String distro) {
+    return '$distro の領域';
+  }
+
+  @override
+  String get sizeUseAll => 'すべて使う';
+
+  @override
+  String get sizeHint => '残りは空いたままになり、後で自分のパーティションに使えます。';
 
   @override
   String confirmBackup(String partition) {
@@ -925,6 +955,16 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String secureBootIsolated(String file) {
     return 'セキュアブートが有効なコンピューターでは、このディスクは初回起動時に一度だけ鍵の登録を求めます: 「Verification failed」のあと Enter キーを押し、「Enroll key from disk」とディスクの最上位にあるファイル $file を選びます。';
+  }
+
+  @override
+  String secureBootElsewhere(String file) {
+    return 'セキュアブートが有効な別のコンピューターでは、このディスクは初回起動時に一度だけ鍵の登録を求めます: 「Verification failed」のあと Enter キーを押し、「Enroll key from disk」とディスクの最上位にあるファイル $file を選びます。';
+  }
+
+  @override
+  String secureBootVolume(String volume) {
+    return 'MokManager の一覧では $volume という名前の項目です。';
   }
 
   @override

@@ -13,7 +13,7 @@ from diskguard import MIN_TARGET_DISK_BYTES, Disk, Firmware, Inventory, Scenario
 from diskguard.inventory import Partition
 from diskguard.policy import SHRINKABLE_FILESYSTEMS
 
-from .layout import BOOT_SIZE_MIB, ESP_SIZE_MIB, MIN_ROOT_BYTES
+from .layout import BOOT_SIZE_MIB, ESP_SIZE_MIB, MIB, MIN_ROOT_BYTES, whole_disk_max
 from .shrink import GIB, Split
 
 
@@ -98,7 +98,7 @@ def disk_summary(disk: Disk) -> str:
         facts.append("contains data")
     else:
         facts.append("empty")
-    if disk.partitions and disk.table != "gpt" and not disk.is_external:
+    if disk.partitions and disk.table != "gpt":
         facts.append(f"{disk.table_label} partition table: its free space cannot be used")
     if disk.user_mounts:
         facts.append("mounted by the desktop, unmounted before installing")
@@ -141,19 +141,11 @@ def choices_for(inv: Inventory, disk_path: str, firmware: Firmware, free_bytes: 
     if disk is None or not selectable(disk):
         return []
 
+    uefi = firmware is Firmware.UEFI
     if disk.is_external:
-        return [Choice(
-            key="isolated",
-            scenario=Scenario.ISOLATED,
-            title="Use this external disk",
-            detail="The system and its boot loader go on this disk only. The disks "
-                   "inside this computer and its firmware settings are not changed, "
-                   "and the disk also starts on other computers.",
-            erases_disk=True,
-        )]
+        return _external_choices(disk, uefi, free_bytes)
 
     out: list[Choice] = []
-    uefi = firmware is Firmware.UEFI
     if disk.has_data and uefi and len(disk.esps) <= 1:
         needed = MIN_ROOT_BYTES + (0 if disk.esps else ESP_SIZE_MIB * 1024**2)
         # Free space is claimed with sgdisk, which only works on a GPT disk.
@@ -201,13 +193,77 @@ def choices_for(inv: Inventory, disk_path: str, firmware: Firmware, free_bytes: 
     return out
 
 
+def _external_choices(disk: Disk, uefi: bool, free_bytes: int) -> list[Choice]:
+    """An external disk is always installed isolated: nothing outside it is
+    written, and it starts from the firmware's boot menu. Next to what is on
+    it (UEFI and GPT: it starts through the removable media path of its ESP,
+    made where it has none), or erased as a whole."""
+    out: list[Choice] = []
+    if disk.has_data and uefi and len(disk.esps) <= 1 and disk.table == "gpt":
+        esp_bytes = 0 if disk.esps else ESP_SIZE_MIB * 1024**2
+        if free_bytes >= MIN_ROOT_BYTES + esp_bytes:
+            out.append(Choice(
+                key="free-space",
+                scenario=Scenario.ISOLATED_ALONGSIDE,
+                title="Install next to what is on this disk",
+                detail=f"Uses the {human_size(free_bytes)} of unallocated space on this external "
+                       "disk. Every partition on it is kept, and the disks inside this computer "
+                       "and its firmware settings are not changed.",
+            ))
+        for part in disk.partitions:
+            if part.is_protected or part.is_in_use or part.size < MIN_ROOT_BYTES + esp_bytes:
+                continue
+            out.append(Choice(
+                key=f"replace:{part.path}",
+                scenario=Scenario.ISOLATED_ALONGSIDE,
+                title=f"Replace {part.path}",
+                detail=f"{part.fstype or 'unknown contents'}, {human_size(part.size)}. This "
+                       "partition is erased; every other partition on the disk is kept."
+                       + ("" if disk.esps else " A small EFI system partition is made in its place too."),
+                root_partition=part.path,
+            ))
+    out.append(Choice(
+        key="isolated",
+        scenario=Scenario.ISOLATED,
+        title="Use this external disk",
+        detail="The system and its boot loader go on this disk only. The disks "
+               "inside this computer and its firmware settings are not changed, "
+               "and the disk also starts on other computers.",
+        erases_disk=True,
+    ))
+    return out
+
+
+def size_range(disk: Disk, choice: Choice, firmware: Firmware, free_bytes: int,
+               encryptable: bool) -> tuple[int, int] | None:
+    """How much of the disk, or of its free space, the new system may take in
+    all (its own ESP, /boot, the root), as (smallest, largest) in bytes; None
+    for a choice that has no size to pick (a partition replaced is used as it
+    is, making room has a share of its own). The largest is what the choice
+    takes when nothing is picked. The smallest leaves room for the /boot of an
+    encrypted system wherever one can be had, so that encryption, which is
+    picked later, always fits."""
+    boot = BOOT_SIZE_MIB * MIB if encryptable else 0
+    if choice.erases_disk:
+        first = ESP_SIZE_MIB * MIB if firmware is Firmware.UEFI else MIB
+        smallest, largest = MIN_ROOT_BYTES + boot + first, whole_disk_max(disk.size)
+    elif choice.key == "free-space":
+        # The region's start may lie before its first MiB boundary.
+        smallest = MIN_ROOT_BYTES + boot + (0 if disk.esps else ESP_SIZE_MIB * MIB)
+        largest = max(0, free_bytes // MIB * MIB - MIB)
+    else:
+        return None
+    return (smallest, largest) if smallest < largest else None
+
+
 def recommended(disk: Disk, offered: list[Choice], free_bytes: int) -> str | None:
     """The choice the window marks as recommended, if any. Never one that
     erases data: next to what is there, with free space where there is
     enough of it (nothing is changed), else by making room where that gives
-    the new system more. An empty or external disk is simply used."""
+    the new system more, else in a partition that holds no file system at
+    all (one made for it beforehand). An empty disk is simply used."""
     keys = {c.key for c in offered}
-    if "isolated" in keys:
+    if "isolated" in keys and not disk.has_data:
         return "isolated"
     if not disk.has_data:
         return "whole-disk" if "whole-disk" in keys else None
@@ -217,7 +273,11 @@ def recommended(disk: Disk, offered: list[Choice], free_bytes: int) -> str | Non
         return "free-space"
     if best is not None:
         return best.key
-    return "free-space" if "free-space" in keys else None
+    if "free-space" in keys:
+        return "free-space"
+    sizes = {p.path: p.size for p in disk.partitions if not p.fstype}
+    blank = [c for c in offered if c.root_partition in sizes]
+    return max(blank, key=lambda c: sizes[c.root_partition]).key if blank else None
 
 
 def can_encrypt(inv: Inventory, disk_path: str, choice: Choice, free_bytes: int) -> bool:
@@ -233,8 +293,10 @@ def can_encrypt(inv: Inventory, disk_path: str, choice: Choice, free_bytes: int)
         return choice.split.oboro_max >= choice.split.oboro_min + boot
     if choice.root_partition:
         part = inv.partition(choice.root_partition)
-        # The partition is replaced by two, which needs a GPT table.
-        return bool(part) and part.size >= MIN_ROOT_BYTES + boot and disk.table == "gpt"
+        # The partition is replaced by two (three on an external disk without
+        # an ESP), which needs a GPT table.
+        esp = 0 if disk.esps else ESP_SIZE_MIB * 1024**2
+        return bool(part) and part.size >= MIN_ROOT_BYTES + boot + esp and disk.table == "gpt"
     needed = MIN_ROOT_BYTES + boot + (0 if disk.esps else ESP_SIZE_MIB * 1024**2)
     return free_bytes >= needed
 
@@ -261,7 +323,7 @@ def confirmations_for(inv: Inventory, disk_path: str, choice: Choice) -> list[Co
         # Shrinking keeps every file, and is still what nobody should do
         # without a copy of what matters.
         needed.append(Confirmation("backup", f"My important files on {choice.shrink_partition} are backed up"))
-    if inv.has_bitlocker and (choice.scenario is not Scenario.ISOLATED or boot_files_at_risk):
+    if inv.has_bitlocker and (not choice.scenario.isolated or boot_files_at_risk):
         needed.append(Confirmation(
             "recovery-key", "I have the BitLocker recovery key for Windows at hand"))
     return needed
@@ -297,10 +359,10 @@ def untouched_items(inv: Inventory, disk_path: str, choice: Choice) -> list[dict
         if disk.path == disk_path or disk.is_in_use:
             continue
         items.append({"kind": "disk", "disk": disk.path})
-    if choice.scenario is Scenario.ISOLATED:
+    if choice.scenario.isolated:
         items.append({"kind": "firmware"})
     target = inv.disk(disk_path)
-    if choice.scenario is Scenario.ALONGSIDE and target:
+    if choice.scenario.keeps_partitions and target:
         kept = [p.path for p in target.partitions if p.path != choice.root_partition]
         if kept:
             items.append({"kind": "partitions", "partitions": kept})
@@ -314,10 +376,10 @@ def untouched(inv: Inventory, disk_path: str, choice: Choice) -> list[str]:
         if disk.path == disk_path or disk.is_in_use:
             continue
         lines.append(f"{disk_name(disk)}: write-protected during the installation")
-    if choice.scenario is Scenario.ISOLATED:
+    if choice.scenario.isolated:
         lines.append("This computer's firmware boot entries: not changed")
     target = inv.disk(disk_path)
-    if choice.scenario is Scenario.ALONGSIDE and target:
+    if choice.scenario.keeps_partitions and target:
         kept = [p.path for p in target.partitions if p.path != choice.root_partition]
         if kept:
             lines.append("Kept on this disk: " + ", ".join(kept))

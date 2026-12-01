@@ -46,8 +46,8 @@ class BootloaderPlan:
     # UEFI: where shim and GRUB go, relative to the ESP.
     loader_directory: str = ""
     # Ask shim to enrol this machine's key at the next start (mokutil
-    # --import). Only with Secure Boot on, and never in isolated mode: the
-    # request is a firmware variable.
+    # --import). Only with Secure Boot on. In isolated mode too: shim's
+    # request is then the one firmware variable written.
     enrol_key: bool = False
 
 
@@ -84,7 +84,7 @@ def plan_grub_install(
     if req.firmware is Firmware.BIOS:
         if uki:
             raise SafetyViolation("unified kernel images need UEFI")
-        if req.scenario is Scenario.ALONGSIDE and target.has_windows:
+        if req.scenario.keeps_partitions and target.has_windows:
             raise SafetyViolation("BIOS boot code would overwrite the Windows MBR")
         return BootloaderPlan(
             argv=(
@@ -110,20 +110,24 @@ def plan_grub_install(
     argv = [SECUREBOOT_TOOL, "install", f"--esp={esp_mountpoint}"]
     if uki:
         argv.append("--uki")
-    if req.scenario is Scenario.ISOLATED:
+    if req.scenario.isolated:
         # The disk carries its own ESP. The fallback path makes it bootable on
         # any machine from the firmware boot menu, and no boot entry is stored
-        # in this computer's firmware. Nor is a key enrolment requested: the
-        # key is enrolled from the disk itself at its first start with Secure
-        # Boot on (it lies on the ESP for that).
+        # in this computer's firmware. With Secure Boot on, this computer is
+        # asked to enrol the key at its next start, as for an internal disk:
+        # shim's request is the one variable written. Any other computer
+        # enrols it from the disk itself (it lies at the top of its ESP).
         argv.append("--removable")
         notes.append("boot from the firmware boot menu; no boot entry is created")
+        if secure_boot:
+            notes.append("the key of this machine is enrolled at the next start")
         return BootloaderPlan(
             argv=tuple(argv),
             writes_firmware_entry=False,
             probe_other_systems=probe,
             notes=tuple(notes),
             loader_directory="EFI/BOOT",
+            enrol_key=secure_boot,
         )
 
     # Own directory on the ESP, own firmware entry. The fallback loader and

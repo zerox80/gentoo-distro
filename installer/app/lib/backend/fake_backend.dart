@@ -112,6 +112,12 @@ class FakeBackend implements Backend {
         warnings.add({'code': 'bitlocker-no-chainload', 'detail': ''});
       }
     }
+    // An external disk that holds data is erased only once that is confirmed.
+    final target = ScanResult.fromJson(_read(scanFile)).disk('${request['target_disk']}');
+    if (!internal && target != null && target.hasData && request['scenario'] == 'isolated' &&
+        request['confirmed_erase_of'] != target.path) {
+      blockers.add({'code': 'erase-not-confirmed', 'detail': ''});
+    }
     return Verdict.fromJson({'allowed': blockers.isEmpty, 'blockers': blockers, 'warnings': warnings});
   }
 
@@ -141,7 +147,7 @@ class FakeBackend implements Backend {
     installedPassword = password;
     installedPassphrase = passphrase;
     unawaited(_play(request['extras'] is List && (request['extras'] as List).isNotEmpty,
-        isolated: request['scenario'] == 'isolated'));
+        isolated: const {'isolated', 'isolated-alongside'}.contains(request['scenario'])));
   }
 
   Future<void> _play(bool extras, {bool isolated = false}) async {
@@ -169,9 +175,13 @@ class FakeBackend implements Backend {
       'ok': true,
       'secure_boot': {
         'enabled': secureBoot,
-        'enrolment': isolated ? 'from-disk' : (secureBoot ? 'queued' : 'none'),
-        if (secureBoot && !isolated) 'code': enrolCode,
+        // As the engine: with Secure Boot on, this computer is asked for the
+        // key, an external disk's too; without, an external disk has it on
+        // its ESP for whichever computer it meets.
+        'enrolment': secureBoot ? 'queued' : (isolated ? 'from-disk' : 'none'),
+        if (secureBoot) 'code': enrolCode,
         'key_file': isolated ? 'ENROLL_THIS_KEY_IN_MOKMANAGER.cer' : 'EFI/oboro/ENROLL_THIS_KEY_IN_MOKMANAGER.cer',
+        'volume': isolated ? 'OBORO_EXT' : 'OBORO_EFI',
       },
     }));
   }
