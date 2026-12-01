@@ -26,6 +26,10 @@ from pathlib import Path
 SECTOR = 512
 ESP_TYPE = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B"
 OUR_ESP_DIRECTORY = "/efi/oboro/"
+# systemd-stub, which starts an encrypted system's signed kernel images, keeps
+# a 32-byte random seed in \loader on the ESP of the disk it starts from, at
+# every start; there is no switch for it. Windows does not read it.
+STUB_RANDOM_SEED = "/loader/random-seed"
 
 
 BLOCK = 1024 * 1024
@@ -124,7 +128,7 @@ def compare(before: dict, after: dict, mode: str) -> list[str]:
                 if new["files"].get(path) != digest:
                     problems.append(f"ESP file {path} was changed or removed")
             for path in sorted(set(new["files"]) - set(old["files"])):
-                if not path.lower().startswith(OUR_ESP_DIRECTORY):
+                if not path.lower().startswith(OUR_ESP_DIRECTORY) and path.lower() != STUB_RANDOM_SEED:
                     problems.append(f"ESP file {path} was added outside {OUR_ESP_DIRECTORY}")
         elif old["sha256"] != new["sha256"]:
             problems.append(f"partition {old['index']} ({old['name']}) has different contents")

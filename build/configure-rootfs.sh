@@ -41,12 +41,10 @@ systemctl enable gdm.service NetworkManager.service systemd-resolved.service blu
     oboro-updater-check.timer oboro-updater-resume.service oboro-updater-boot.service \
     oboro-tpm-seal.service
 systemctl set-default graphical.target
-# Started from a signed kernel image, systemd would write a random seed for
-# the boot loader to /loader on the EFI system partition, and a token into the
-# firmware's variables. Next to Windows that partition is Windows' own, where
-# Oboro OS keeps to EFI/oboro; on an external disk the variable would go into
-# whichever computer it is started on. The kernel gathers its randomness
-# without it.
+# Started from a signed kernel image, systemd-boot-random-seed would write a
+# token into the firmware's variables (LoaderSystemToken): on an external disk
+# into whichever computer it is started on. systemd-stub keeps its random seed
+# in /loader on the ESP without it.
 systemctl mask systemd-boot-random-seed.service
 # For every user: keeps the programs in compatibility environments up to date.
 systemctl --global enable oboro-pkg-update.timer

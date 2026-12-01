@@ -276,11 +276,12 @@ print(next((s.get_data()[:s.Misc_VirtualSize].rstrip(b"\0\n").decode() for s in 
     else
         check "images not from /boot" fail "image for the planted kernel: $made; the running kernel's initramfs $before -> $after; restore point image for ${restore_uname:-nothing} ($restore_kernel); refresh said: $refreshed"
     fi
-    # systemd-stub's random seed would go to /loader on the ESP, outside
-    # EFI/oboro (Windows' ESP next to Windows).
+    # systemd-stub keeps its random seed in /loader on the ESP by itself;
+    # systemd-boot-random-seed would also write a token into the firmware's
+    # variables, and stays off.
     seed_unit=$(systemctl is-enabled systemd-boot-random-seed.service 2>/dev/null)
-    check "nothing written to the ESP" "$([ "$seed_unit" = masked ] && [ ! -e /boot/efi/loader/random-seed ] && echo ok || echo fail)" \
-        "systemd-boot-random-seed is ${seed_unit:-unknown}; /loader/random-seed on the ESP $([ -e /boot/efi/loader/random-seed ] && echo exists || echo "is not there")"
+    check "no seed token in the firmware" "$([ "$seed_unit" = masked ] && echo ok || echo fail)" \
+        "systemd-boot-random-seed is ${seed_unit:-unknown}; /loader/random-seed on the ESP $([ -e /boot/efi/loader/random-seed ] && echo "exists (systemd-stub's)" || echo "is not there")"
     store_mode=$(stat -c %a /var/lib/oboro-uki 2>/dev/null)
     check "initramfs kept inside" "$([ "$store_mode" = 700 ] && ls /var/lib/oboro-uki/initramfs-"$(uname -r)".img >/dev/null 2>&1 && echo ok || echo fail)" \
         "/var/lib/oboro-uki is ${store_mode:-missing}, and holds $(ls /var/lib/oboro-uki 2>/dev/null | xargs)"

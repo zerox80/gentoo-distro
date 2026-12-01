@@ -455,7 +455,11 @@ them out.
 4. **The boot loader never goes to an EFI system partition on another disk.**
 5. **A shared EFI system partition is never formatted, resized or deleted.**
    The installer adds its own directory. It does not touch `EFI/Microsoft` or
-   the fallback loader `EFI/BOOT/BOOTX64.EFI`. The partition's files and the
+   the fallback loader `EFI/BOOT/BOOTX64.EFI`. The one other file there is
+   systemd-stub's: an encrypted system's signed kernel images keep a 32-byte
+   random seed in `/loader/random-seed` on the ESP of their disk, as systemd
+   does everywhere (no switch turns it off); Windows does not read it. The
+   partition's files and the
    partition tables of the disks (the target's must be readable) are backed up
    before the first write, each run into a directory of its own, and kept in
    `/var/lib/oboro-installer/backup` of the installed system. After a failed
@@ -511,7 +515,7 @@ with a snapshot taken before:
 | --- | --- | --- |
 | External disk, with media formats and the current NVIDIA driver | every byte identical | boots on a VM with fresh firmware and no other disk |
 | Whole second disk, with the 580 series NVIDIA driver | every byte identical | boots through its firmware entry |
-| Next to Windows | partitions byte-identical, every existing ESP file identical, one new partition, new files only under `EFI/oboro` | boots through its firmware entry |
+| Next to Windows | partitions byte-identical, every existing ESP file identical, one new partition (two when encrypted), new files only under `EFI/oboro`, and when encrypted systemd-stub's random seed `/loader/random-seed` | boots through its firmware entry |
 
 With `--secure-boot` the same tests run on firmware with Secure Boot on and
 Microsoft's keys enrolled, as PCs are sold, and with the steps a person takes
