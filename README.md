@@ -385,7 +385,7 @@ anything else.
   - **Installed with 0.21 or earlier?** The tools that make the images are
     part of the installed system, not of a package, so updates do not bring
     these changes. An installation that the TPM opens should be made anew
-    with 0.22.
+    with 0.3.
 
 ### Secure Boot
 
