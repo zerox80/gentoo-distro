@@ -41,6 +41,11 @@ systemctl enable gdm.service NetworkManager.service systemd-resolved.service blu
     oboro-updater-check.timer oboro-updater-resume.service oboro-updater-boot.service \
     oboro-tpm-seal.service
 systemctl set-default graphical.target
+# Started from a signed kernel image, systemd-boot-random-seed would write a
+# token into the firmware's variables (LoaderSystemToken): on an external disk
+# into whichever computer it is started on. systemd-stub keeps its random seed
+# in /loader on the ESP without it.
+systemctl mask systemd-boot-random-seed.service
 # For every user: keeps the programs in compatibility environments up to date.
 systemctl --global enable oboro-pkg-update.timer
 # For every user: the sound server. PipeWire, its PulseAudio side and

@@ -171,7 +171,7 @@ if [ "$mode" = env ]; then
 
     # --- 3. a second package in the same environment ----------------------------
     utool env-install "$downloads/hello_2.10-3_amd64.deb" > "$work/i.json" 2>&1; check "hello installed beside it" $? "$(tail -n1 "$work/i.json" | cut -c1-160)"
-    [ "$(in_session hello 2>/dev/null)" = "Hello, world!" ]; check "it runs too" $? "hello says: $(in_session hello 2>&1 | tail -n1 | head -c 60)"
+    [ "$(in_session env LC_ALL=C hello 2>/dev/null)" = "Hello, world!" ]; check "it runs too" $? "hello says: $(in_session hello 2>&1 | tail -n1 | head -c 60)"
     [ "$(records)" = "['hello in Ubuntu 24.04', 'xterm in Ubuntu 24.04']" ]; check "both are listed" $? "$(records)"
 
     # --- 4. the daily update, started the way the timer starts it ---------------
@@ -204,7 +204,7 @@ if [ "$mode" = env ]; then
     box $new && ! box $old; check "the old environment is gone" $? "$(as_user podman ps --all --format '{{.Names}}' | xargs)"
     [ "$(record deb xterm 'd["container"]')" = $new ] && grep -q "run-in $new xterm" "$entry" && grep -q " $new " "$user_home/.local/bin/xterm"
     check "menu entry and command lead to the new one" $? "$(grep -m1 '^Exec=' "$entry" 2>&1)"
-    in_session xterm -version 2>/dev/null | grep -q 'XTerm(' && [ "$(in_session hello 2>/dev/null)" = "Hello, world!" ]
+    in_session xterm -version 2>/dev/null | grep -q 'XTerm(' && [ "$(in_session env LC_ALL=C hello 2>/dev/null)" = "Hello, world!" ]
     check "both programs run from there" $? "$(in_session xterm -version 2>&1 | tail -n1 | cut -c1-40), hello says: $(in_session hello 2>&1 | tail -n1 | head -c 40)"
     inside $new sh -c '. /etc/os-release; echo "$PRETTY_NAME"' > "$work/os.txt"
     grep -q '26\.04' "$work/os.txt"; check "and it really is the newer Ubuntu" $? "$(cat "$work/os.txt")"
@@ -244,7 +244,7 @@ fi
 tool analyze "$work/hello.deb" > "$work/a.json"
 [ "$(field "$work/a.json" 'd["installable"]')" = True ]; check "Debian hello can be installed" $? "$(field "$work/a.json" '"%s %s, %d files, problems %s" % (d["name"], d["version"], d["files"], d["problems"])')"
 tool install "$work/hello.deb" > "$work/i.json" 2>&1; check "Debian hello installed" $? "$(tail -n1 "$work/i.json" | cut -c1-200)"
-[ "$(hello 2>&1)" = "Hello, world!" ]; check "it runs" $? "hello says: $(hello 2>&1 | head -c 60)"
+[ "$(LC_ALL=C hello 2>&1)" = "Hello, world!" ]; check "it runs" $? "hello says: $(hello 2>&1 | head -c 60)"
 [ "$(owner /usr/bin/hello)" = "foreign-pkg/hello" ]; check "Portage knows whose file it is" $? "/usr/bin/hello belongs to $(owner /usr/bin/hello)"
 [ "$(tool list | field /dev/stdin '[p["name"] + "-" + p["version"] for p in d]')" = "['hello-2.10']" ]
 check "listed as installed" $? "$(tool list | tr -d '\n ' | cut -c1-120)"

@@ -12,12 +12,19 @@
 # module it needs built in (with Secure Boot on it may load no more from
 # disk), and every kernel.
 #
-# Unified kernel images (--uki, for a system the TPM opens). The kernel, its
+# Unified kernel images (--uki, for an encrypted system). The kernel, its
 # initramfs and its command line are then one file, a UKI, signed as a whole
 # and with a signature for the value it gives PCR 11 while its initramfs runs
-# (systemd-stub measures it; tpm-seal binds the disk to that signature). The
-# initramfs and the command line can no longer be changed on the unencrypted
-# /boot, and nothing else may start with this computer's key:
+# (systemd-stub measures it; on a system the TPM opens, tpm-seal binds the
+# disk to that signature). The initramfs and the command line can no longer be
+# changed on the unencrypted /boot, and nothing else may start with this
+# computer's key:
+#   - a UKI is made only from what is inside the encrypted system: the kernel
+#     its package installed (/lib/modules/VERSION/vmlinuz) and an initramfs
+#     kept in /var/lib/oboro-uki, made there by dracut or handed over by
+#     kernel-install as it made it. Never from /boot: whoever has the
+#     switched-off computer can put a kernel or an initramfs of theirs there,
+#     and the next update would sign it;
 #   - GRUB is built without its "linux" command: it starts a UKI with
 #     "chainloader", which hands it no initramfs of its own;
 #   - a bare kernel is never signed, and the one inside a UKI neither (shim
@@ -32,26 +39,30 @@
 #       no firmware variable: the boot entry and the enrolment request are the
 #       installer's (oboro_installer.engine). With --uki: unified kernel images
 #       from then on, made with the command line in /etc/kernel/cmdline.
-#   secureboot kernel-added VERSION / kernel-removed VERSION
+#   secureboot kernel-added VERSION [INITRAMFS] / kernel-removed VERSION
 #       for the kernel-install plugin 91-oboro-secureboot.install: sign
-#       /boot/kernel-VERSION, or make its UKI; forget the UKI of a kernel that
-#       is gone.
+#       /boot/kernel-VERSION, or make its UKI (with INITRAMFS, the one
+#       kernel-install just made, else one made here); forget the UKI of a
+#       kernel that is gone.
 #   secureboot sign-kernel FILE
 #       sign a kernel image with this computer's key, unless it already is (on
-#       a system with UKIs: make the kernel's UKI instead).
+#       a system with UKIs: make the UKI of the kernel version FILE names).
 #   secureboot sign-modules
 #       sign the kernel modules that did not come with the kernel (the NVIDIA
 #       driver's): with Secure Boot on, the kernel loads no unsigned module.
-#   secureboot refresh
-#       after an update: sign every kernel in /boot or make its UKI anew, and
-#       put a new GRUB or shim on the ESP when their packages have changed.
+#   secureboot refresh [--all]
+#       after an update: sign every kernel in /boot, or make the UKI of every
+#       installed kernel anew where what it is made from has changed (with
+#       --all: every one), and put a new GRUB or shim on the ESP when their
+#       packages have changed.
 #   secureboot restore-uki NAME SUBVOLUME
 #       a UKI for the restore point NAME, under /boot/oboro-restore/NAME: the
-#       newest kernel, started with the root in SUBVOLUME. Prints its path.
+#       newest installed kernel, started with the root in SUBVOLUME. Prints
+#       its path.
 #   secureboot unpack-uki FILE
-#       put the kernel and initramfs of a UKI back into /boot as
-#       kernel-VERSION and initramfs-VERSION.img (keeping a restore point).
-#       Prints VERSION.
+#       keep the initramfs of a UKI signed with this computer's key in
+#       /var/lib/oboro-uki, unless one is kept for its kernel already (keeping
+#       a restore point). Prints VERSION.
 #   secureboot status
 #       what is set up, in key=value lines.
 set -euo pipefail
@@ -78,6 +89,9 @@ stub=/usr/lib/systemd/boot/efi/linuxx64.efi.stub
 cmdline_file=/etc/kernel/cmdline
 uki_dir=/boot/oboro-uki
 restore_dir=/boot/oboro-restore
+# The initramfs of every installed kernel, inside the encrypted system, for
+# its UKIs. Readable by root only, like the one dracut leaves in /boot.
+store=/var/lib/oboro-uki
 # The name MokManager's file browser shows when the key is enrolled from disk.
 enrol_name=ENROLL_THIS_KEY_IN_MOKMANAGER.cer
 # GRUB commands that start a kernel with whatever initramfs and command line
@@ -305,20 +319,63 @@ check_uki() { # <uki> <command line> <work dir>: what it must be before GRUB may
     fi
 }
 
+valid_version() { # <kernel version>: a name that is safe in a path
+    case "$1" in ''|.*|*/*|*[[:space:]]*) return 1 ;; esac
+}
+
+kernel_image() { # <kernel version>: the kernel its package installed, inside the system
+    local image
+    valid_version "$1" || return 1
+    image=$(readlink -f "/lib/modules/$1/vmlinuz" 2>/dev/null) || return 1
+    [ -f "$image" ] || return 1
+    # /boot is not encrypted: nothing there is taken into an image.
+    case "$image" in /boot/*) return 1 ;; esac
+    echo "$image"
+}
+
+installed_kernels() { # the versions with an installed kernel, oldest first
+    local dir kver
+    for dir in /lib/modules/*/; do
+        kver=${dir%/}
+        kver=${kver##*/}
+        # A directory left with modules of a kernel that is gone has no vmlinuz.
+        if kernel_image "$kver" >/dev/null; then echo "$kver"; fi
+    done | sort -V
+}
+
+keep_initramfs() { # <kernel version> <file>: the initramfs to make this kernel's UKIs with
+    install -d -m 0700 "$store"
+    install -m 0600 "$2" "$store/initramfs-$1.img.new" ||
+        { rm -f "$store/initramfs-$1.img.new"; die "the initramfs for $1 could not be kept"; }
+    mv -f "$store/initramfs-$1.img.new" "$store/initramfs-$1.img"
+}
+
+stored_initramfs() { # <kernel version>: the kept initramfs, made by dracut if there is none
+    local kver=$1 file=$store/initramfs-$1.img
+    if [ ! -s "$file" ]; then
+        install -d -m 0700 "$store"
+        rm -f "$file.new"
+        dracut --force --kver "$kver" "$file.new" >&2 ||
+            { rm -f "$file.new"; die "the initramfs for $kver could not be made"; }
+        chmod 0600 "$file.new"
+        mv -f "$file.new" "$file"
+    fi
+    echo "$file"
+}
+
 build_uki() { # <kernel version> <command line> <output>
-    local kver=$1 cmdline=$2 out=$3 kernel=/boot/kernel-$1 initrd=/boot/initramfs-$1.img work ucode
-    [ -f "$kernel" ] || die "there is no $kernel"
-    [ -f "$initrd" ] || die "there is no $initrd"
+    local kver=$1 cmdline=$2 out=$3 image initrd work
+    image=$(kernel_image "$kver") || die "kernel $kver is not installed (/lib/modules/$kver/vmlinuz)"
+    initrd=$(stored_initramfs "$kver")
     [ -n "$cmdline" ] || die "no command line for $out"
     [ -f "$stub" ] || die "systemd-stub is not installed ($stub)"
-    unsign "$kernel"
     # On the disk, not in memory: a UKI is the size of its initramfs.
     work=$(mktemp -d /var/tmp/oboro-uki.XXXXXX)
-    # Both vendors' early microcode, as GRUB loaded it before the initramfs.
-    for ucode in /boot/amd-uc.img /boot/intel-uc.img; do
-        [ -f "$ucode" ] && cat "$ucode" >> "$work/ucode.img"
-    done
-    local args=(build "--linux=$kernel" "--initrd=$initrd" "--cmdline=$cmdline" "--uname=$kver"
+    # A copy, so that the package's own file stays as it was; unsigned (see
+    # below). Early microcode for both vendors is in dracut's initramfs.
+    cp "$image" "$work/linux" && unsign "$work/linux" ||
+        { rm -rf "$work"; die "the kernel $kver could not be copied"; }
+    local args=(build "--linux=$work/linux" "--initrd=$initrd" "--cmdline=$cmdline" "--uname=$kver"
                 "--os-release=@/etc/os-release" "--stub=$stub"
                 # Signed as a whole; the kernel inside stays unsigned, or it
                 # could be cut out and started with a command line of anyone's.
@@ -332,7 +389,6 @@ build_uki() { # <kernel version> <command line> <output>
                 "--pcr-private-key=$pcr_sys_key" "--pcr-public-key=$pcr_sys_pub" "--phases=$all_phases"
                 "--pcrpkey=$pcr_sys_pub" --pcr-banks=sha256
                 "--output=$work/uki.efi")
-    [ ! -s "$work/ucode.img" ] || args+=("--microcode=$work/ucode.img")
     if ! ukify "${args[@]}" >"$work/ukify.log" 2>&1; then
         cat "$work/ukify.log" >&2
         rm -rf "$work"
@@ -355,31 +411,41 @@ build_uki() { # <kernel version> <command line> <output>
 uki_current() { # <uki> <kernel version> <command line>: made from what is there now
     local uki=$1 file
     [ -f "$uki" ] || return 1
-    for file in "/boot/kernel-$2" "/boot/initramfs-$2.img" /boot/amd-uc.img /boot/intel-uc.img \
+    [ -s "$store/initramfs-$2.img" ] || return 1
+    for file in "$(kernel_image "$2")" "$store/initramfs-$2.img" \
                 /etc/os-release "$crt" "$pcr_pub" "$pcr_sys_pub" "$stub"; do
+        [ -n "$file" ] || return 1
         [ ! -e "$file" ] || [ "$uki" -nt "$file" ] || return 1
     done
     [ "$(uki_cmdline "$uki")" = "$3" ]
 }
 
-refresh_ukis() {
-    local cmdline kernel kver uki
+refresh_ukis() { # [all]: every image anew, whatever its age
+    local cmdline kernel kver uki file all=${1:-}
     cmdline=$(kernel_cmdline)
     install -d -m 0755 "$uki_dir"
-    for kernel in /boot/kernel-*; do
-        [ -f "$kernel" ] || continue
-        # Not one bare kernel signed, not even an old one.
-        unsign "$kernel"
-        case "$kernel" in *.old) continue ;; esac
-        kver=${kernel#/boot/kernel-}
-        uki=$uki_dir/oboro-$kver.efi
-        uki_current "$uki" "$kver" "$cmdline" || build_uki "$kver" "$cmdline" "$uki"
+    # Not one bare kernel in /boot signed, not even an old one.
+    for kernel in /boot/kernel-* /boot/vmlinuz-*; do
+        [ -f "$kernel" ] && unsign "$kernel"
     done
+    for kver in $(installed_kernels); do
+        uki=$uki_dir/oboro-$kver.efi
+        if [ -n "$all" ] || ! uki_current "$uki" "$kver" "$cmdline"; then
+            build_uki "$kver" "$cmdline" "$uki"
+        fi
+    done
+    # Images and kept initramfs of kernels that are no longer installed.
     for uki in "$uki_dir"/oboro-*.efi; do
         [ -f "$uki" ] || continue
         kver=${uki##*/oboro-}
         kver=${kver%.efi}
-        [ -f "/boot/kernel-$kver" ] || rm -f "$uki"
+        kernel_image "$kver" >/dev/null || rm -f "$uki"
+    done
+    for file in "$store"/initramfs-*.img; do
+        [ -f "$file" ] || continue
+        kver=${file##*/initramfs-}
+        kver=${kver%.img}
+        kernel_image "$kver" >/dev/null || rm -f "$file"
     done
     # Restore points made before the system had UKIs kept bare kernels.
     for kernel in "$restore_dir"/*/kernel-* "$restore_dir"/*/vmlinuz-*; do
@@ -400,10 +466,10 @@ grub_entries_for_ukis_only() {
 }
 
 newest_kernel() {
-    local kernel
-    kernel=$(find /boot -maxdepth 1 -name 'kernel-*' ! -name '*.old' -type f | sort -V | tail -n1)
-    [ -n "$kernel" ] || return 1
-    echo "${kernel#/boot/kernel-}"
+    local kver
+    kver=$(installed_kernels | tail -n1)
+    [ -n "$kver" ] || return 1
+    echo "$kver"
 }
 
 restore_uki() { # <name> <subvolume>
@@ -411,7 +477,7 @@ restore_uki() { # <name> <subvolume>
     case "$name" in ''|.*|*/*) die "$name is not a restore point's name" ;; esac
     [ -n "$subvol" ] || die "restore-uki needs the subvolume"
     load_conf && uki_mode || die "this system does not start from unified kernel images"
-    kver=$(newest_kernel) || die "there is no kernel in /boot"
+    kver=$(newest_kernel) || die "there is no installed kernel"
     cmdline=$(kernel_cmdline | with_root_subvolume "$subvol")
     out=$restore_dir/$name/oboro-$kver.efi
     build_uki "$kver" "$cmdline" "$out"
@@ -419,37 +485,48 @@ restore_uki() { # <name> <subvolume>
 }
 
 unpack_uki() { # <uki>
-    local uki=$1 kver
+    local uki=$1 kver work
     [ -f "$uki" ] || die "there is no $uki"
+    # Read from /boot, so taken only with this computer's signature on it.
     signed "$uki" || die "$uki is not signed with this computer's key"
     kver=$(uki_section "$uki" .uname - | tr -d '\0\n')
-    case "$kver" in ''|.*|*/*) die "$uki names no kernel version" ;; esac
-    uki_section "$uki" .linux "/boot/kernel-$kver.new" &&
-        uki_section "$uki" .initrd "/boot/initramfs-$kver.img.new" ||
-        { rm -f "/boot/kernel-$kver.new" "/boot/initramfs-$kver.img.new"; die "$uki could not be unpacked"; }
-    unsign "/boot/kernel-$kver.new"
-    # As the kernel package leaves them: the initramfs readable by root only.
-    chmod 0644 "/boot/kernel-$kver.new"
-    chmod 0600 "/boot/initramfs-$kver.img.new"
-    mv -f "/boot/kernel-$kver.new" "/boot/kernel-$kver"
-    mv -f "/boot/initramfs-$kver.img.new" "/boot/initramfs-$kver.img"
+    valid_version "$kver" || die "$uki names no kernel version"
+    # The system being kept has its kernels' initramfs already (it was
+    # snapshotted with them); the image's is kept only where one is missing.
+    if [ ! -s "$store/initramfs-$kver.img" ]; then
+        work=$(mktemp -d /var/tmp/oboro-uki.XXXXXX)
+        uki_section "$uki" .initrd "$work/initrd" || { rm -rf "$work"; die "$uki could not be unpacked"; }
+        keep_initramfs "$kver" "$work/initrd"
+        rm -rf "$work"
+    fi
     echo "$kver"
 }
 
-kernel_added() { # <version>
+kernel_added() { # <version> [<initramfs kernel-install made>]
     load_conf || exit 0          # not set up: nothing to keep signed
-    [ -f "/boot/kernel-$1" ] || exit 0
     if uki_mode; then
+        valid_version "$1" || die "$1 is not a kernel version"
+        if ! kernel_image "$1" >/dev/null; then
+            echo "secureboot: kernel $1 has no /lib/modules/$1/vmlinuz; no signed image is made for it, and the boot menu does not offer it" >&2
+            exit 0
+        fi
+        if [ -n "${2:-}" ] && [ -s "$2" ]; then
+            keep_initramfs "$1" "$2"
+        else
+            # Made anew: what was kept may be for an earlier build of it.
+            rm -f "$store/initramfs-$1.img"
+        fi
         build_uki "$1" "$(kernel_cmdline)" "$uki_dir/oboro-$1.efi"
     else
+        [ -f "/boot/kernel-$1" ] || exit 0
         sign "/boot/kernel-$1"
     fi
 }
 
 kernel_removed() { # <version>
     load_conf || exit 0
-    case "$1" in ''|.*|*/*) exit 0 ;; esac
-    rm -f "$uki_dir/oboro-$1.efi"
+    valid_version "$1" || exit 0
+    rm -f "$uki_dir/oboro-$1.efi" "$store/initramfs-$1.img"
 }
 
 # Modules built apart from the kernel: Portage puts them under video/ and
@@ -486,10 +563,10 @@ portage_signs_modules() {
     echo "x11-drivers/nvidia-drivers modules-sign" > /etc/portage/package.use/90-secureboot
 }
 
-refresh() {
+refresh() { # [--all]
     load_conf || exit 0
     if uki_mode; then
-        refresh_ukis
+        refresh_ukis "$([ "${1:-}" = --all ] && echo all)"
     else
         sign_kernels
     fi
@@ -548,7 +625,7 @@ case "$command" in
         ;;
     kernel-added)
         [ -n "${1:-}" ] || die "kernel-added needs a kernel version"
-        kernel_added "$1"
+        kernel_added "$1" "${2:-}"
         ;;
     kernel-removed)
         [ -n "${1:-}" ] || die "kernel-removed needs a kernel version"
@@ -575,7 +652,10 @@ case "$command" in
         load_conf || true
         unpack_uki "$1"
         ;;
-    refresh) refresh ;;
+    refresh)
+        case "${1:-}" in ""|--all) ;; *) die "unknown option $1" ;; esac
+        refresh "${1:-}"
+        ;;
     status) status ;;
     *) sed -n '2,/^set -euo/p' "$0" | sed '$d' >&2; exit 2 ;;
 esac

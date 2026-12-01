@@ -227,11 +227,20 @@ def test_a_bare_kernel_kept_from_before_is_no_boot_entry_any_more(btrfs, ukis):
 def test_keeping_a_restore_point_unpacks_its_image_and_makes_the_system_images_anew(btrfs, ukis):
     snaps = snapshots.Snapshots(btrfs)
     snaps.create("update-20261201-100000")
-    (ukis / f"kernel-{KERNEL}").unlink()
-    (ukis / f"initramfs-{KERNEL}.img").unlink()
+    btrfs.running = "@snapshots/update-20261201-100000"       # started from the boot menu
     snaps.keep("update-20261201-100000")
     image = ukis / f"oboro-restore/update-20261201-100000/oboro-{KERNEL}.efi"
     assert btrfs.ran(f"{snapshots.SECUREBOOT_TOOL} unpack-uki {image}")
-    assert (ukis / f"kernel-{KERNEL}").read_text() == "kernel from the image"
-    refresh = btrfs.calls.index(f"{snapshots.SECUREBOOT_TOOL} refresh")
+    # Every image anew, from the kept system's own kernels and initramfs.
+    refresh = btrfs.calls.index(f"{snapshots.SECUREBOOT_TOOL} refresh --all")
     assert refresh < btrfs.calls.index(f"grub-mkconfig -o {ukis}/grub/grub.cfg")
+
+
+def test_with_kernel_images_a_restore_point_is_kept_only_from_itself(btrfs, ukis):
+    snaps = snapshots.Snapshots(btrfs)
+    snaps.create("update-20261201-100000")
+    # From the current system its images would be made from the current
+    # system's kernels and initramfs, not the restore point's.
+    with pytest.raises(snapshots.SnapshotError, match="start it from the boot menu"):
+        snaps.keep("update-20261201-100000")
+    assert "@.new" not in btrfs.top_level() and not btrfs.ran("unpack-uki")

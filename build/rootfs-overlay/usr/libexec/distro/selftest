@@ -27,6 +27,14 @@ wait_for() { # <seconds> <command...>
     return 1
 }
 finish() {
+    # The harness switches the VM off without shutting it down once it has
+    # the result, and may then edit /boot offline (scripts/tamper-boot-menu.py):
+    # what this start wrote there must be in the file system itself, not only
+    # in its journal, or the next start replays the journal over that edit.
+    sync
+    if mountpoint -q /boot; then
+        fsfreeze --freeze /boot 2>/dev/null && fsfreeze --unfreeze /boot
+    fi
     if [ "$failed" = 0 ]; then
         say "PASS all checks"
     else
@@ -124,28 +132,26 @@ if [ -n "$expect_crypt" ]; then
         "the initramfs asked with ${keymap:-the US layout}, expected $expect_crypt"
 fi
 
-# --- opened with the TPM ----------------------------------------------------------
-# For an installation to be opened with the TPM (credential distro.tpm):
-# "bound" for the first start, which was given the password and must have
-# bound the volume to the TPM (oboro-tpm-seal.service); "opened" for a later
-# start, which was given no password at all, so that reaching this point
-# means the TPM opened the volume. Either way the system must have started
-# from one of its signed kernel images, and the TPM must now refuse: once the
-# initramfs has handed over, nothing may get the key again.
-# With distro.attack=cmdline the harness has added "init=/bin/sh
-# oboro.attack=1" to every entry of the boot menu: it must not have arrived.
-expect_tpm=$(cat /run/credentials/@system/distro.tpm 2>/dev/null)
-if [ -n "$expect_tpm" ]; then
-    for _ in $(seq 1 60); do
-        [ "$(systemctl is-active oboro-tpm-seal.service)" = activating ] || break
-        sleep 1
-    done
-    result=$(systemctl show -p Result --value oboro-tpm-seal.service)
-    say "INFO tpm-seal: $(journalctl -b -o cat --no-pager -u oboro-tpm-seal.service 2>/dev/null | tail -n1)"
-    check "tpm binding service" "$([ "$result" = success ] && echo ok || echo fail)" "oboro-tpm-seal ended with ${result:-nothing}"
-
+# --- started from signed kernel images ---------------------------------------
+# An encrypted installation on UEFI starts from signed unified kernel images
+# (UKI=yes in the secureboot tool's configuration), with or without the TPM:
+# the kernel, its initramfs and its command line are one signed file, and
+# nothing on the unencrypted /boot can change what starts. With
+# distro.attack=cmdline the harness has added "init=/bin/sh oboro.attack=1"
+# to every entry of the boot menu: it must not have arrived.
+uki_conf=$(grep -sx 'UKI=yes' /etc/oboro/secureboot/config || true)
+menu=/boot/grub/grub.cfg
+if [ -n "$expect_crypt" ] && [ -z "$uki_conf" ] && [ -d /sys/firmware/efi ]; then
+    check "kernel image" fail "an encrypted system on UEFI that does not start from signed kernel images (no UKI=yes in /etc/oboro/secureboot/config)"
+fi
+if [ -n "$expect_crypt" ] && [ -n "$uki_conf" ]; then
     # Started from a signed unified kernel image, with its own command line.
     stub=/sys/firmware/efi/efivars/StubPcrKernelImage-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+    # systemd-stub always leaves StubInfo; StubPcrKernelImage only when it
+    # measured the image into a TPM, which a computer without one has not.
+    stub_info=/sys/firmware/efi/efivars/StubInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+    stub_ran=""
+    if [ -e "$stub" ] || { [ -e "$stub_info" ] && [ ! -e /dev/tpmrm0 ]; }; then stub_ran=yes; fi
     words() { tr -s '[:space:]' ' ' | tr -d '\0' | sed 's/^ //; s/ $//'; }
     running=$(words < /proc/cmdline)
     image=/boot/oboro-uki/oboro-$(uname -r).efi
@@ -167,17 +173,21 @@ PY2
         *" console="*) ;;
         *) running=$(sed -E 's/( console=[^ ]+)+$//' <<<"$running") ;;
     esac
-    if [ -e "$stub" ] && [ -n "$inside" ] && [ "$running" = "$inside" ]; then
+    if [ -n "$stub_ran" ] && [ -n "$inside" ] && [ "$running" = "$inside" ]; then
         check "kernel image" ok "started from $image, with the command line signed into it"
     else
-        check "kernel image" fail "stub measured: $([ -e "$stub" ] && echo yes || echo no); running \"$running\"; image ${image:-none} says \"$inside\""
+        check "kernel image" fail "stub measured: $([ -e "$stub" ] && echo yes || echo no), stub info: $([ -e "$stub_info" ] && echo yes || echo no), TPM: $([ -e /dev/tpmrm0 ] && echo yes || echo no); running \"$running\"; image ${image:-none} says \"$inside\""
     fi
-    for option in tpm2-device=auto tpm2-measure-pcr=yes rd.shell=0; do
+    for option in rd.shell=0 rd.emergency=reboot root=/dev/mapper/oboro-root; do
         case " $running " in
-            *"$option"*) ;;
+            *" $option "*) ;;
             *) check "kernel command line" fail "it lacks $option: $running" ;;
         esac
     done
+    case " $running " in
+        *" root=UUID="*) check "root by its volume" fail "the root is found by a UUID: $running" ;;
+        *) check "root by its volume" ok "the root is the opened volume, not a file system found by its UUID" ;;
+    esac
     if [ "$(cat /run/credentials/@system/distro.attack 2>/dev/null)" = cmdline ]; then
         case " $running " in
             *oboro.attack=1*|*init=/bin/sh*) check "command line from the menu" fail "what the boot menu added reached the kernel: $running" ;;
@@ -185,6 +195,140 @@ PY2
         esac
     fi
 
+    # Other systems os-prober found are left aside: GRUB cannot start them.
+    bare=$(sed '/^### BEGIN \/etc\/grub.d\/30_os-prober ###$/,/^### END \/etc\/grub.d\/30_os-prober ###$/d' \
+               "$menu" /boot/grub/custom.cfg 2>/dev/null | grep -c -E '^\s*(linux|initrd)\s' || true)
+    images=$(grep -c -E '^\s*chainloader\s+\S*/oboro-(uki|restore)/' "$menu" 2>/dev/null || true)
+    check "menu starts images only" "$([ "$bare" = 0 ] && [ "$images" -ge 1 ] && [ ! -e /etc/grub.d/10_linux ] && echo ok || echo fail)" \
+        "$images kernel image entries, $bare bare kernel lines, 10_linux $([ -e /etc/grub.d/10_linux ] && echo present || echo gone)"
+    . /etc/oboro/secureboot/config 2>/dev/null
+    if [ -n "${LOADER:-}" ] && grep -a -q 'Load Linux\.' "$(dirname "$LOADER")/grubx64.efi" 2>/dev/null; then
+        check "grub without linux" fail "GRUB on the ESP can start bare kernels"
+    else
+        check "grub without linux" ok "GRUB on the ESP has no linux command"
+    fi
+    signed_bare=""
+    for kernel in /boot/kernel-* /boot/vmlinuz-* /boot/oboro-restore/*/kernel-*; do
+        [ -f "$kernel" ] || continue
+        sbverify --list "$kernel" 2>/dev/null | grep -q '^signature [0-9]' && signed_bare="$signed_bare $kernel"
+    done
+    check "no signed bare kernel" "$([ -z "$signed_bare" ] && echo ok || echo fail)" "signed:${signed_bare:- none}"
+
+    # /boot is not encrypted. A kernel and an initramfs put there by someone
+    # else (the files below stand for them), and the system's own initramfs
+    # changed there, must not make it into a signed image when the updater
+    # makes the images anew, nor into a restore point's.
+    planted=0.0.1-oboro-planted
+    current=/boot/oboro-uki/oboro-$(uname -r).efi
+    section_hash() { python3 -I - "$1" "$2" <<'PY2' 2>/dev/null
+import hashlib, sys, pefile
+pe = pefile.PE(sys.argv[1], fast_load=True)
+for s in pe.sections:
+    if s.Name.rstrip(b"\0") == sys.argv[2].encode():
+        print(hashlib.sha256(s.get_data()[:s.Misc_VirtualSize]).hexdigest())
+PY2
+    }
+    before=$(section_hash "$current" .initrd)
+    own_initrd=/boot/initramfs-$(uname -r).img
+    saved=""
+    if [ -f "$own_initrd" ]; then
+        saved=$(mktemp /var/tmp/selftest-initrd.XXXXXX)
+        cp -p "$own_initrd" "$saved"
+        echo planted >> "$own_initrd"
+        touch -d '+1 day' "$own_initrd"
+    fi
+    cp "/lib/modules/$(uname -r)/vmlinuz" "/boot/kernel-$planted"
+    echo planted > "/boot/initramfs-$planted.img"
+    touch -d '+1 day' "/boot/kernel-$planted" "/boot/initramfs-$planted.img"
+    refreshed=$(/usr/libexec/distro/secureboot refresh 2>&1 | tail -n2 | xargs)
+    restore=$(/usr/libexec/distro/secureboot restore-uki selftest-planted @snapshots/selftest-planted 2>&1 | tail -n1)
+    restore_kernel=$(section_hash "$restore" .initrd)
+    restore_uname=$(python3 -I -c 'import sys, pefile
+pe = pefile.PE(sys.argv[1], fast_load=True)
+print(next((s.get_data()[:s.Misc_VirtualSize].rstrip(b"\0\n").decode() for s in pe.sections if s.Name.rstrip(b"\0") == b".uname"), ""))' "$restore" 2>/dev/null)
+    after=$(section_hash "$current" .initrd)
+    made=$(ls /boot/oboro-uki/ | grep -c -F "$planted" || true)
+    # Keeping a restore point takes the initramfs out of its image, which
+    # lies on /boot: only from one signed with this computer's key.
+    kept=/var/lib/oboro-uki/initramfs-$(uname -r).img
+    unpacked="" refused=""
+    if [ -f "$kept" ] && [ -f "$restore" ]; then
+        mv -f "$kept" "$kept.selftest"
+        /usr/libexec/distro/secureboot unpack-uki "$restore" >/dev/null 2>&1 &&
+            cmp -s "$kept" "$kept.selftest" && unpacked=yes
+        mv -f "$kept.selftest" "$kept"
+        unsigned=$(mktemp /var/tmp/selftest-uki.XXXXXX)
+        cp "$restore" "$unsigned" && sbattach --remove "$unsigned" >/dev/null 2>&1
+        mv -f "$kept" "$kept.selftest"
+        /usr/libexec/distro/secureboot unpack-uki "$unsigned" >/dev/null 2>&1 || refused=yes
+        [ -e "$kept" ] && refused=""
+        mv -f "$kept.selftest" "$kept"
+        rm -f "$unsigned"
+    fi
+    check "restore point initramfs" "$([ -n "$unpacked" ] && [ -n "$refused" ] && echo ok || echo fail)" \
+        "taken from the signed restore point image: ${unpacked:-no}; from an unsigned copy refused: ${refused:-no}"
+    rm -rf /boot/oboro-restore/selftest-planted
+    rm -f "/boot/kernel-$planted" "/boot/initramfs-$planted.img"
+    [ -z "$saved" ] || mv -f "$saved" "$own_initrd"
+    if [ "$made" = 0 ] && [ -n "$before" ] && [ "$before" = "$after" ] && [ "$restore_uname" = "$(uname -r)" ] &&
+       [ -n "$restore_kernel" ] && [ "$restore_kernel" = "$before" ]; then
+        check "images not from /boot" ok "a kernel and initramfs put on /boot, and a changed initramfs there, went into no signed image"
+    else
+        check "images not from /boot" fail "image for the planted kernel: $made; the running kernel's initramfs $before -> $after; restore point image for ${restore_uname:-nothing} ($restore_kernel); refresh said: $refreshed"
+    fi
+    # systemd-stub keeps its random seed in /loader on the ESP by itself;
+    # systemd-boot-random-seed would also write a token into the firmware's
+    # variables, and stays off.
+    seed_unit=$(systemctl is-enabled systemd-boot-random-seed.service 2>/dev/null)
+    check "no seed token in the firmware" "$([ "$seed_unit" = masked ] && echo ok || echo fail)" \
+        "systemd-boot-random-seed is ${seed_unit:-unknown}; /loader/random-seed on the ESP $([ -e /boot/efi/loader/random-seed ] && echo "exists (systemd-stub's)" || echo "is not there")"
+    store_mode=$(stat -c %a /var/lib/oboro-uki 2>/dev/null)
+    check "initramfs kept inside" "$([ "$store_mode" = 700 ] && ls /var/lib/oboro-uki/initramfs-"$(uname -r)".img >/dev/null 2>&1 && echo ok || echo fail)" \
+        "/var/lib/oboro-uki is ${store_mode:-missing}, and holds $(ls /var/lib/oboro-uki 2>/dev/null | xargs)"
+fi
+
+# / and /home of an encrypted system come from the opened volume, never from
+# a file system found by its UUID.
+if [ -n "$expect_crypt" ]; then
+    home=$(findmnt -n -o SOURCE /home | sed 's/\[.*//')
+    uuid_mounts=$(awk '$1 ~ /^UUID=/ && ($2 == "/" || $2 == "/home")' /etc/fstab | wc -l)
+    check "fstab by volume" "$([ "$home" = /dev/mapper/oboro-root ] && [ "$uuid_mounts" = 0 ] && echo ok || echo fail)" \
+        "/home is on ${home:-nothing}; $uuid_mounts of / and /home by UUID in /etc/fstab"
+fi
+
+# Wrong passwords at the login are counted on the disk, so that a restart
+# (which, with the TPM, reaches the login without a password) does not clear
+# the count.
+faillock_dir=$(sed -n 's/^ *dir *= *//p' /etc/security/faillock.conf 2>/dev/null)
+check "login lockout kept" "$([ "$faillock_dir" = /var/lib/faillock ] && [ -d /var/lib/faillock ] && echo ok || echo fail)" \
+    "pam_faillock counts in ${faillock_dir:-/run/faillock (cleared at every start)}"
+
+# --- opened with the TPM ----------------------------------------------------------
+# For an installation to be opened with the TPM (credential distro.tpm):
+# "bound" for the first start, which was given the password and must have
+# bound the volume to the TPM (oboro-tpm-seal.service); "opened" for a later
+# start, which was given no password at all, so that reaching this point
+# means the TPM opened the volume. Either way the system must have started
+# from one of its signed kernel images, and the TPM must now refuse: once the
+# initramfs has handed over, nothing may get the key again.
+# With distro.attack=cmdline the harness has added "init=/bin/sh
+# oboro.attack=1" to every entry of the boot menu: it must not have arrived.
+expect_tpm=$(cat /run/credentials/@system/distro.tpm 2>/dev/null)
+if [ -n "$expect_tpm" ]; then
+    for _ in $(seq 1 60); do
+        [ "$(systemctl is-active oboro-tpm-seal.service)" = activating ] || break
+        sleep 1
+    done
+    result=$(systemctl show -p Result --value oboro-tpm-seal.service)
+    say "INFO tpm-seal: $(journalctl -b -o cat --no-pager -u oboro-tpm-seal.service 2>/dev/null | tail -n1)"
+    check "tpm binding service" "$([ "$result" = success ] && echo ok || echo fail)" "oboro-tpm-seal ended with ${result:-nothing}"
+
+    for option in tpm2-device=auto tpm2-measure-pcr=yes; do
+        case " $running " in
+            *"$option"*) ;;
+            *) check "kernel command line" fail "it lacks $option: $running" ;;
+        esac
+    done
     # The binding: PCR 7, 12, 13 and 15 by value, PCR 11 by signature.
     uuid=$(awk '$1 == "oboro-root" { sub(/^UUID=/, "", $2); print $2 }' /etc/crypttab)
     binding=$(cryptsetup luksDump --dump-json-metadata "/dev/disk/by-uuid/$uuid" 2>/dev/null | python3 -I -c '
@@ -223,24 +367,6 @@ PY2
     menu_lock=$(grep -c 'set superusers="oboro"' "$menu" 2>/dev/null || true)
     check "boot menu locked" "$([ "$menu_lock" -ge 1 ] && echo ok || echo fail)" \
         "GRUB $([ "$menu_lock" -ge 1 ] || echo "does NOT ")lock its entries against editing"
-    # Other systems os-prober found are left aside: GRUB cannot start them.
-    bare=$(sed '/^### BEGIN \/etc\/grub.d\/30_os-prober ###$/,/^### END \/etc\/grub.d\/30_os-prober ###$/d' \
-               "$menu" /boot/grub/custom.cfg 2>/dev/null | grep -c -E '^\s*(linux|initrd)\s' || true)
-    images=$(grep -c -E '^\s*chainloader\s+\S*/oboro-(uki|restore)/' "$menu" 2>/dev/null || true)
-    check "menu starts images only" "$([ "$bare" = 0 ] && [ "$images" -ge 1 ] && [ ! -e /etc/grub.d/10_linux ] && echo ok || echo fail)" \
-        "$images kernel image entries, $bare bare kernel lines, 10_linux $([ -e /etc/grub.d/10_linux ] && echo present || echo gone)"
-    . /etc/oboro/secureboot/config 2>/dev/null
-    if [ -n "${LOADER:-}" ] && grep -a -q 'Load Linux\.' "$(dirname "$LOADER")/grubx64.efi" 2>/dev/null; then
-        check "grub without linux" fail "GRUB on the ESP can start bare kernels"
-    else
-        check "grub without linux" ok "GRUB on the ESP has no linux command"
-    fi
-    signed_bare=""
-    for kernel in /boot/kernel-* /boot/vmlinuz-* /boot/oboro-restore/*/kernel-*; do
-        [ -f "$kernel" ] || continue
-        sbverify --list "$kernel" 2>/dev/null | grep -q '^signature [0-9]' && signed_bare="$signed_bare $kernel"
-    done
-    check "no signed bare kernel" "$([ -z "$signed_bare" ] && echo ok || echo fail)" "signed:${signed_bare:- none}"
 
     if [ "$expect_tpm" = opened ]; then
         check "opened by the tpm" ok "started without a password: the TPM opened the volume"

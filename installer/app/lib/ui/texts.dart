@@ -191,6 +191,7 @@ extension Texts on AppLocalizations {
         'fullname-invalid' => errorFullnameInvalid,
         'password-empty' || 'password-invalid' => errorPasswordEmpty,
         'password-mismatch' => errorPasswordMismatch,
+        'password-short' => errorPassphraseShort(InstallerState.minPassphrase),
         _ => code,
       };
 

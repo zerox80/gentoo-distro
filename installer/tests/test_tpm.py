@@ -44,9 +44,12 @@ def test_the_initramfs_asks_the_tpm_first_only_when_chosen():
 
 def test_the_kernel_images_start_the_system_and_never_a_shell():
     luks = engine.encryption_args("L", "fr", tpm=True)
-    line = engine.uki_cmdline("R", luks, ["nvidia-drm.modeset=1"])
+    line = engine.uki_cmdline(luks, ["nvidia-drm.modeset=1"])
     words = line.split()
-    assert words[:3] == ["root=UUID=R", "ro", "rootflags=subvol=@"]
+    # The root is the opened volume: a file system that only carries the
+    # root's UUID (on a stick, say) is never taken for it.
+    assert words[:3] == ["root=/dev/mapper/oboro-root", "ro", "rootflags=subvol=@"]
+    assert not any(w.startswith("root=UUID=") for w in words)
     assert "rd.luks.name=L=oboro-root" in words and "rd.vconsole.keymap=fr" in words
     assert "nvidia-drm.modeset=1" in words and "quiet" in words
     # With a console= of its own, systemd-stub adds none (a serial one, with a login).
@@ -109,6 +112,9 @@ def tpm_target(tmp_path: Path, monkeypatch) -> Path:
         path.write_text("key")
         os.chmod(path, mode)
     (target / "etc/grub.d").mkdir(parents=True)
+    store = target / engine.UKI_STORE
+    store.mkdir(parents=True)
+    os.chmod(store, 0o700)
     monkeypatch.setattr(engine, "TARGET", target)
     monkeypatch.setattr(engine, "TPM_KEY_STAGE", tmp_path / "gone")
     monkeypatch.setattr(engine, "run", lambda argv, **kw: "")
@@ -116,7 +122,7 @@ def tpm_target(tmp_path: Path, monkeypatch) -> Path:
 
 
 CRYPTTAB = "oboro-root UUID=U none luks,discard,tpm2-device=auto,tpm2-measure-pcr=yes\n"
-CMDLINE = engine.uki_cmdline("R", engine.encryption_args("U", "de", tpm=True), [])
+CMDLINE = engine.uki_cmdline(engine.encryption_args("U", "de", tpm=True), [])
 LOCKED = ('set superusers="oboro"\nexport superusers\n'
           "menuentry 'Oboro OS' --class oboro --class gnu-linux --class os --unrestricted $menuentry_id_option "
           "'oboro-uki' {\n\tsearch --no-floppy --fs-uuid --set=root B\n"
@@ -171,3 +177,49 @@ def test_verify_finds_what_would_let_the_boot_partition_open_the_disk(tmp_path, 
 
 def stat_mode(path: Path) -> int:
     return path.stat().st_mode & 0o777
+
+
+def test_the_root_is_found_by_its_volume_not_by_its_uuid(tmp_path, monkeypatch):
+    target = tpm_target(tmp_path, monkeypatch)
+    state = {"root_device": "/dev/nvme0n1p3"}
+    by_uuid = CMDLINE.replace("root=/dev/mapper/oboro-root", "root=UUID=R")
+    assert set(engine._verify_tpm_unlock(state, CRYPTTAB, LOCKED, by_uuid)) == {
+        "the kernel images' command line does not take the root from /dev/mapper/oboro-root",
+        "the kernel images' command line finds the root by its UUID",
+    }
+    # The initramfs the images are made with is kept for root only.
+    os.chmod(target / engine.UKI_STORE, 0o755)
+    assert engine._verify_tpm_unlock(state, CRYPTTAB, LOCKED, CMDLINE) == [
+        f"/{engine.UKI_STORE} is missing or readable by others than root"]
+
+
+def test_fstab_mounts_an_encrypted_system_from_the_opened_volume():
+    assert engine.fstab_lines("R", encrypted=True) == [
+        "/dev/mapper/oboro-root  /      btrfs  subvol=@,noatime,compress=zstd:1      0 0",
+        "/dev/mapper/oboro-root  /home  btrfs  subvol=@home,noatime,compress=zstd:1  0 0",
+    ]
+    assert all(line.startswith("UUID=R ") for line in engine.fstab_lines("R", encrypted=False))
+
+
+def test_the_unpacked_initramfs_is_kept_inside_the_encrypted_system(tmp_path, monkeypatch):
+    target = tmp_path / "target"
+    for version in ("7.3.6-gentoo-dist-bin", "6.1.0-gone"):
+        (target / "boot").mkdir(parents=True, exist_ok=True)
+        (target / "boot" / f"initramfs-{version}.img").write_bytes(version.encode())
+    (target / "boot/initramfs-live.img").write_bytes(b"live")
+    modules = target / "lib/modules/7.3.6-gentoo-dist-bin"
+    modules.mkdir(parents=True)
+    (modules / "vmlinuz").write_bytes(b"kernel")
+    monkeypatch.setattr(engine, "TARGET", target)
+    engine._keep_initramfs_for_images()
+    store = target / engine.UKI_STORE
+    assert sorted(p.name for p in store.iterdir()) == ["initramfs-7.3.6-gentoo-dist-bin.img"]
+    assert (store / "initramfs-7.3.6-gentoo-dist-bin.img").read_bytes() == b"7.3.6-gentoo-dist-bin"
+    assert stat_mode(store) == 0o700 and stat_mode(store / "initramfs-7.3.6-gentoo-dist-bin.img") == 0o600
+
+
+def test_with_the_tpm_the_account_password_is_held_to_the_disk_passwords_length():
+    from oboro_installer import system
+    assert system.check_password_for_tpm("Zyklus-Yeti-42") == []
+    assert system.check_password_for_tpm("abc1234") == ["password-short"]
+    assert system.check_password_for_tpm("") == []        # "password-empty" says that already

@@ -102,6 +102,7 @@ def check(request_raw: dict, settings: system.Settings, password: str,
         problems += system.check_passphrase(passphrase or "", settings)
     if request_raw.get("tpm_unlock"):
         problems += tpm_problems(request_raw, autologin=settings.autologin)
+        problems += system.check_password_for_tpm(password)
     for name in request_raw.get("extras", []) or []:
         if not isinstance(name, str):
             problems.append("extras-invalid")

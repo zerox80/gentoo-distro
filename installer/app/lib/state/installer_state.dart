@@ -203,7 +203,7 @@ class InstallerState extends ChangeNotifier {
       case WizardStep.software:
         return true;
       case WizardStep.account:
-        return account.problems(hello?.takenNames ?? const {}).isEmpty;
+        return account.problems(hello?.takenNames ?? const {}, minPassword: minAccountPassword).isEmpty;
       case WizardStep.summary:
         return canInstall;
     }
@@ -460,6 +460,10 @@ class InstallerState extends ChangeNotifier {
   /// the two together as well).
   bool get autologinBlocked => tpmUnlocking;
 
+  /// With the TPM the account's password is what keeps others out: it is
+  /// held to the disk password's length (install.check does the same).
+  int get minAccountPassword => tpmUnlocking ? minPassphrase : 0;
+
   void setEncrypt(bool on) {
     encrypt = on;
     notifyListeners();
@@ -562,7 +566,7 @@ class InstallerState extends ChangeNotifier {
       !checking &&
       allTicked &&
       settingsProblems.isEmpty &&
-      account.problems(hello?.takenNames ?? const {}).isEmpty;
+      account.problems(hello?.takenNames ?? const {}, minPassword: minAccountPassword).isEmpty;
 
   bool get erases => selectedChoice?.erasesDisk == true || selectedChoice?.rootPartition != null;
 

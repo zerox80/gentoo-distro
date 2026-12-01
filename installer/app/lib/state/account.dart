@@ -56,18 +56,22 @@ class Account {
     return null;
   }
 
-  String? passwordProblem() {
+  /// [minLength]: with the TPM opening the disk, whoever has the computer
+  /// gets as far as the login, and the password is held to the disk
+  /// password's length (system.check_password_for_tpm).
+  String? passwordProblem({int minLength = 0}) {
     if (password.isEmpty) return 'password-empty';
     if (password.contains('\u0000')) return 'password-invalid';
+    if (password.runes.length < minLength) return 'password-short';
     if (password != repeat) return 'password-mismatch';
     return null;
   }
 
-  List<String> problems(Set<String> taken) => [
+  List<String> problems(Set<String> taken, {int minPassword = 0}) => [
         ?fullnameProblem(),
         ?usernameProblem(taken),
         ?hostnameProblem(),
-        ?passwordProblem(),
+        ?passwordProblem(minLength: minPassword),
       ];
 
   /// 0 (weak) to 3 (strong). A hint only: any password that is not empty
