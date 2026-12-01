@@ -74,7 +74,12 @@ class _EncryptionPageState extends State<EncryptionPage> {
             ('none', Icons.lock_open_rounded, l.encryptionNoneTitle, l.encryptionNoneBody),
             ('password', Icons.password_rounded, l.encryptionPasswordTitle, l.encryptBody),
             if (state.tpmAvailable)
-              ('tpm', Icons.memory_rounded, l.tpmUnlockTitle, '${l.tpmUnlockBody} ${l.tpmUnlockAutologin}'),
+              ('tpm', Icons.memory_rounded, l.tpmUnlockTitle, [
+                l.tpmUnlockBody,
+                // An external disk meets other computers: one at a time opens it.
+                if (state.selectedChoice?.isolated == true) l.tpmUnlockExternal,
+                l.tpmUnlockAutologin,
+              ].join(' ')),
           ]) ...[
             ChoiceCard(
               key: ValueKey('encryption-$mode'),

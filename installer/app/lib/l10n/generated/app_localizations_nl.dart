@@ -225,6 +225,10 @@ class AppLocalizationsNl extends AppLocalizations {
   String get choiceIsolatedTitle => 'Deze externe schijf gebruiken';
 
   @override
+  String get choiceIsolatedEraseTitle =>
+      'Deze externe schijf wissen en gebruiken';
+
+  @override
   String get choiceIsolatedDetail =>
       'Het systeem en zijn opstartlader komen alleen op deze schijf. De schijven in deze computer en de firmware-instellingen veranderen niet, en de schijf start ook op andere computers.';
 
@@ -248,6 +252,14 @@ class AppLocalizationsNl extends AppLocalizations {
 
   @override
   String get choiceUnknownContents => 'Onbekende inhoud';
+
+  @override
+  String get choiceExternalKept =>
+      'Buiten deze schijf verandert er niets. Om het systeem te starten, kies je deze schijf in het opstartmenu van de computer; dat werkt ook op andere computers.';
+
+  @override
+  String get choiceExternalEsp =>
+      'Daar komt ook een kleine EFI-systeempartitie bij, waarvan computers opstarten.';
 
   @override
   String get choiceEraseTitle => 'De hele schijf wissen';
@@ -305,6 +317,10 @@ class AppLocalizationsNl extends AppLocalizations {
   @override
   String get tpmUnlockBody =>
       'Het systeem start dan zonder het wachtwoord, zolang Secure Boot aan blijft en er niets aan het starten verandert. Het wachtwoord wordt opnieuw gevraagd als de schijf in een andere computer komt of als er iets aan het starten verandert. Wie de computer heeft, komt tot aan het aanmelden: geef je account een goed wachtwoord.';
+
+  @override
+  String get tpmUnlockExternal =>
+      'Een externe schijf wordt zo door één computer tegelijk geopend: op een andere wordt het wachtwoord gevraagd, en vanaf dan opent die computer hem in plaats daarvan.';
 
   @override
   String get tpmUnlockAutologin => 'Automatisch aanmelden blijft uit.';
@@ -375,6 +391,22 @@ class AppLocalizationsNl extends AppLocalizations {
   String shareSlider(String name, String distro) {
     return 'Ruimte voor $name en voor $distro';
   }
+
+  @override
+  String sizeFree(String size) {
+    return '$size blijft vrij';
+  }
+
+  @override
+  String sizeSlider(String distro) {
+    return 'Ruimte voor $distro';
+  }
+
+  @override
+  String get sizeUseAll => 'Alles gebruiken';
+
+  @override
+  String get sizeHint => 'De rest blijft vrij, voor een eigen partitie later.';
 
   @override
   String confirmBackup(String partition) {

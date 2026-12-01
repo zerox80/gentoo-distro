@@ -39,8 +39,29 @@ class Scenario(Enum):
     ALONGSIDE = "alongside"
     # Wipe one disk and keep *everything* on it, boot loader included. No other
     # disk and no firmware setting is written: unplug the disk and the machine
-    # is exactly what it was before. Mandatory for external disks.
+    # is exactly what it was before. One of the two ways for external disks.
     ISOLATED = "isolated"
+    # The other way for an external disk: next to what is on it. Like ISOLATED
+    # nothing outside the disk is written and it starts from the firmware's
+    # boot menu; like ALONGSIDE only free space and the partition the user
+    # released are used, every other partition on the disk stays.
+    ISOLATED_ALONGSIDE = "isolated-alongside"
+
+    @property
+    def erases_target(self) -> bool:
+        """The whole target disk is erased and partitioned anew."""
+        return self in (Scenario.WHOLE_DISK, Scenario.ISOLATED)
+
+    @property
+    def keeps_partitions(self) -> bool:
+        """Partitions on the target disk survive unless released one by one."""
+        return self in (Scenario.ALONGSIDE, Scenario.ISOLATED_ALONGSIDE)
+
+    @property
+    def isolated(self) -> bool:
+        """Nothing outside the target disk is written, no firmware variable
+        either: the disk carries its boot loader in the removable media path."""
+        return self in (Scenario.ISOLATED, Scenario.ISOLATED_ALONGSIDE)
 
 
 class Firmware(Enum):
@@ -59,9 +80,9 @@ class InstallRequest:
     confirmed_destroy_windows: bool = False
     # With BitLocker around, the user must confirm they hold the recovery key.
     recovery_key_confirmed: bool = False
-    # ALONGSIDE only: existing partitions the user chose to give up.
+    # Next to what is there only: existing partitions the user chose to give up.
     replace_partitions: frozenset[str] = frozenset()
-    # ALONGSIDE only: the partition the user chose to shrink to make room (one
+    # Next to what is there only: the partition the user chose to shrink to make room (one
     # at most; NTFS without BitLocker, ext2/3/4 or btrfs).
     shrink_partitions: frozenset[str] = frozenset()
     # The drive the user saw and confirmed (``Disk.identity``). Several minutes
@@ -114,10 +135,6 @@ class ProtectionPlan:
     reasons: tuple[str, ...] = field(default=(), compare=False)
 
 
-def _erases_target(scenario: Scenario) -> bool:
-    return scenario in (Scenario.WHOLE_DISK, Scenario.ISOLATED)
-
-
 def _gib(size: int) -> str:
     return f"{size / 1024**3:.1f} GiB"
 
@@ -149,13 +166,20 @@ def evaluate(inv: Inventory, req: InstallRequest) -> Verdict:
     if target.read_only:
         blockers.append(f"target-read-only: {target.path} cannot be written")
 
-    if target.is_external and req.scenario is not Scenario.ISOLATED:
+    if target.is_external and not req.scenario.isolated:
         blockers.append(
             f"external-needs-isolated: {target.path} is an external disk and must be "
             "installed in isolated mode, so that this computer stays untouched"
         )
+    if req.scenario is Scenario.ISOLATED_ALONGSIDE and not target.is_external:
+        # An internal disk shares its ESP with the system that is there, and
+        # the removable media path in it may be that system's fallback loader.
+        blockers.append(
+            f"isolated-alongside-internal: {target.path} is an internal disk; installing "
+            "next to what is on it registers a boot entry of its own instead"
+        )
 
-    if _erases_target(req.scenario):
+    if req.scenario.erases_target:
         if target.has_data and req.confirmed_erase_of != target.path:
             blockers.append(
                 f"erase-not-confirmed: {target.path} holds data and its erasure "
@@ -185,14 +209,15 @@ def evaluate(inv: Inventory, req: InstallRequest) -> Verdict:
                 "installation alongside other systems"
             )
 
-    if req.scenario is Scenario.ALONGSIDE:
+    if req.scenario.keeps_partitions:
         blockers.extend(_alongside_blockers(inv, req, target))
 
     # BitLocker ties Windows' disk key to the measured boot path. Whenever we
     # change something Windows can notice (its own disk, or the firmware boot
-    # entries), the user must hold the recovery key *before* we start.
-    touches_boot_config = req.scenario is not Scenario.ISOLATED or (
-        inv.may_boot_other_windows(target))
+    # entries), the user must hold the recovery key *before* we start. An
+    # isolated installation next to what is on its disk keeps the ESP there.
+    touches_boot_config = not req.scenario.isolated or (
+        req.scenario.erases_target and inv.may_boot_other_windows(target))
     if inv.has_bitlocker:
         if touches_boot_config and not req.recovery_key_confirmed:
             blockers.append(
@@ -277,7 +302,7 @@ def check_operations(
 
     for op in operations:
         if op.kind is OpKind.NVRAM:
-            if req.scenario is Scenario.ISOLATED:
+            if req.scenario.isolated:
                 violations.append(
                     "nvram-forbidden: an isolated installation never changes "
                     "firmware boot entries"
@@ -292,13 +317,14 @@ def check_operations(
             )
             continue
 
-        if _erases_target(req.scenario):
+        if req.scenario.erases_target:
             # The whole target disk was confirmed for erasure in evaluate().
             if op.kind is OpKind.BOOT_CODE and req.firmware is Firmware.UEFI:
                 violations.append("boot-code-on-uefi: no MBR boot code on UEFI")
             continue
 
-        # ALONGSIDE: only free space and explicitly released partitions.
+        # Next to what is there: only free space and explicitly released
+        # partitions.
         part = inv.partition(op.device)
         if op.kind is OpKind.NEW_TABLE:
             violations.append(
@@ -347,7 +373,7 @@ def protection_plan(inv: Inventory, req: InstallRequest) -> ProtectionPlan:
     # An ESP is saved whatever the installation does to it: shared, it gets our
     # directory; erased, it may be what a Windows on another disk starts from.
     backup_esps = [p.path for p in target.esps]
-    if req.scenario is Scenario.ALONGSIDE:
+    if req.scenario.keeps_partitions:
         released = req.replace_partitions | req.shrink_partitions
         for part in target.partitions:
             if not part.is_esp and part.path not in released and not part.read_only:
@@ -356,7 +382,7 @@ def protection_plan(inv: Inventory, req: InstallRequest) -> ProtectionPlan:
 
     return ProtectionPlan(
         readonly_devices=tuple(readonly),
-        lock_firmware_variables=req.scenario is Scenario.ISOLATED,
+        lock_firmware_variables=req.scenario.isolated,
         backup_partition_tables=tuple(d.path for d in inv.disks if d.partitions),
         backup_esps=tuple(backup_esps),
         reasons=tuple(reasons),

@@ -224,6 +224,9 @@ class AppLocalizationsPl extends AppLocalizations {
   String get choiceIsolatedTitle => 'Użyj tego dysku zewnętrznego';
 
   @override
+  String get choiceIsolatedEraseTitle => 'Wymaż ten dysk zewnętrzny i użyj go';
+
+  @override
   String get choiceIsolatedDetail =>
       'System i jego program rozruchowy trafią tylko na ten dysk. Dyski wewnątrz komputera i ustawienia jego oprogramowania układowego nie zostaną zmienione, a dysk uruchomi się także na innych komputerach.';
 
@@ -247,6 +250,14 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get choiceUnknownContents => 'Nieznana zawartość';
+
+  @override
+  String get choiceExternalKept =>
+      'Poza tym dyskiem nic nie zostanie zmienione. Aby uruchomić system, wybierz ten dysk w menu rozruchowym komputera; działa to także na innych komputerach.';
+
+  @override
+  String get choiceExternalEsp =>
+      'Powstanie tam też mała partycja systemowa EFI, z której uruchamiają się komputery.';
 
   @override
   String get choiceEraseTitle => 'Wymaż cały dysk';
@@ -304,6 +315,10 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String get tpmUnlockBody =>
       'System będzie wtedy uruchamiał się bez hasła, dopóki Secure Boot pozostaje włączony i nic nie zmienia się przy uruchamianiu. Hasło będzie znowu wymagane, jeśli dysk trafi do innego komputera albo coś zmieni się przy uruchamianiu. Kto ma komputer, dojdzie do ekranu logowania, więc ustaw dobre hasło do swojego konta.';
+
+  @override
+  String get tpmUnlockExternal =>
+      'Dysk zewnętrzny otwiera w ten sposób tylko jeden komputer naraz: na innym pojawi się pytanie o hasło, a od tej pory to ten komputer będzie go otwierał.';
 
   @override
   String get tpmUnlockAutologin =>
@@ -374,6 +389,22 @@ class AppLocalizationsPl extends AppLocalizations {
   String shareSlider(String name, String distro) {
     return 'Miejsce dla $name i dla $distro';
   }
+
+  @override
+  String sizeFree(String size) {
+    return 'Wolne pozostanie $size';
+  }
+
+  @override
+  String sizeSlider(String distro) {
+    return 'Miejsce dla $distro';
+  }
+
+  @override
+  String get sizeUseAll => 'Użyj całości';
+
+  @override
+  String get sizeHint => 'Reszta pozostanie wolna, na własną partycję później.';
 
   @override
   String confirmBackup(String partition) {

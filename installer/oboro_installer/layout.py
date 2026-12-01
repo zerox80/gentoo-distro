@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from diskguard import Firmware, InstallRequest, Inventory, Operation, OpKind, Scenario
+from diskguard import Firmware, InstallRequest, Inventory, Operation, OpKind
 
 ESP_SIZE_MIB = 1024
 MIN_ROOT_BYTES = 16 * 1024**3
@@ -31,9 +31,32 @@ SGDISK_ESP = "ef00"
 SFDISK_LINUX_FS = "0FC63DAF-8483-4772-8E79-3D69D8477DE4"
 SGDISK_LINUX_FS = "8300"
 
+MIB = 1024**2
+SECTOR = 512
+ALIGN = 2048                # sectors: 1 MiB
+# What a partition table takes from a disk that is erased: the first MiB
+# (protective MBR, GPT header and entries, alignment) and the backup GPT at
+# the end, rounded up to a MiB.
+TABLE_OVERHEAD = 2 * MIB
+
 
 class LayoutError(Exception):
     """The request cannot be turned into a partition layout."""
+
+
+def whole_disk_max(disk_size: int) -> int:
+    """The most the new system can take of a disk that is erased."""
+    return (disk_size - TABLE_OVERHEAD) // MIB * MIB
+
+
+def align_up(sector: int) -> int:
+    return -(-sector // ALIGN) * ALIGN
+
+
+def free_region_max(first: int, last: int) -> int:
+    """The most the new system can take of a free region (sectors, both
+    inclusive): from its first MiB boundary to its end, in whole MiB."""
+    return max(0, (last - align_up(first) + 1) * SECTOR) // MIB * MIB
 
 
 @dataclass(frozen=True)
@@ -102,40 +125,64 @@ def plan_layout(
     encrypt: bool = False,
     root_region: tuple[int, int, int] | None = None,
     shrink: Shrink | None = None,
+    oboro_size: int | None = None,
+    free_region: tuple[int, int] | None = None,
 ) -> Layout:
     """Partition layout for the request.
 
-    ``root_partition`` selects "replace this partition" in an alongside
-    installation; without it the largest free region of the disk is used, and
+    ``root_partition`` selects "replace this partition" next to what is
+    there; without it the largest free region of the disk is used, and
     ``largest_free_bytes`` must say how big that region is.
 
     ``encrypt`` adds a /boot partition in front of the root partition. To
     replace a partition then, it is deleted and the two are made in its place:
-    ``root_region`` is its (number, first sector, last sector).
+    ``root_region`` is its (number, first sector, last sector). The same is
+    done for an external disk without an EFI system partition: one is made in
+    the partition's place as well.
 
     ``shrink`` makes room by shortening a partition: it keeps its start, its
     number, type and identifier, and the new partitions fill what it gave up.
+
+    ``oboro_size`` is how much the new system takes in all (its ESP when it
+    makes one, /boot, the root), in bytes, when the user picked less than the
+    whole disk or the whole free region; the rest stays unallocated. Into free
+    space it needs ``free_region``: the (first, last) sector of that region.
     """
     target = inv.disk(req.target_disk)
     if target is None:
         raise LayoutError(f"{req.target_disk} is not a disk")
     uefi = req.firmware is Firmware.UEFI
+    if oboro_size is not None and (oboro_size <= 0 or oboro_size % MIB):
+        raise LayoutError(f"{oboro_size} is not a whole number of MiB")
 
-    if req.scenario in (Scenario.WHOLE_DISK, Scenario.ISOLATED):
+    if req.scenario.erases_target:
         lines = ["label: gpt"]
         if uefi:
             lines.append(f'size={ESP_SIZE_MIB}MiB, type={SFDISK_ESP}, name="{labels.esp}"')
+            used_mib = ESP_SIZE_MIB
         else:
             lines.append(f'size=1MiB, type={SFDISK_BIOS_BOOT}, name="{labels.bios}"')
+            used_mib = 1
         if encrypt:
             lines.append(f'size={BOOT_SIZE_MIB}MiB, type={SFDISK_LINUX_FS}, name="{labels.boot}"')
-        lines.append(f'type={SFDISK_LINUX_ROOT}, name="{labels.root}"')
+            used_mib += BOOT_SIZE_MIB
+        notes: list[str] = []
+        if oboro_size is None:
+            lines.append(f'type={SFDISK_LINUX_ROOT}, name="{labels.root}"')
+        else:
+            root_mib = oboro_size // MIB - used_mib
+            if root_mib * MIB < MIN_ROOT_BYTES:
+                raise LayoutError(f"{oboro_size} bytes leave less than {MIN_ROOT_BYTES} for the root")
+            if oboro_size > whole_disk_max(target.size):
+                raise LayoutError(f"{oboro_size} bytes do not fit on {target.path}")
+            lines.append(f'size={root_mib}MiB, type={SFDISK_LINUX_ROOT}, name="{labels.root}"')
+            notes.append(f"the new system takes {oboro_size} bytes; the rest stays unallocated")
         script = "\n".join(lines) + "\n"
         command = ("sfdisk", "--wipe", "always", "--wipe-partitions", "always", target.path)
         ops = [Operation(OpKind.NEW_TABLE, target.path), Operation(OpKind.CREATE, target.path)]
         if not uefi:
             ops.append(Operation(OpKind.BOOT_CODE, target.path))
-        elif req.scenario is Scenario.WHOLE_DISK:
+        elif not req.scenario.isolated:
             ops.append(Operation(OpKind.NVRAM))
         return Layout(
             commands=((command, script),),
@@ -143,9 +190,10 @@ def plan_layout(
             labels=labels,
             creates_esp=uefi,
             encrypt=encrypt,
+            notes=tuple(notes),
         )
 
-    # --- alongside ---------------------------------------------------------
+    # --- next to what is there: alongside, or on an external disk ----------
     if not uefi:
         raise LayoutError("an installation alongside other systems needs UEFI")
     esps = target.esps
@@ -155,9 +203,10 @@ def plan_layout(
 
     commands: list[tuple[tuple[str, ...], str | None]] = []
     ops: list[Operation] = []
-    notes: list[str] = []
+    notes = []
 
-    boot_bytes = BOOT_SIZE_MIB * 1024**2 if encrypt else 0
+    boot_bytes = BOOT_SIZE_MIB * MIB if encrypt else 0
+    esp_bytes = 0 if reuse_esp else ESP_SIZE_MIB * MIB
     if shrink is not None:
         return _shrink_layout(inv, req, labels, target, reuse_esp, shrink, encrypt)
     if root_partition is not None:
@@ -166,39 +215,49 @@ def plan_layout(
             raise LayoutError(f"{root_partition} is not a partition of {target.path}")
         if root_partition not in req.replace_partitions:
             raise LayoutError(f"{root_partition} was not released for replacement")
-        if part.size < MIN_ROOT_BYTES + boot_bytes:
-            raise LayoutError(f"{root_partition} is smaller than {MIN_ROOT_BYTES + boot_bytes} bytes")
-        if reuse_esp is None:
+        if reuse_esp is None and not req.scenario.isolated:
+            # Next to an internal system its ESP is shared; a second one is never made.
             raise LayoutError(f"{target.path} has no EFI system partition to boot from")
-        if not encrypt:
+        if part.size < MIN_ROOT_BYTES + boot_bytes + esp_bytes:
+            raise LayoutError(
+                f"{root_partition} is smaller than {MIN_ROOT_BYTES + boot_bytes + esp_bytes} bytes")
+        if not encrypt and reuse_esp is not None:
             ops.append(Operation(OpKind.FORMAT, root_partition))
             reuse_root = root_partition
         else:
-            # /boot and the encrypted root take the partition's place, between
-            # the same two sectors: everything around it stays where it is.
+            # The ESP an external disk lacks, /boot and the encrypted root take
+            # the partition's place, between the same two sectors: everything
+            # around it stays where it is.
             if target.table != "gpt":
+                what = "an encrypted system" if encrypt else "an EFI system partition"
                 raise LayoutError(
-                    f"{target.path} uses a {target.table_label} partition table; an encrypted "
-                    "system in place of a partition needs GPT")
+                    f"{target.path} uses a {target.table_label} partition table; {what} "
+                    "in place of a partition needs GPT")
             if root_region is None:
                 raise LayoutError(f"the position of {root_partition} is unknown")
             number, first, last = root_region
-            sectors = BOOT_SIZE_MIB * 1024**2 // 512
-            commands.append(((
-                "sgdisk",
-                f"--delete={number}",
-                f"--new={number}:{first}:{first + sectors - 1}",
-                f"--typecode={number}:{SGDISK_LINUX_FS}",
-                f"--change-name={number}:{labels.boot}",
-                f"--new=0:{first + sectors}:{last}",
-                f"--typecode=0:{SGDISK_LINUX_ROOT}",
-                f"--change-name=0:{labels.root}",
-                target.path,
-            ), None))
+            pieces: list[tuple[int, str, str]] = []           # (sectors, typecode, name)
+            if reuse_esp is None:
+                pieces.append((ESP_SIZE_MIB * MIB // SECTOR, SGDISK_ESP, labels.esp))
+                notes.append(f"the disk had no EFI system partition; one is made in place of "
+                             f"{root_partition}")
+            if encrypt:
+                pieces.append((BOOT_SIZE_MIB * MIB // SECTOR, SGDISK_LINUX_FS, labels.boot))
+            sgdisk = ["sgdisk", f"--delete={number}"]
+            cursor = first
+            for index, (sectors, typecode, name) in enumerate(pieces):
+                # The first piece keeps the number of the partition it replaces.
+                slot = number if index == 0 else 0
+                sgdisk += [f"--new={slot}:{cursor}:{cursor + sectors - 1}",
+                           f"--typecode={slot}:{typecode}", f"--change-name={slot}:{name}"]
+                cursor += sectors
+            sgdisk += [f"--new=0:{cursor}:{last}", f"--typecode=0:{SGDISK_LINUX_ROOT}",
+                       f"--change-name=0:{labels.root}", target.path]
+            commands.append((tuple(sgdisk), None))
             ops += [Operation(OpKind.DELETE, root_partition), Operation(OpKind.CREATE, target.path)]
             reuse_root = None
     else:
-        needed = MIN_ROOT_BYTES + boot_bytes + (0 if reuse_esp else ESP_SIZE_MIB * 1024**2)
+        needed = MIN_ROOT_BYTES + boot_bytes + esp_bytes
         if largest_free_bytes is None or largest_free_bytes < needed:
             raise LayoutError(
                 f"{target.path} has no free region of at least {needed} bytes; "
@@ -210,33 +269,60 @@ def plan_layout(
                 f"{target.path} uses a {target.table_label} partition table; installing "
                 "next to what is there needs GPT, and the installer never converts one"
             )
-        sgdisk: list[str] = ["sgdisk"]
         if reuse_esp is None:
-            sgdisk += [
-                f"--new=0:0:+{ESP_SIZE_MIB}M",
-                f"--typecode=0:{SGDISK_ESP}",
-                f"--change-name=0:{labels.esp}",
-            ]
             notes.append("the disk had no EFI system partition; one is created")
-        if encrypt:
+        sgdisk = ["sgdisk"]
+        if oboro_size is None:
+            if reuse_esp is None:
+                sgdisk += [
+                    f"--new=0:0:+{ESP_SIZE_MIB}M",
+                    f"--typecode=0:{SGDISK_ESP}",
+                    f"--change-name=0:{labels.esp}",
+                ]
+            if encrypt:
+                sgdisk += [
+                    f"--new=0:0:+{BOOT_SIZE_MIB}M",
+                    f"--typecode=0:{SGDISK_LINUX_FS}",
+                    f"--change-name=0:{labels.boot}",
+                ]
             sgdisk += [
-                f"--new=0:0:+{BOOT_SIZE_MIB}M",
-                f"--typecode=0:{SGDISK_LINUX_FS}",
-                f"--change-name=0:{labels.boot}",
+                "--largest-new=0",
+                f"--typecode=0:{SGDISK_LINUX_ROOT}",
+                f"--change-name=0:{labels.root}",
+                target.path,
             ]
-        sgdisk += [
-            "--largest-new=0",
-            f"--typecode=0:{SGDISK_LINUX_ROOT}",
-            f"--change-name=0:{labels.root}",
-            target.path,
-        ]
+        else:
+            # The front part of the free region, at sectors worked out here:
+            # the rest of the region stays free.
+            if free_region is None:
+                raise LayoutError(f"the position of the free space on {target.path} is unknown")
+            if oboro_size < needed:
+                raise LayoutError(f"{oboro_size} bytes are less than the {needed} the system needs")
+            if oboro_size > free_region_max(*free_region):
+                raise LayoutError(f"{oboro_size} bytes do not fit into the free space of {target.path}")
+            cursor = align_up(free_region[0])
+            end = cursor + oboro_size // SECTOR - 1
+            if reuse_esp is None:
+                sectors = ESP_SIZE_MIB * MIB // SECTOR
+                sgdisk += [f"--new=0:{cursor}:{cursor + sectors - 1}", f"--typecode=0:{SGDISK_ESP}",
+                           f"--change-name=0:{labels.esp}"]
+                cursor += sectors
+            if encrypt:
+                sectors = BOOT_SIZE_MIB * MIB // SECTOR
+                sgdisk += [f"--new=0:{cursor}:{cursor + sectors - 1}",
+                           f"--typecode=0:{SGDISK_LINUX_FS}", f"--change-name=0:{labels.boot}"]
+                cursor += sectors
+            sgdisk += [f"--new=0:{cursor}:{end}", f"--typecode=0:{SGDISK_LINUX_ROOT}",
+                       f"--change-name=0:{labels.root}", target.path]
+            notes.append(f"the new system takes {oboro_size} bytes; the rest stays unallocated")
         commands.append((tuple(sgdisk), None))
         ops.append(Operation(OpKind.CREATE, target.path))
         reuse_root = None
 
     if reuse_esp is not None:
         ops.append(Operation(OpKind.WRITE_FILES, reuse_esp))
-    ops.append(Operation(OpKind.NVRAM))
+    if not req.scenario.isolated:
+        ops.append(Operation(OpKind.NVRAM))
     return Layout(
         commands=tuple(commands),
         operations=tuple(ops),
@@ -247,10 +333,6 @@ def plan_layout(
         notes=tuple(notes),
         encrypt=encrypt,
     )
-
-
-SECTOR = 512
-ALIGN = 2048                # sectors: 1 MiB
 
 
 def _shrink_layout(inv: Inventory, req: InstallRequest, labels: Labels, target, reuse_esp: str | None,
@@ -268,12 +350,12 @@ def _shrink_layout(inv: Inventory, req: InstallRequest, labels: Labels, target, 
     new_last = shrink.first + shrink.new_size // SECTOR - 1
     if new_last >= shrink.last:
         raise LayoutError(f"{shrink.partition} would not get smaller")
-    cursor = -(-(new_last + 1) // ALIGN) * ALIGN
+    cursor = align_up(new_last + 1)
     pieces: list[tuple[int, str, str]] = []           # (sectors, typecode, name)
     if reuse_esp is None:
-        pieces.append((ESP_SIZE_MIB * 1024**2 // SECTOR, SGDISK_ESP, labels.esp))
+        pieces.append((ESP_SIZE_MIB * MIB // SECTOR, SGDISK_ESP, labels.esp))
     if encrypt:
-        pieces.append((BOOT_SIZE_MIB * 1024**2 // SECTOR, SGDISK_LINUX_FS, labels.boot))
+        pieces.append((BOOT_SIZE_MIB * MIB // SECTOR, SGDISK_LINUX_FS, labels.boot))
     room = (shrink.last - cursor + 1) * SECTOR
     needed = MIN_ROOT_BYTES + sum(n for n, _, _ in pieces) * SECTOR
     if room < needed:
@@ -295,7 +377,8 @@ def _shrink_layout(inv: Inventory, req: InstallRequest, labels: Labels, target, 
     ops = [Operation(OpKind.RESIZE, shrink.partition), Operation(OpKind.CREATE, target.path)]
     if reuse_esp is not None:
         ops.append(Operation(OpKind.WRITE_FILES, reuse_esp))
-    ops.append(Operation(OpKind.NVRAM))
+    if not req.scenario.isolated:
+        ops.append(Operation(OpKind.NVRAM))
     return Layout(
         commands=commands,
         operations=tuple(ops),

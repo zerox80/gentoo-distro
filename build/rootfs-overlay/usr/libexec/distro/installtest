@@ -14,10 +14,16 @@
 #                         (default: en_US.UTF-8,us,,UTC)
 #   distro.installencrypt the disk's password: the system is encrypted
 #   distro.installtpm     with installencrypt: opened with the TPM as well
+#   distro.installsize    bytes: the size picked on the size slider; the rest
+#                         of the disk or of its free space stays free
+#
+# Scenarios: isolated, whole-disk, alongside, shrink, and for a USB disk that
+# keeps what is on it external-free (its free space) and external-replace
+# (its partition without a file system).
 #
 # The disks are found by the serial numbers the harness gives them, never by
 # guessing device names:
-#   OBOROTARGET  the disk to install to (isolated, whole-disk)
+#   OBOROTARGET  the disk to install to (isolated, whole-disk, external-*)
 #   WINDOWS      the simulated Windows disk (target of "alongside")
 out=/dev/ttyS0
 say() { echo "DISTRO-INSTALLTEST: $*" > "$out"; }
@@ -26,6 +32,7 @@ wanted=$(cat /run/credentials/@system/distro.installtest 2>/dev/null)
 system=$(cat /run/credentials/@system/distro.installsystem 2>/dev/null)
 passphrase=$(cat /run/credentials/@system/distro.installencrypt 2>/dev/null)
 tpm=$(cat /run/credentials/@system/distro.installtpm 2>/dev/null)
+size=$(cat /run/credentials/@system/distro.installsize 2>/dev/null)
 scenario=${wanted%%+*}
 extras=""
 case "$wanted" in *+*) extras=${wanted#*+} ;; esac
@@ -51,7 +58,7 @@ finish() { # <PASS|FAIL> <message>
 }
 
 case "$scenario" in
-    isolated|whole-disk) target=$(find_disk OBOROTARGET) ;;
+    isolated|whole-disk|external-free|external-replace) target=$(find_disk OBOROTARGET) ;;
     alongside|shrink) target=$(find_disk WINDOWS) ;;
     *) finish FAIL "unknown scenario" ;;
 esac
@@ -62,10 +69,10 @@ python3 -m diskguard | while read -r line; do say "SCAN $line"; done
 
 # The confirmations a user would give for this scenario, and no more: an
 # isolated installation gets none, and nobody ever agrees to destroy Windows.
-python3 - "$scenario" "$target" "$extras" "$system" "$passphrase" "$tpm" <<'PY' 2>&1 | while IFS= read -r line; do say "$line"; done
+python3 - "$scenario" "$target" "$extras" "$system" "$passphrase" "$tpm" "$size" <<'PY' 2>&1 | while IFS= read -r line; do say "$line"; done
 import json, subprocess, sys
 
-scenario, target, extras, system, passphrase, tpm = sys.argv[1:7]
+scenario, target, extras, system, passphrase, tpm, size = sys.argv[1:8]
 locale, layout, variant, timezone = (system.split(",") + ["", "", "", ""])[:4] if system else \
     ("en_US.UTF-8", "us", "", "UTC")
 settings = {"locale": locale, "layout": layout, "variant": variant, "timezone": timezone,
@@ -115,14 +122,25 @@ disk = next((d for d in scan["disks"] if d["path"] == target), None)
 if disk is None:
     print(f"RESULT FAIL the helper does not list {target}")
     sys.exit(0)
-keys = {"isolated": "isolated", "whole-disk": "whole-disk", "alongside": "free-space", "shrink": "shrink:"}
-choice = next((c for c in disk["choices"] if c["key"].startswith(keys[scenario]) and
-               (scenario == "shrink" or c["key"] == keys[scenario])), None)
+keys = {"isolated": "isolated", "whole-disk": "whole-disk", "alongside": "free-space", "shrink": "shrink:",
+        "external-free": "free-space", "external-replace": "replace:"}
+if scenario == "external-replace":
+    # The partition left without a file system, as a user picks it.
+    choice = next((c for c in disk["choices"] if c["key"].startswith("replace:")
+                   and not c.get("partition_fstype")), None)
+else:
+    choice = next((c for c in disk["choices"] if c["key"].startswith(keys[scenario]) and
+                   (scenario == "shrink" or c["key"] == keys[scenario])), None)
 if choice is None:
     print(f"RESULT FAIL {target} offers no {keys[scenario]}: {[c['key'] for c in disk['choices']]} "
           f"blocked: {disk.get('shrink_blocked')}")
     sys.exit(0)
-print(f"CHOICE {choice['key']} recommended={disk.get('recommended')} split={json.dumps(choice.get('split'))}")
+print(f"CHOICE {choice['key']} scenario={choice['scenario']} recommended={disk.get('recommended')} "
+      f"split={json.dumps(choice.get('split'))} size={json.dumps(choice.get('size'))} "
+      f"offered={[c['key'] for c in disk['choices']]}")
+if scenario.startswith("external-") and choice["scenario"] != "isolated-alongside":
+    print(f"RESULT FAIL {choice['key']} on the USB disk is not isolated next to what is there")
+    sys.exit(0)
 ticks = {c["key"] for c in choice["confirmations"]} - {"windows"}
 request = {
     "scenario": choice["scenario"],
@@ -138,6 +156,19 @@ if choice.get("shrink_partition"):
     # The proposal, as a user who leaves the slider where it is gets it.
     request["shrink_partition"] = choice["shrink_partition"]
     request["oboro_size"] = choice["split"]["recommended"]
+if choice.get("root_partition") and "partition" in ticks:
+    request["root_partition"] = choice["root_partition"]
+if size:
+    # The size slider, moved to this size; the window sends nothing at its end.
+    if not choice.get("size"):
+        print(f"RESULT FAIL {choice['key']} has no size to pick")
+        sys.exit(0)
+    wanted = int(size)
+    if not choice["size"]["min"] <= wanted <= choice["size"]["max"]:
+        print(f"RESULT FAIL {wanted} is not between {choice['size']['min']} and {choice['size']['max']}")
+        sys.exit(0)
+    if wanted < choice["size"]["max"]:
+        request["oboro_size"] = wanted // 1048576 * 1048576
 if passphrase:
     if not choice.get("can_encrypt"):
         print(f"RESULT FAIL {target} has no room for an encrypted system")

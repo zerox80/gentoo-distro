@@ -65,6 +65,80 @@ void main() {
     expect(after.length, disk.segments.length);
   });
 
+  group('a smaller system', () {
+    const gb = 1000000000;
+    int total(List<Segment> s) => s.fold<int>(0, (a, b) => a + b.size);
+
+    test('on a whole disk leaves the rest of it free', () {
+      final scan = laptop();
+      final disk = scan.disk('/dev/nvme0n1')!;
+      final after = previewSegments(disk, disk.choice('whole-disk')!, scan, uefi: true, size: 100 * gb);
+      expect(after.map((s) => s.kind), ['new-esp', 'new', 'free']);
+      expect(after[0].size + after[1].size, 100 * gb);
+      expect(after[2].start, 100 * gb);
+      expect(total(after), disk.size);
+    });
+
+    test('on an external disk started by BIOS, too', () {
+      final scan = laptop();
+      final disk = scan.disk('/dev/sdb')!;
+      final after = previewSegments(disk, disk.choice('isolated')!, scan, uefi: false, size: 64 * gb);
+      expect(after.map((s) => s.kind), ['new-bios', 'new', 'free']);
+      expect(after.first.size, 1 << 20);
+      expect(total(after), disk.size);
+    });
+
+    test('in free space takes the start of the largest gap and leaves the rest of it', () {
+      final scan = laptop();
+      final disk = scan.disk('/dev/nvme0n1')!;
+      final after = previewSegments(disk, disk.choice('free-space')!, scan, uefi: true, size: 40 * gb);
+      final largest = disk.segments.where((s) => s.kind == 'free').reduce((a, b) => a.size > b.size ? a : b);
+      final added = after.singleWhere((s) => s.kind == 'new');
+      expect((added.start, added.size), (largest.start, 40 * gb));
+      final rest = after[after.indexOf(added) + 1];
+      expect((rest.kind, rest.start, rest.size), ('free', largest.start + 40 * gb, largest.size - 40 * gb));
+      expect(after.where((s) => s.kept).length, disk.segments.where((s) => s.kind == 'partition').length);
+      expect(total(after), total(disk.segments));
+    });
+
+    test('0, or more than there is, is all of it', () {
+      final scan = laptop();
+      final disk = scan.disk('/dev/nvme0n1')!;
+      for (final size in [0, disk.size, disk.size * 2]) {
+        final after = previewSegments(disk, disk.choice('whole-disk')!, scan, uefi: true, size: size);
+        expect(after.map((s) => s.kind), ['new-esp', 'new'], reason: '$size');
+      }
+    });
+  });
+
+  group('next to what is on an external disk', () {
+    ScanResult external() =>
+        ScanResult.fromJson((jsonDecode(File('test/fixtures/scan_external.json').readAsStringSync()) as Map).cast());
+
+    test('free space gets an EFI partition of its own first, the exFAT partition stays', () {
+      final scan = external();
+      final disk = scan.disk('/dev/sda')!;
+      final choice = disk.choice('free-space')!;
+      expect(choice.createsEsp, isTrue);
+      final after = previewSegments(disk, choice, scan, uefi: true, size: 300 * 1000000000);
+      expect(after.map((s) => s.kind), ['partition', 'new-esp', 'new', 'free']);
+      expect(after.first.kept, isTrue);
+      expect(after[1].size + after[2].size, 300 * 1000000000);
+    });
+
+    test('in place of a partition: an EFI partition and the system, between the same ends', () {
+      final scan = external();
+      final disk = scan.disk('/dev/sda')!;
+      final after = previewSegments(disk, disk.choice('replace:/dev/sda1')!, scan, uefi: true);
+      final old = disk.segments.firstWhere((s) => s.path == '/dev/sda1');
+      expect(after.map((s) => s.kind), ['new-esp', 'new', 'free']);
+      expect(after[0].start, old.start);
+      expect(after[0].size, scan.espBytes);
+      expect(after[1].start + after[1].size, old.start + old.size);
+      expect(after[2], same(disk.segments[1]), reason: 'the free space stays free');
+    });
+  });
+
   test('values of the wrong type do not break the reading', () {
     final disk = DiskInfo.fromJson({'path': 3, 'size': 'big', 'segments': 'none', 'choices': [1, 'x', {}]});
     expect(disk.path, '3');

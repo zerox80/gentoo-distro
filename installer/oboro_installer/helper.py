@@ -123,6 +123,8 @@ def segments(disk: Disk, table: dict | None) -> list[dict]:
 def describe_choice(inv: Inventory, disk: Disk, choice: choices.Choice, free_bytes: int,
                     firmware: Firmware) -> dict:
     part = inv.partition(choice.root_partition) if choice.root_partition else None
+    encryptable = choices.can_encrypt(inv, disk.path, choice, free_bytes)
+    size = choices.size_range(disk, choice, firmware, free_bytes, encryptable)
     return {
         "key": choice.key,
         "scenario": choice.scenario.value,
@@ -142,8 +144,12 @@ def describe_choice(inv: Inventory, disk: Disk, choice: choices.Choice, free_byt
             "min": choice.split.oboro_min, "max": choice.split.oboro_max,
             "recommended": choice.split.recommended,
         },
+        # How much the new system may take in all, when the user can pick
+        # less than the whole disk or the whole free space ("oboro_size" in
+        # the request; the rest stays unallocated). None: nothing to pick.
+        "size": None if size is None else {"min": size[0], "max": size[1]},
         # Room for an encrypted system: /boot of its own beside the root.
-        "can_encrypt": choices.can_encrypt(inv, disk.path, choice, free_bytes),
+        "can_encrypt": encryptable,
         "confirmations": [{"key": c.key, "reason": c.reason}
                           for c in choices.confirmations_for(inv, disk.path, choice)],
         "untouched": choices.untouched_items(inv, disk.path, choice),

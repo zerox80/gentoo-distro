@@ -155,7 +155,7 @@ class _ChoiceCard extends StatelessWidget {
               DiskBar(
                 key: ValueKey('after-${choice.key}'),
                 segments: previewSegments(disk, choice, state.scan!,
-                    uefi: state.scan!.firmware == 'uefi', share: state.share(choice)),
+                    uefi: state.scan!.firmware == 'uefi', share: state.share(choice), size: state.shownSize(choice)),
                 distro: state.distroName,
                 height: 26,
                 animate: choice.split == null,
@@ -163,6 +163,10 @@ class _ChoiceCard extends StatelessWidget {
               if (choice.split != null) ...[
                 const SizedBox(height: 10),
                 _ShareSlider(choice: choice),
+              ],
+              if (choice.size != null) ...[
+                const SizedBox(height: 10),
+                _SizeSlider(choice: choice),
               ],
             ]),
     );
@@ -225,6 +229,64 @@ class _ShareSlider extends StatelessWidget {
         ),
         if (share != split.recommended.clamp(state.shareMin(choice), split.max))
           TextButton(onPressed: () => state.useRecommendedShare(choice), child: Text(l.shareUseSuggested)),
+      ]),
+    ]);
+  }
+}
+
+/// How much of the disk, or of its free space, the new system takes. The
+/// slider moves the end of the new system as the bar above draws it: left
+/// to right, in every language; what it leaves stays free.
+class _SizeSlider extends StatelessWidget {
+  const _SizeSlider({required this.choice});
+
+  final ChoiceInfo choice;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = InstallerScope.of(context);
+    final l = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final palette = Palette.of(context);
+    const gb = 1000000000;
+    final range = choice.size!;
+    final size = state.systemSize(choice);
+    final free = range.max - size;
+    final steps = ((range.max - range.min) / gb).floor();
+    final both = '${l.shareNew(state.distroName, l.size(size))} · ${l.sizeFree(l.size(free))}';
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Expanded(
+          child: Text(l.shareNew(state.distroName, l.size(size)),
+              style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
+        ),
+        if (free > 0)
+          Text(l.sizeFree(l.size(free)), style: theme.textTheme.titleSmall?.copyWith(color: palette.muted)),
+      ]),
+      if (steps > 0)
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Semantics(
+            label: l.sizeSlider(state.distroName),
+            child: Slider(
+              key: const ValueKey('size-slider'),
+              value: size.toDouble().clamp(range.min.toDouble(), range.max.toDouble()),
+              min: range.min.toDouble(),
+              max: range.max.toDouble(),
+              divisions: steps,
+              label: both,
+              semanticFormatterCallback: (_) => both,
+              onChanged: (value) => state.setSystemSize(choice, value.round()),
+            ),
+          ),
+        ),
+      Row(children: [
+        Expanded(
+          child: Text(l.sizeHint, style: theme.textTheme.bodySmall?.copyWith(color: palette.muted)),
+        ),
+        if (!state.takesAll(choice))
+          TextButton(
+              key: const ValueKey('size-all'), onPressed: () => state.useAllSpace(choice), child: Text(l.sizeUseAll)),
       ]),
     ]);
   }

@@ -439,6 +439,111 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('a smaller system: the slider leaves the rest free, and the button gives all of it back',
+      (tester) async {
+    final (state, _, clock, _) = await pumpApp(tester, size: const ui.Size(1280, 900));
+    while (state.step != WizardStep.disk) {
+      clock.pass();
+      state.next();
+    }
+    state.selectDisk('/dev/nvme0n1');
+    state.selectChoice('whole-disk');
+    await tester.pump();
+    final choice = state.selectedChoice!;
+    final l = lookupAppLocalizations(state.uiLocale);
+    final slider = find.byKey(const ValueKey('size-slider'));
+    await tester.ensureVisible(slider);
+    await tester.pump();
+    expect(find.text(l.shareNew('Oboro OS', l.size(choice.size!.max))), findsOneWidget);
+    expect(find.textContaining(RegExp(r'B stays free$')), findsNothing);
+    expect(find.byKey(const ValueKey('size-all')), findsNothing);
+    // Dragging left makes the system smaller, as its end in the bar moves left.
+    await tester.drag(slider, const Offset(-200, 0));
+    await tester.pump();
+    expect(state.takesAll(choice), isFalse);
+    expect(find.text(l.sizeFree(l.size(choice.size!.max - state.systemSize(choice)))), findsOneWidget);
+    expect(state.request['oboro_size'], state.systemSize(choice) ~/ (1 << 20) * (1 << 20));
+    await tester.ensureVisible(find.byKey(const ValueKey('size-all')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('size-all')));
+    await tester.pump();
+    expect(state.takesAll(choice), isTrue);
+    expect(state.request.containsKey('oboro_size'), isFalse);
+    await unmount(tester);
+  });
+
+  testWidgets('an external disk with data: next to it is recommended, erasing it says so', (tester) async {
+    final (state, _, clock, _) =
+        await pumpApp(tester, size: const ui.Size(1400, 1600), scanFile: 'scan_external.json');
+    while (state.step != WizardStep.disk) {
+      clock.pass();
+      state.next();
+    }
+    await tester.pump();
+    await tester.tap(find.textContaining('Samsung PSSD T7 Shield'));
+    await tester.pump();
+    expect(find.text('Install next to what is there'), findsOneWidget);
+    expect(find.textContaining('sda1'), findsWidgets);
+    expect(find.text('Erase this external disk and use it'), findsOneWidget);
+    expect(find.text('Recommended'), findsOneWidget);
+    expect(find.textContaining('Nothing outside this disk is changed'), findsNWidgets(2));
+    expect(find.textContaining('A small EFI system partition'), findsNWidgets(2));
+    await tester.tap(find.text('Install next to what is there'));
+    await tester.pump();
+    expect(state.choiceKey, 'free-space');
+    final slider = find.byKey(const ValueKey('size-slider'));
+    await tester.ensureVisible(slider);
+    await tester.pump();
+    expect(slider, findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('the TPM on an external disk says that one computer at a time opens it', (tester) async {
+    final (state, _, clock, _) =
+        await pumpApp(tester, size: const ui.Size(1280, 900), scanFile: 'scan_external.json', tpm2: true);
+    while (state.step != WizardStep.disk) {
+      clock.pass();
+      state.next();
+    }
+    state.selectDisk('/dev/sda');
+    state.selectChoice('free-space');
+    clock.pass();
+    state.next();
+    await tester.pump();
+    expect(state.step, WizardStep.encryption);
+    expect(find.byKey(const ValueKey('encryption-tpm')), findsOneWidget);
+    expect(find.textContaining('one computer at a time'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  for (final locale in ['en_US.UTF-8', 'de_DE.UTF-8', 'fr_FR.UTF-8', 'ru_RU.UTF-8', 'ja_JP.UTF-8', 'ar_EG.UTF-8']) {
+    testWidgets('the ways of using an external disk fit in $locale at 1024x768', (tester) async {
+      final (state, _, clock, _) =
+          await pumpApp(tester, size: const ui.Size(1024, 768), scanFile: 'scan_external.json', tpm2: true);
+      await tester.runAsync(() => state.selectLocale(locale));
+      while (state.step != WizardStep.disk) {
+        clock.pass();
+        state.next();
+      }
+      state.selectDisk('/dev/sda');
+      for (final key in ['free-space', 'replace:/dev/sda1', 'isolated']) {
+        state.selectChoice(key);
+        if (state.selectedChoice!.size case final range?) state.setSystemSize(state.selectedChoice!, range.min);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(tester.takeException(), isNull, reason: key);
+      }
+      clock.pass();
+      state.next();
+      state.setEncryptionMode('tpm');
+      state.updatePassphrase(value: 'Platte-geheim-1', repeat: 'Platte-geheim-1');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull, reason: 'encryption');
+      await unmount(tester);
+    });
+  }
+
   group('accessibility', () {
     testWidgets('a screen reader hears the picture of the disk and where the user is', (tester) async {
       final semantics = tester.ensureSemantics();

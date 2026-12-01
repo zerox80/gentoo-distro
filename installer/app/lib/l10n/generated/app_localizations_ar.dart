@@ -221,6 +221,9 @@ class AppLocalizationsAr extends AppLocalizations {
   String get choiceIsolatedTitle => 'استخدام هذا القرص الخارجي';
 
   @override
+  String get choiceIsolatedEraseTitle => 'مسح هذا القرص الخارجي واستخدامه';
+
+  @override
   String get choiceIsolatedDetail =>
       'يُكتب النظام ومحمِّل الإقلاع على هذا القرص وحده. لا تتغيّر أقراص هذا الحاسوب الداخلية ولا إعدادات برنامجه الثابت، ويُقلع القرص على حواسيب أخرى أيضًا.';
 
@@ -244,6 +247,14 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get choiceUnknownContents => 'محتوى غير معروف';
+
+  @override
+  String get choiceExternalKept =>
+      'لا يتغيّر شيء خارج هذا القرص. لتشغيل النظام، اختر هذا القرص من قائمة الإقلاع في الحاسوب؛ ويعمل ذلك على حواسيب أخرى أيضًا.';
+
+  @override
+  String get choiceExternalEsp =>
+      'ويُنشأ هناك أيضًا قسم نظام EFI صغير تُقلع منه الحواسيب.';
 
   @override
   String get choiceEraseTitle => 'مسح القرص بالكامل';
@@ -301,6 +312,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get tpmUnlockBody =>
       'سيبدأ النظام عندها دون كلمة المرور، ما دام الإقلاع الآمن مفعّلًا ولم يتغير شيء في بدء التشغيل. وتُطلب كلمة المرور من جديد إذا نُقل القرص إلى حاسوب آخر أو تغيّر شيء في بدء التشغيل. ومن يحوز الحاسوب يصل إلى شاشة تسجيل الدخول، لذا اختر كلمة مرور جيدة لحسابك.';
+
+  @override
+  String get tpmUnlockExternal =>
+      'على قرص خارجي، يفتحه بهذه الطريقة حاسوب واحد فقط في كل مرة: على حاسوب آخر تُطلب كلمة المرور، ومن بعدها يصبح ذلك الحاسوب هو الذي يفتحه.';
 
   @override
   String get tpmUnlockAutologin => 'يبقى تسجيل الدخول التلقائي معطّلًا.';
@@ -369,6 +384,22 @@ class AppLocalizationsAr extends AppLocalizations {
   String shareSlider(String name, String distro) {
     return 'مساحة لـ $name ولـ $distro';
   }
+
+  @override
+  String sizeFree(String size) {
+    return 'تبقى $size حرة';
+  }
+
+  @override
+  String sizeSlider(String distro) {
+    return 'مساحة لـ $distro';
+  }
+
+  @override
+  String get sizeUseAll => 'استخدام كل المساحة';
+
+  @override
+  String get sizeHint => 'تبقى المساحة المتبقية حرة، لقسم خاص بك لاحقًا.';
 
   @override
   String confirmBackup(String partition) {

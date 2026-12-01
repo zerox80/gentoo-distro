@@ -73,15 +73,18 @@ def tpm_problems(request_raw: dict, sb: bool | None = None, tpm: bool | None = N
                  autologin: bool = False) -> list[str]:
     """Why the system cannot be opened with the TPM, as codes. Only with
     Secure Boot on: the key is bound to its state (PCR 7), and with it off
-    any system started from a stick would get the same key. Not for a disk
-    that goes from computer to computer, and not with automatic login:
-    whoever switched the computer on would be in, files and all."""
+    any system started from a stick would get the same key. Not with
+    automatic login: whoever switched the computer on would be in, files and
+    all.
+
+    An external disk may be opened by the TPM as well. The key stays in this
+    computer's TPM, not on the disk: the disk alone, or in another computer,
+    asks for the password. Where the password was typed with Secure Boot on,
+    tpm-seal binds the disk to that computer's TPM instead."""
     if autologin:
         return ["tpm-autologin"]
     if not request_raw.get("encrypt"):
         return ["tpm-needs-encryption"]
-    if request_raw.get("scenario") == "isolated":
-        return ["tpm-isolated"]
     sb = engine.secure_boot_enabled() if sb is None else sb
     tpm = engine.has_tpm2() if tpm is None else tpm
     if not tpm:

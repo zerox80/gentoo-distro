@@ -227,6 +227,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get choiceIsolatedTitle => 'Utiliser ce disque externe';
 
   @override
+  String get choiceIsolatedEraseTitle =>
+      'Effacer ce disque externe et l’utiliser';
+
+  @override
   String get choiceIsolatedDetail =>
       'Le système et son chargeur d’amorçage vont uniquement sur ce disque. Les disques internes de cet ordinateur et ses réglages du micrologiciel ne sont pas modifiés, et le disque démarre aussi sur d’autres ordinateurs.';
 
@@ -250,6 +254,14 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get choiceUnknownContents => 'Contenu inconnu';
+
+  @override
+  String get choiceExternalKept =>
+      'Rien n’est modifié en dehors de ce disque. Pour démarrer le système, choisissez ce disque dans le menu de démarrage de l’ordinateur ; cela fonctionne aussi sur d’autres ordinateurs.';
+
+  @override
+  String get choiceExternalEsp =>
+      'Une petite partition système EFI, à partir de laquelle les ordinateurs démarrent, y est aussi créée.';
 
   @override
   String get choiceEraseTitle => 'Effacer tout le disque';
@@ -309,6 +321,10 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get tpmUnlockBody =>
       'Le système démarre alors sans le mot de passe, tant que Secure Boot reste activé et que rien ne change au démarrage. Le mot de passe est de nouveau demandé si le disque passe dans un autre ordinateur ou si quelque chose change au démarrage. Qui a l’ordinateur arrive jusqu’à la connexion : donnez un bon mot de passe à votre compte.';
+
+  @override
+  String get tpmUnlockExternal =>
+      'Sur un disque externe, un seul ordinateur à la fois l’ouvre ainsi : sur un autre, le mot de passe est demandé, et dès lors c’est cet ordinateur qui l’ouvre à la place.';
 
   @override
   String get tpmUnlockAutologin => 'La connexion automatique reste désactivée.';
@@ -380,6 +396,23 @@ class AppLocalizationsFr extends AppLocalizations {
   String shareSlider(String name, String distro) {
     return 'Espace pour $name et pour $distro';
   }
+
+  @override
+  String sizeFree(String size) {
+    return '$size restent libres';
+  }
+
+  @override
+  String sizeSlider(String distro) {
+    return 'Espace pour $distro';
+  }
+
+  @override
+  String get sizeUseAll => 'Tout utiliser';
+
+  @override
+  String get sizeHint =>
+      'Le reste demeure libre, pour une partition à vous plus tard.';
 
   @override
   String confirmBackup(String partition) {

@@ -216,6 +216,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get choiceIsolatedTitle => '이 외장 디스크 사용';
 
   @override
+  String get choiceIsolatedEraseTitle => '이 외장 디스크를 지우고 사용';
+
+  @override
   String get choiceIsolatedDetail =>
       '시스템과 부트로더는 이 디스크에만 기록됩니다. 이 컴퓨터의 내장 디스크와 펌웨어 설정은 바뀌지 않으며, 이 디스크는 다른 컴퓨터에서도 부팅됩니다.';
 
@@ -239,6 +242,13 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get choiceUnknownContents => '알 수 없는 내용';
+
+  @override
+  String get choiceExternalKept =>
+      '이 디스크 밖에서는 아무것도 바뀌지 않습니다. 시스템을 시작하려면 컴퓨터의 부팅 메뉴에서 이 디스크를 고르세요. 다른 컴퓨터에서도 됩니다.';
+
+  @override
+  String get choiceExternalEsp => '컴퓨터가 부팅에 쓰는 작은 EFI 시스템 파티션도 그곳에 만들어집니다.';
 
   @override
   String get choiceEraseTitle => '디스크 전체 지우기';
@@ -296,6 +306,10 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get tpmUnlockBody =>
       '보안 부팅이 켜져 있고 시작 과정에 변화가 없는 한, 시스템은 비밀번호 없이 시작됩니다. 디스크를 다른 컴퓨터에 넣거나 시작 과정이 바뀌면 다시 비밀번호를 묻습니다. 컴퓨터를 가진 사람은 로그인 화면까지 갈 수 있으므로 계정에 좋은 비밀번호를 정하세요.';
+
+  @override
+  String get tpmUnlockExternal =>
+      '외장 디스크는 한 번에 한 컴퓨터만 이렇게 열 수 있습니다. 다른 컴퓨터에서는 비밀번호를 묻고, 그 뒤로는 그 컴퓨터가 대신 엽니다.';
 
   @override
   String get tpmUnlockAutologin => '자동 로그인은 꺼진 채로 둡니다.';
@@ -363,6 +377,22 @@ class AppLocalizationsKo extends AppLocalizations {
   String shareSlider(String name, String distro) {
     return '$name과(와) $distro의 공간';
   }
+
+  @override
+  String sizeFree(String size) {
+    return '남는 공간: $size';
+  }
+
+  @override
+  String sizeSlider(String distro) {
+    return '$distro의 공간';
+  }
+
+  @override
+  String get sizeUseAll => '모두 사용';
+
+  @override
+  String get sizeHint => '남는 공간은 비워 두므로 나중에 직접 파티션을 만들 수 있습니다.';
 
   @override
   String confirmBackup(String partition) {

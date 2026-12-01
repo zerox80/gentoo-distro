@@ -136,7 +136,8 @@ class DonePage extends StatelessWidget {
     final state = InstallerScope.of(context);
     final l = AppLocalizations.of(context);
     final palette = Palette.of(context);
-    final isolated = state.selectedChoice?.scenario == 'isolated';
+    // An external disk, erased or not: it starts from the firmware's menu.
+    final isolated = state.selectedChoice?.isolated == true;
     final secure = state.finished?.secureBoot;
     final steps = secure != null && SecureBootSteps.needed(secure, isolated: isolated)
         ? SecureBootSteps(result: secure, isolated: isolated, distro: state.distroName)

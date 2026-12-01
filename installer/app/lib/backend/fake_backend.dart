@@ -112,6 +112,12 @@ class FakeBackend implements Backend {
         warnings.add({'code': 'bitlocker-no-chainload', 'detail': ''});
       }
     }
+    // An external disk that holds data is erased only once that is confirmed.
+    final target = ScanResult.fromJson(_read(scanFile)).disk('${request['target_disk']}');
+    if (!internal && target != null && target.hasData && request['scenario'] == 'isolated' &&
+        request['confirmed_erase_of'] != target.path) {
+      blockers.add({'code': 'erase-not-confirmed', 'detail': ''});
+    }
     return Verdict.fromJson({'allowed': blockers.isEmpty, 'blockers': blockers, 'warnings': warnings});
   }
 
@@ -141,7 +147,7 @@ class FakeBackend implements Backend {
     installedPassword = password;
     installedPassphrase = passphrase;
     unawaited(_play(request['extras'] is List && (request['extras'] as List).isNotEmpty,
-        isolated: request['scenario'] == 'isolated'));
+        isolated: const {'isolated', 'isolated-alongside'}.contains(request['scenario'])));
   }
 
   Future<void> _play(bool extras, {bool isolated = false}) async {

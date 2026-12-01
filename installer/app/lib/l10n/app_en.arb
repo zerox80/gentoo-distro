@@ -131,6 +131,10 @@
   "diskRescan": "Look Again",
   "methodTitle": "How should this disk be used?",
   "choiceIsolatedTitle": "Use this external disk",
+  "choiceIsolatedEraseTitle": "Erase this external disk and use it",
+  "@choiceIsolatedEraseTitle": {
+    "description": "Way of installing on an external disk that holds data: erase all of it and use it for the new system (other ways keep what is on it)."
+  },
   "choiceIsolatedDetail": "The system and its boot loader go on this disk only. The disks inside this computer and its firmware settings are not changed, and the disk also starts on other computers.",
   "choiceFreeSpaceTitle": "Install next to what is there",
   "choiceFreeSpaceDetail": "Uses the {size} of unallocated space on this disk. Every existing partition is kept as it is.",
@@ -161,6 +165,14 @@
     }
   },
   "choiceUnknownContents": "Unknown contents",
+  "choiceExternalKept": "Nothing outside this disk is changed. To start the system, choose this disk in the computer’s boot menu; that works on other computers too.",
+  "@choiceExternalKept": {
+    "description": "Added to the ways of installing next to what is on an external disk: nothing outside that disk changes, and it is started from a computer's boot menu."
+  },
+  "choiceExternalEsp": "A small EFI system partition, which computers start from, is made there as well.",
+  "@choiceExternalEsp": {
+    "description": "Added when an external disk has no EFI system partition: a small one is made in the space the new system gets."
+  },
   "choiceEraseTitle": "Erase the whole disk",
   "choiceEraseDetail": "Everything on this disk is removed and the disk is used for {distro}.",
   "@choiceEraseDetail": {
@@ -205,6 +217,10 @@
   "tpmUnlockBody": "The system then starts without the password, as long as Secure Boot stays on and nothing about the start changes. The password is asked for again if the disk goes into another computer or something about the start changes. Whoever has the computer gets as far as the login, so give your account a good password.",
   "@tpmUnlockBody": {
     "description": "Explains the TPM switch: when the password is still needed, and that whoever has the computer reaches the login screen."
+  },
+  "tpmUnlockExternal": "On an external disk, one computer at a time opens it this way: on another one the password is asked for, and from then on that computer opens it instead.",
+  "@tpmUnlockExternal": {
+    "description": "Added to the TPM choice for an external disk: only the computer it was last opened on with the password opens it by itself."
   },
   "tpmUnlockAutologin": "Automatic login stays off.",
   "@tpmUnlockAutologin": {
@@ -289,6 +305,32 @@
         "type": "String"
       }
     }
+  },
+  "sizeFree": "{size} stays free",
+  "@sizeFree": {
+    "description": "Beside the slider for the new system's size: what it leaves unallocated.",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "sizeSlider": "Space for {distro}",
+  "@sizeSlider": {
+    "description": "Screen reader label of the slider that sets how much of the disk the new system takes.",
+    "placeholders": {
+      "distro": {
+        "type": "String"
+      }
+    }
+  },
+  "sizeUseAll": "Use all of it",
+  "@sizeUseAll": {
+    "description": "Button that moves the size slider back to all of the space."
+  },
+  "sizeHint": "The rest stays free, for a partition of your own later.",
+  "@sizeHint": {
+    "description": "Below the size slider: the space the new system does not take stays unallocated."
   },
   "confirmBackup": "My important files on {partition} are backed up",
   "@confirmBackup": {

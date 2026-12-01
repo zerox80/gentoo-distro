@@ -91,6 +91,10 @@ class InstallerState extends ChangeNotifier {
   /// The new system's share of a partition that is made smaller, per choice.
   final Map<String, int> _shares = {};
 
+  /// How much of a whole disk or of free space the new system takes, per
+  /// disk and choice ("free-space" is a choice of more than one disk).
+  final Map<String, int> _sizes = {};
+
   // --- encryption ---
   bool encrypt = false;
 
@@ -418,6 +422,54 @@ class InstallerState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // --- the new system's size ---
+
+  String _sizeKey(ChoiceInfo choice) => '${diskPath ?? ''} ${choice.key}';
+
+  /// How much of the disk or of its free space the new system takes (its own
+  /// partitions together): all of it until the user moves the slider, 0 for a
+  /// way of installing that offers no choice.
+  int systemSize(ChoiceInfo choice) {
+    final range = choice.size;
+    if (range == null) return 0;
+    return (_sizes[_sizeKey(choice)] ?? range.max).clamp(range.min, range.max);
+  }
+
+  /// Whether the new system takes all it can.
+  bool takesAll(ChoiceInfo choice) => choice.size == null || systemSize(choice) >= choice.size!.max;
+
+  /// The size the pictures of the disk draw: 0, all of it, unless less was
+  /// picked (all of it is a little less than the disk: its partition table).
+  int shownSize(ChoiceInfo choice) => takesAll(choice) ? 0 : systemSize(choice);
+
+  void setSystemSize(ChoiceInfo choice, int bytes) {
+    final range = choice.size;
+    if (range == null) return;
+    // Whole GB, the unit the window shows sizes in, except at the top: the
+    // end of the slider is all of it, not the nearest whole GB below.
+    const gb = 1000000000;
+    final value = bytes >= range.max - gb ~/ 2 ? range.max : (bytes / gb).round() * gb;
+    _sizes[_sizeKey(choice)] = value.clamp(range.min, range.max);
+    notifyListeners();
+  }
+
+  void useAllSpace(ChoiceInfo choice) {
+    _sizes.remove(_sizeKey(choice));
+    notifyListeners();
+  }
+
+  /// The size for the request: only when less than all of it was picked, on
+  /// a MiB boundary (where the helper puts partitions) and never below the
+  /// smallest size.
+  int? requestedSize(ChoiceInfo choice) {
+    final range = choice.size;
+    if (range == null || takesAll(choice)) return null;
+    const mib = 1 << 20;
+    var value = systemSize(choice) ~/ mib * mib;
+    if (value < range.min) value = (range.min + mib - 1) ~/ mib * mib;
+    return value >= range.max ? null : value;
+  }
+
   // --- encryption ---
 
   /// Encryption is asked for and the chosen way of installing has room for it.
@@ -437,10 +489,10 @@ class InstallerState extends ChangeNotifier {
   bool get passphraseMatches => passphrase == passphraseRepeat;
 
   /// Whether the encrypted system can be opened by this computer's TPM: a
-  /// TPM 2.0, Secure Boot on (the key is bound to its state), and a disk that
-  /// stays in this computer (install.tpm_problems).
-  bool get tpmAvailable =>
-      hello?.tpm2 == true && hello?.secureBoot == true && selectedChoice?.scenario != 'isolated';
+  /// TPM 2.0 and Secure Boot on, whose state the key is bound to
+  /// (install.tpm_problems). An external disk too: it is then opened by the
+  /// computer it was last opened on with the password.
+  bool get tpmAvailable => hello?.tpm2 == true && hello?.secureBoot == true;
 
   bool get tpmUnlocking => encrypting && tpmUnlock && tpmAvailable;
 
@@ -501,6 +553,10 @@ class InstallerState extends ChangeNotifier {
     final disk = selectedDisk;
     final choice = selectedChoice;
     if (disk == null || choice == null) return const {};
+    final shrinking = choice.shrinkPartition != null && ticked.contains('backup');
+    // The share of a partition that is made smaller, or less than all of a
+    // disk or of its free space.
+    final size = shrinking ? share(choice) : requestedSize(choice);
     return {
       'scenario': choice.scenario,
       'target_disk': disk.path,
@@ -511,10 +567,8 @@ class InstallerState extends ChangeNotifier {
       if (pickedExtras.isNotEmpty) 'extras': pickedExtras,
       if (encrypting) 'encrypt': true,
       if (tpmUnlocking) 'tpm_unlock': true,
-      if (choice.shrinkPartition != null && ticked.contains('backup')) ...{
-        'shrink_partition': choice.shrinkPartition,
-        'oboro_size': share(choice),
-      },
+      if (shrinking) 'shrink_partition': choice.shrinkPartition,
+      'oboro_size': ?size,
       // The drive that was confirmed, not only its name.
       'target_identity': disk.identity,
     };

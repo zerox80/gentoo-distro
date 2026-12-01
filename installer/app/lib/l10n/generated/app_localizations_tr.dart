@@ -222,6 +222,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get choiceIsolatedTitle => 'Bu harici diski kullan';
 
   @override
+  String get choiceIsolatedEraseTitle => 'Bu harici diski sil ve kullan';
+
+  @override
   String get choiceIsolatedDetail =>
       'Sistem ve önyükleyicisi yalnızca bu diske gider. Bu bilgisayarın içindeki diskler ve ürün yazılımı ayarları değişmez; disk başka bilgisayarlarda da açılır.';
 
@@ -245,6 +248,14 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get choiceUnknownContents => 'Bilinmeyen içerik';
+
+  @override
+  String get choiceExternalKept =>
+      'Bu diskin dışında hiçbir şey değişmez. Sistemi başlatmak için bilgisayarın önyükleme menüsünde bu diski seçin; bu başka bilgisayarlarda da çalışır.';
+
+  @override
+  String get choiceExternalEsp =>
+      'Oraya, bilgisayarların açıldığı küçük bir EFI sistem bölümü de oluşturulur.';
 
   @override
   String get choiceEraseTitle => 'Tüm diski sil';
@@ -302,6 +313,10 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get tpmUnlockBody =>
       'Secure Boot açık kaldığı ve başlangıçta hiçbir şey değişmediği sürece sistem parola sorulmadan açılır. Disk başka bir bilgisayara takılırsa ya da başlangıçta bir şey değişirse parola yeniden sorulur. Bilgisayarı eline geçiren oturum açma ekranına kadar gelebilir; bu yüzden hesabınıza iyi bir parola verin.';
+
+  @override
+  String get tpmUnlockExternal =>
+      'Harici bir disk bu şekilde aynı anda yalnızca bir bilgisayarda açılır: başka bir bilgisayarda parola sorulur ve o andan itibaren onu o bilgisayar açar.';
 
   @override
   String get tpmUnlockAutologin => 'Otomatik oturum açma kapalı kalır.';
@@ -370,6 +385,23 @@ class AppLocalizationsTr extends AppLocalizations {
   String shareSlider(String name, String distro) {
     return '$name ve $distro için alan';
   }
+
+  @override
+  String sizeFree(String size) {
+    return '$size boş kalır';
+  }
+
+  @override
+  String sizeSlider(String distro) {
+    return '$distro için alan';
+  }
+
+  @override
+  String get sizeUseAll => 'Tamamını kullan';
+
+  @override
+  String get sizeHint =>
+      'Kalan alan, daha sonra kendi bölümünüz için boş kalır.';
 
   @override
   String confirmBackup(String partition) {

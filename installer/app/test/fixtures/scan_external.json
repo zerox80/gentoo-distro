@@ -1,0 +1,258 @@
+{
+  "firmware": "uefi",
+  "disks": [
+    {
+      "path": "/dev/nvme0n1",
+      "model": "WD Black SN770 500GB",
+      "size": 500107862016,
+      "identity": "22411Z800123||WD Black SN770 500GB|500107862016",
+      "external": false,
+      "transport": "nvme",
+      "table": "gpt",
+      "selectable": true,
+      "in_use": false,
+      "in_use_reason": "",
+      "live_medium": false,
+      "too_small": false,
+      "read_only": false,
+      "has_windows": true,
+      "has_bitlocker": false,
+      "has_data": true,
+      "user_mounted": false,
+      "free_bytes": 0,
+      "segments": [
+        {
+          "kind": "partition",
+          "path": "/dev/nvme0n1p1",
+          "start": 1048576,
+          "size": 104857600,
+          "fstype": "vfat",
+          "label": "",
+          "role": "esp",
+          "mounted": false
+        },
+        {
+          "kind": "partition",
+          "path": "/dev/nvme0n1p2",
+          "start": 105906176,
+          "size": 16777216,
+          "fstype": "",
+          "label": "",
+          "role": "msr",
+          "mounted": false
+        },
+        {
+          "kind": "partition",
+          "path": "/dev/nvme0n1p3",
+          "start": 122683392,
+          "size": 499279134720,
+          "fstype": "ntfs",
+          "label": "Windows",
+          "role": "windows",
+          "mounted": false
+        },
+        {
+          "kind": "partition",
+          "path": "/dev/nvme0n1p4",
+          "start": 499401818112,
+          "size": 704643072,
+          "fstype": "ntfs",
+          "label": "",
+          "role": "recovery",
+          "mounted": false
+        }
+      ],
+      "choices": [
+        {
+          "key": "whole-disk",
+          "scenario": "whole-disk",
+          "root_partition": null,
+          "erases_disk": true,
+          "free_bytes": null,
+          "partition_size": null,
+          "partition_fstype": null,
+          "creates_esp": true,
+          "can_encrypt": true,
+          "shrink_partition": null,
+          "shrink_role": null,
+          "split": null,
+          "size": {
+            "min": 20401094656,
+            "max": 500105740288
+          },
+          "confirmations": [
+            {
+              "key": "erase",
+              "reason": ""
+            },
+            {
+              "key": "windows",
+              "reason": "this-disk"
+            }
+          ],
+          "untouched": [
+            {
+              "kind": "disk",
+              "disk": "/dev/sda"
+            }
+          ]
+        }
+      ],
+      "recommended": null,
+      "shrink_blocked": [
+        {
+          "partition": "/dev/nvme0n1p3",
+          "code": "windows-hibernated"
+        }
+      ]
+    },
+    {
+      "path": "/dev/sda",
+      "model": "Samsung PSSD T7 Shield",
+      "size": 2000398934016,
+      "identity": "S6XKNS0W123456A||Samsung PSSD T7 Shield|2000398934016",
+      "external": true,
+      "transport": "usb",
+      "table": "gpt",
+      "selectable": true,
+      "in_use": false,
+      "in_use_reason": "",
+      "live_medium": false,
+      "too_small": false,
+      "read_only": false,
+      "has_windows": false,
+      "has_bitlocker": false,
+      "has_data": true,
+      "user_mounted": false,
+      "free_bytes": 400397770240,
+      "segments": [
+        {
+          "kind": "partition",
+          "path": "/dev/sda1",
+          "start": 1048576,
+          "size": 1600000098304,
+          "fstype": "exfat",
+          "label": "Data",
+          "role": "data",
+          "mounted": false
+        },
+        {
+          "kind": "free",
+          "start": 1600001146880,
+          "size": 400397770240
+        }
+      ],
+      "choices": [
+        {
+          "key": "free-space",
+          "scenario": "isolated-alongside",
+          "root_partition": null,
+          "erases_disk": false,
+          "free_bytes": 400397770240,
+          "partition_size": null,
+          "partition_fstype": null,
+          "creates_esp": true,
+          "can_encrypt": true,
+          "shrink_partition": null,
+          "shrink_role": null,
+          "split": null,
+          "size": {
+            "min": 20401094656,
+            "max": 400397697024
+          },
+          "confirmations": [],
+          "untouched": [
+            {
+              "kind": "disk",
+              "disk": "/dev/nvme0n1"
+            },
+            {
+              "kind": "firmware"
+            },
+            {
+              "kind": "partitions",
+              "partitions": [
+                "/dev/sda1"
+              ]
+            }
+          ]
+        },
+        {
+          "key": "replace:/dev/sda1",
+          "scenario": "isolated-alongside",
+          "root_partition": "/dev/sda1",
+          "erases_disk": false,
+          "free_bytes": null,
+          "partition_size": 1600000098304,
+          "partition_fstype": "exfat",
+          "creates_esp": true,
+          "can_encrypt": true,
+          "shrink_partition": null,
+          "shrink_role": null,
+          "split": null,
+          "size": null,
+          "confirmations": [
+            {
+              "key": "partition",
+              "reason": ""
+            }
+          ],
+          "untouched": [
+            {
+              "kind": "disk",
+              "disk": "/dev/nvme0n1"
+            },
+            {
+              "kind": "firmware"
+            }
+          ]
+        },
+        {
+          "key": "isolated",
+          "scenario": "isolated",
+          "root_partition": null,
+          "erases_disk": true,
+          "free_bytes": null,
+          "partition_size": null,
+          "partition_fstype": null,
+          "creates_esp": true,
+          "can_encrypt": true,
+          "shrink_partition": null,
+          "shrink_role": null,
+          "split": null,
+          "size": {
+            "min": 20401094656,
+            "max": 2000396746752
+          },
+          "confirmations": [
+            {
+              "key": "erase",
+              "reason": ""
+            }
+          ],
+          "untouched": [
+            {
+              "kind": "disk",
+              "disk": "/dev/nvme0n1"
+            },
+            {
+              "kind": "firmware"
+            }
+          ]
+        }
+      ],
+      "recommended": "free-space",
+      "shrink_blocked": []
+    }
+  ],
+  "has_windows": true,
+  "has_bitlocker": false,
+  "extras": {
+    "offered": [],
+    "driver": null
+  },
+  "min_disk_bytes": 21474836480,
+  "min_root_bytes": 17179869184,
+  "esp_bytes": 1073741824,
+  "boot_bytes": 2147483648
+}

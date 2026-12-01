@@ -225,6 +225,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get choiceIsolatedTitle => 'Использовать этот внешний диск';
 
   @override
+  String get choiceIsolatedEraseTitle =>
+      'Стереть этот внешний диск и использовать его';
+
+  @override
   String get choiceIsolatedDetail =>
       'Система и её загрузчик будут записаны только на этот диск. Внутренние диски компьютера и настройки его прошивки не изменятся, а диск будет загружаться и на других компьютерах.';
 
@@ -248,6 +252,14 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get choiceUnknownContents => 'Неизвестное содержимое';
+
+  @override
+  String get choiceExternalKept =>
+      'За пределами этого диска ничего не меняется. Чтобы запустить систему, выберите этот диск в меню загрузки компьютера; так можно и на других компьютерах.';
+
+  @override
+  String get choiceExternalEsp =>
+      'Там также создаётся небольшой системный раздел EFI, с которого загружаются компьютеры.';
 
   @override
   String get choiceEraseTitle => 'Стереть весь диск';
@@ -305,6 +317,10 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get tpmUnlockBody =>
       'Тогда система будет запускаться без пароля, пока Secure Boot включён и при запуске ничего не меняется. Пароль снова запрашивается, если диск окажется в другом компьютере или при запуске что-то изменится. Тот, у кого компьютер, дойдёт до входа в систему, поэтому задайте для учётной записи хороший пароль.';
+
+  @override
+  String get tpmUnlockExternal =>
+      'Внешний диск так открывает только один компьютер за раз: на другом запрашивается пароль, и с этого момента открывать его будет уже тот компьютер.';
 
   @override
   String get tpmUnlockAutologin => 'Автоматический вход остаётся выключенным.';
@@ -374,6 +390,23 @@ class AppLocalizationsRu extends AppLocalizations {
   String shareSlider(String name, String distro) {
     return 'Место для $name и для $distro';
   }
+
+  @override
+  String sizeFree(String size) {
+    return 'Свободно останется: $size';
+  }
+
+  @override
+  String sizeSlider(String distro) {
+    return 'Место для $distro';
+  }
+
+  @override
+  String get sizeUseAll => 'Использовать всё';
+
+  @override
+  String get sizeHint =>
+      'Оставшееся место будет свободным — например, для своего раздела позже.';
 
   @override
   String confirmBackup(String partition) {

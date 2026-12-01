@@ -10,7 +10,20 @@
 #                                        that fills its disk: room is made by
 #                                        shrinking it
 #   scripts/test-install.sh shrink-ext4  the same next to a Linux on ext4
+#   scripts/test-install.sh external-free
+#           to a USB disk that keeps what is on it: an exFAT partition in
+#           front, the system goes into part of the free space behind it
+#           (--size, 24 GiB unless given) and the rest stays free
+#   scripts/test-install.sh external-replace
+#           to a USB disk prepared the way people do it on another computer:
+#           a partition left without a file system for Linux, and an exFAT
+#           one beside it. The blank one is replaced (an EFI system partition
+#           is made in its place too); the exFAT one must stay as it was
 #
+#   --size <GiB>
+#           the size the user picks for the system on the size slider (whole
+#           disk, external disk or free space): the rest must stay
+#           unallocated, which is checked on the disk afterwards
 #   --extras multimedia+nvidia-current
 #           also install optional software from the medium. The installed
 #           system's self-test then checks each component. There is no NVIDIA
@@ -71,10 +84,11 @@ cd "$(dirname "$0")/.."
 . ./distro.conf
 . scripts/vm.sh
 
-scenario="" dev=0 extras="" system="" firmware=uefi passphrase="" tpm=""
+scenario="" dev=0 extras="" system="" firmware=uefi passphrase="" tpm="" size=""
 while [ $# -gt 0 ]; do
     case "$1" in
-        isolated|whole-disk|alongside|shrink-ntfs|shrink-ext4) scenario=$1 ;;
+        isolated|whole-disk|alongside|shrink-ntfs|shrink-ext4|external-free|external-replace) scenario=$1 ;;
+        --size) size=$2; shift ;;
         --extras) extras=$2; shift ;;
         --system) system=$2; shift ;;
         --dev) dev=1 ;;
@@ -85,18 +99,25 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-[ -n "$scenario" ] || { sed -n '2,62p' "$0" >&2; exit 2; }
+[ -n "$scenario" ] || { sed -n '2,/^set -euo/{/^set -euo/!p}' "$0" >&2; exit 2; }
 if [ -n "$tpm" ] && { [ -z "$passphrase" ] || [ "$firmware" != secure-boot ]; }; then
     echo "--tpm needs --encrypt and --secure-boot" >&2; exit 2
 fi
+case "$size" in ""|[1-9]|[1-9][0-9]|[1-9][0-9][0-9]) ;; *) echo "--size takes whole GiB, not '$size'" >&2; exit 2 ;; esac
+[ "$scenario" != external-free ] || size=${size:-24}
 if [ -z "$system" ]; then
     case "$scenario" in
         isolated)   system="de_DE.UTF-8,de,nodeadkeys,Europe/Berlin" ;;
         whole-disk) system="fr_FR.UTF-8,fr,,Europe/Paris" ;;
         alongside)  system="ru_RU.UTF-8,ru,,Europe/Moscow" ;;
         shrink-*)   system="de_DE.UTF-8,de,,Europe/Berlin" ;;
+        external-*) system="de_DE.UTF-8,de,,Europe/Berlin" ;;
     esac
 fi
+# A USB disk, installed isolated: it must start on a computer that has never
+# seen it, without the Windows disk beside it.
+external=0
+case "$scenario" in isolated|external-*) external=1 ;; esac
 
 iso=${ISO:-out/${DISTRO_ID}-${DISTRO_VERSION}-amd64.iso}
 [ -f "$iso" ] || { echo "ISO not found: $iso (run build/build.sh first)" >&2; exit 2; }
@@ -129,11 +150,54 @@ add_windows() {
 }
 add_target() {
     VM_ARGS+=(-drive "if=none,id=tgt,format=raw,file=$work/target.img")
-    if [ "$scenario" = isolated ]; then
+    if [ "$external" = 1 ]; then
         VM_ARGS+=(-device usb-storage,bus=xhci.0,drive=tgt,serial=OBOROTARGET)
     else
         VM_ARGS+=(-device virtio-blk-pci,drive=tgt,serial=OBOROTARGET)
     fi
+}
+# The USB disk of external-free and external-replace, 64 GiB: an exFAT
+# partition "Data" with bytes in its free space too (so that a change anywhere
+# in it shows), and for external-replace a partition "Blank" in front of it
+# without any file system. mkfs.exfat comes from the host (exfatprogs): the
+# tools image has none.
+make_external_disk() { # <image> <free|replace>
+    local image=$1 data=$work/data.img start sectors
+    command -v mkfs.exfat >/dev/null || { echo "mkfs.exfat (exfatprogs) is needed on the host" >&2; exit 2; }
+    truncate -s 64G "$image"
+    {
+        echo "label: gpt"
+        [ "$2" != replace ] || echo 'size=30GiB, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="Blank"'
+        if [ "$2" = replace ]; then
+            echo 'type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="Data"'
+        else
+            echo 'size=24GiB, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name="Data"'
+        fi
+    } > "$work/external.sfdisk"
+    in_tools sh -c 'sfdisk --quiet "$1" < "$2"' sh "$image" "$work/external.sfdisk"
+    read -r start sectors < <(in_tools sfdisk --json "$image" | python3 -I -c '
+import json, sys
+part = [p for p in json.load(sys.stdin)["partitiontable"]["partitions"] if p.get("name") == "Data"][0]
+print(part["start"], part["size"])')
+    truncate -s $((sectors * 512)) "$data"
+    mkfs.exfat -q -L DATA "$data" >/dev/null
+    head -c 4194304 /dev/urandom | dd of="$data" bs=1M iflag=fullblock seek=$((sectors * 512 / 2 / 1048576)) conv=notrunc status=none
+    dd if="$data" of="$image" bs=1M seek=$((start * 512 / 1048576)) conv=notrunc,sparse status=none
+    rm -f "$data"
+}
+# What must be left free on the target afterwards: what the user did not
+# give the system. external-replace uses the blank partition as it is.
+check_target() { # <label>
+    local free=0
+    case "$scenario" in
+        alongside|shrink-*) return 0 ;;
+        isolated|whole-disk)
+            [ -n "$size" ] || return 0
+            free=$(( (32 - size) * 1024**3 - 4 * 1024**2 )) ;;
+        external-free) free=$(( (64 - 24 - size) * 1024**3 - 4 * 1024**2 )) ;;
+    esac
+    in_tools python3 scripts/verify-windows-disk.py snapshot "$work/target.img" "$work/target-$1.json"
+    python3 -I scripts/verify-external-disk.py "$work/target-before.json" "$work/target-$1.json" "$free"
 }
 
 rm -rf "$work"
@@ -151,7 +215,19 @@ case "$scenario" in
         in_tools python3 scripts/verify-windows-disk.py snapshot "$work/windows.img" "$work/windows-before.json"
         installtest=$scenario ;;
 esac
-case "$scenario" in alongside|shrink-*) ;; *) truncate -s 32G "$work/target.img" ;; esac
+case "$scenario" in
+    alongside|shrink-*) ;;
+    external-*)
+        echo ">>> [$scenario] creating the USB disk with what must stay on it"
+        make_external_disk "$work/target.img" "${scenario#external-}" ;;
+    *) truncate -s 32G "$work/target.img" ;;
+esac
+case "$scenario" in
+    alongside|shrink-*) ;;
+    external-*) in_tools python3 scripts/verify-windows-disk.py snapshot "$work/target.img" "$work/target-before.json" ;;
+    # An empty disk has no partition table to snapshot.
+    *) echo "{\"size\": $(stat -c %s "$work/target.img"), \"partitions\": []}" > "$work/target-before.json" ;;
+esac
 
 # --- 1. install -------------------------------------------------------------
 echo ">>> [$scenario] installing from $iso${extras:+ with $extras} as $system$([ "$firmware" != secure-boot ] || echo ", Secure Boot on")"
@@ -163,6 +239,7 @@ add_windows
 case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
 vm_credential distro.installtest "$installtest${extras:++$extras}"
 vm_credential distro.installsystem "$system"
+[ -z "$size" ] || vm_credential distro.installsize $((size * 1024**3))
 [ -z "$passphrase" ] || vm_credential distro.installencrypt "$passphrase"
 if [ -n "$tpm" ]; then
     vm_tpm "$work"
@@ -194,15 +271,27 @@ echo "    install: $VM_RESULT after ${VM_ELAPSED}s"
 # --- 2. the Windows disk after installing -----------------------------------
 echo ">>> [$scenario] Windows disk after the installation"
 check_windows after-install | sed 's/^/    /'
+# What stays on the target, and the space left free there. Only right after
+# the installation: the desktop of the installed system mounts the exFAT
+# partition of a USB disk when the user logs in, as it should.
+case "$scenario" in
+    external-*) target_check=1 ;;
+    isolated|whole-disk) target_check=${size:+1} ;;
+    *) target_check="" ;;
+esac
+if [ -n "$target_check" ]; then
+    echo ">>> [$scenario] the target disk after the installation"
+    check_target after-install | sed 's/^/    /'
+fi
 
 # --- 3. boot what was installed ---------------------------------------------
 echo ">>> [$scenario] booting the installed system"
 # An isolated installation must boot on a machine that has never seen it:
 # fresh firmware variables and no other disk.
-[ "$scenario" != isolated ] || rm -f "$work/OVMF_VARS.fd"
+[ "$external" = 0 ] || rm -f "$work/OVMF_VARS.fd"
 vm_args "$work" "$firmware"
 VM_ARGS+=(-name "${DISTRO_ID}-installed-$scenario")
-[ "$scenario" = isolated ] || add_windows
+[ "$external" = 1 ] || add_windows
 case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
 vm_credential distro.selftest tester
 [ -z "$tpm" ] || vm_credential distro.greeter 1      # no automatic login with the TPM
@@ -221,7 +310,7 @@ if [ -n "$tpm" ]; then
 fi
 vm_start "$work"
 if [ "$firmware" = secure-boot ]; then
-    if [ "$scenario" = isolated ]; then
+    if [ "$external" = 1 ]; then
         echo "    a computer that has never seen the disk: its key is enrolled from the disk"
         scripts/vm-mokmanager.py "$work" enroll-from-disk OBORO_EFI ENROLL_THIS_KEY_IN_MOKMANAGER.cer
     else
@@ -245,7 +334,7 @@ if [ -n "$tpm" ]; then
     echo ">>> [$scenario] starting again without the password, to be opened by the TPM"
     vm_args "$work" "$firmware"
     VM_ARGS+=(-name "${DISTRO_ID}-installed-tpm-$scenario")
-    [ "$scenario" = isolated ] || add_windows
+    [ "$external" = 1 ] || add_windows
     case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
     vm_credential distro.selftest tester
     vm_credential distro.greeter 1
@@ -278,7 +367,7 @@ if [ -n "$tpm" ]; then
     in_tools python3 scripts/tamper-boot-menu.py "$work/$disk" | sed 's/^/    /'
     vm_args "$work" "$firmware"
     VM_ARGS+=(-name "${DISTRO_ID}-installed-attack-$scenario")
-    [ "$scenario" = isolated ] || add_windows
+    [ "$external" = 1 ] || add_windows
     case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
     vm_credential distro.selftest tester
     vm_credential distro.greeter 1
@@ -302,7 +391,7 @@ if [ -n "$tpm" ]; then
 fi
 
 # --- 4. the Windows disk after running next to it ---------------------------
-if [ "$scenario" != isolated ]; then
+if [ "$external" = 0 ]; then
     echo ">>> [$scenario] Windows disk after booting the installed system next to it"
     check_windows after-boot | sed 's/^/    /'
 fi

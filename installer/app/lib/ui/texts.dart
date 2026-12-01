@@ -80,7 +80,9 @@ extension Texts on AppLocalizations {
 
   String choiceTitle(ChoiceInfo c, DiskInfo disk, String distro) {
     if (c.split != null) return choiceShrinkTitle(shrinkName(c));
-    if (c.key == 'isolated') return choiceIsolatedTitle;
+    // Beside the ways that keep what is on an external disk, this one says
+    // that it erases it.
+    if (c.key == 'isolated') return disk.hasData ? choiceIsolatedEraseTitle : choiceIsolatedTitle;
     if (c.key == 'free-space') return choiceFreeSpaceTitle;
     if (c.rootPartition != null) return choiceReplaceTitle(ltr(c.rootPartition!));
     return disk.hasData ? choiceEraseTitle : choiceUseTitle;
@@ -89,12 +91,19 @@ extension Texts on AppLocalizations {
   String choiceDetail(ChoiceInfo c, DiskInfo disk, String distro) {
     if (c.split != null) return choiceShrinkDetail(shrinkName(c), distro);
     if (c.key == 'isolated') return choiceIsolatedDetail;
-    if (c.key == 'free-space') return choiceFreeSpaceDetail(size(c.freeBytes ?? 0));
-    if (c.rootPartition != null) {
+    final String detail;
+    if (c.key == 'free-space') {
+      detail = choiceFreeSpaceDetail(size(c.freeBytes ?? 0));
+    } else if (c.rootPartition != null) {
       final contents = (c.partitionFstype ?? '').isEmpty ? choiceUnknownContents : ltr(c.partitionFstype!);
-      return choiceReplaceDetail(contents, size(c.partitionSize ?? 0));
+      detail = choiceReplaceDetail(contents, size(c.partitionSize ?? 0));
+    } else {
+      return disk.hasData ? choiceEraseDetail(distro) : choiceUseDetail;
     }
-    return disk.hasData ? choiceEraseDetail(distro) : choiceUseDetail;
+    // Next to what is on an external disk: nothing outside it changes, and
+    // a disk without an EFI system partition gets one of its own.
+    if (c.scenario != 'isolated-alongside') return detail;
+    return [detail, choiceExternalKept, if (c.createsEsp) choiceExternalEsp].join(' ');
   }
 
   /// One short line about a disk for the list the user picks from.
@@ -113,7 +122,8 @@ extension Texts on AppLocalizations {
     } else {
       facts.add(diskEmpty);
     }
-    if (disk.segments.any((s) => s.kind == 'partition') && disk.table != 'gpt' && !disk.external) {
+    // An external disk too: keeping what is on it needs GPT as well.
+    if (disk.segments.any((s) => s.kind == 'partition') && disk.table != 'gpt') {
       facts.add(diskMbr);
     }
     if (disk.userMounted) facts.add(diskMounted);

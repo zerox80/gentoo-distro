@@ -84,7 +84,7 @@ def plan_grub_install(
     if req.firmware is Firmware.BIOS:
         if uki:
             raise SafetyViolation("unified kernel images need UEFI")
-        if req.scenario is Scenario.ALONGSIDE and target.has_windows:
+        if req.scenario.keeps_partitions and target.has_windows:
             raise SafetyViolation("BIOS boot code would overwrite the Windows MBR")
         return BootloaderPlan(
             argv=(
@@ -110,7 +110,7 @@ def plan_grub_install(
     argv = [SECUREBOOT_TOOL, "install", f"--esp={esp_mountpoint}"]
     if uki:
         argv.append("--uki")
-    if req.scenario is Scenario.ISOLATED:
+    if req.scenario.isolated:
         # The disk carries its own ESP. The fallback path makes it bootable on
         # any machine from the firmware boot menu, and no boot entry is stored
         # in this computer's firmware. Nor is a key enrolment requested: the
