@@ -110,6 +110,8 @@ in_tools() {
 }
 compare_mode=identical
 [ "$scenario" != alongside ] || compare_mode=alongside
+# Encrypted, the system takes two partitions: /boot and the encrypted one.
+[ "$compare_mode" != alongside ] || [ -z "$passphrase" ] || compare_mode=alongside-encrypted
 check_windows() { # <label>: snapshot now and compare with the first snapshot
     case "$scenario" in
         shrink-*)

@@ -2,8 +2,8 @@
 set -e
 # Oboro OS: the boot entries of a system that starts from unified kernel
 # images (UKIs: kernel, initramfs and command line in one signed file, made by
-# /usr/libexec/distro/secureboot under /boot/oboro-uki), for a system the TPM
-# opens: the tool was set up with --uki, and 10_linux is gone there. It goes
+# /usr/libexec/distro/secureboot under /boot/oboro-uki), for an encrypted
+# system: the tool was set up with --uki, and 10_linux is gone there. It goes
 # by the tool's configuration, not by a variable in /etc/default/grub:
 # grub-mkconfig hands the scripts only the GRUB_* variables it knows, and a
 # system with no other entries must never get an empty menu.

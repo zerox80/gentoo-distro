@@ -33,10 +33,27 @@
 # The binding is only made from a start through such an image: from any
 # other the values above would be wrong. A binding of the kind Oboro OS 0.2
 # made (PCR 7 alone) is removed, because it does not protect the disk.
+#
+# The firmware's list of revoked boot loaders (dbx) only ever grows. One that
+# lost entries since the last binding may be the work of someone who wants an
+# old, revoked boot loader to start again; the disk is then not bound to that
+# state by itself, the password stays needed, and the journal says so. Whoever
+# put the older list there on purpose (some firmware updates do) binds it with
+#   /usr/libexec/distro/tpm-seal --accept-firmware-change
 set -euo pipefail
+
+accept_firmware=no
+case "${1:-}" in
+    --accept-firmware-change) accept_firmware=yes ;;
+    "") ;;
+    *) echo "usage: tpm-seal [--accept-firmware-change]" >&2; exit 2 ;;
+esac
 
 key=/etc/oboro/luks/tpm-enrol.key
 record=/etc/oboro/luks/tpm-binding
+# The entries of dbx at the last binding, one hash per line.
+dbx_record=/etc/oboro/luks/tpm-dbx
+dbx_var=/sys/firmware/efi/efivars/dbx-d719b2cb-3d3a-4596-a3bc-dad00e67656f
 pcr_pub=/etc/oboro/secureboot/tpm2-pcr-public.pem
 pcrs=/sys/class/tpm/tpm0/pcr-sha256
 # Set by systemd-stub when it measured the image it started.
@@ -90,6 +107,42 @@ if [ ! -f "$pcr_pub" ] || [ ! -e "$stub_measured" ]; then
     exit 0
 fi
 
+# One line per entry of dbx: the sha256 of its signature type and data. The
+# variable is a list of EFI_SIGNATURE_LISTs after four bytes of attributes.
+dbx_entries() {
+    python3 -I - "$dbx_var" <<'PY'
+import hashlib, os, struct, sys
+path = sys.argv[1]
+if not os.path.exists(path):
+    sys.exit(0)
+data = open(path, "rb").read()[4:]
+seen, pos = set(), 0
+while pos < len(data):
+    if pos + 28 > len(data):
+        sys.exit("dbx: a signature list is cut off")
+    kind = data[pos:pos + 16]
+    size, header, entry = struct.unpack_from("<III", data, pos + 16)
+    if size < 28 + header or entry < 16 or pos + size > len(data) or (size - 28 - header) % entry:
+        sys.exit("dbx: a signature list does not add up")
+    first = pos + 28 + header
+    for at in range(first, pos + size, entry):
+        # Without the owner's GUID: the same revocation, whoever owns it.
+        seen.add(hashlib.sha256(kind + data[at + 16:at + entry]).hexdigest())
+    pos += size
+print("\n".join(sorted(seen)))
+PY
+}
+
+# The entries the last binding saw that dbx no longer has.
+dbx_lost() {
+    [ -s "$dbx_record" ] || return 0
+    LC_ALL=C comm -23 "$dbx_record" <(echo "$dbx_now") | grep -v '^$' || true
+}
+
+keep_dbx() {
+    (umask 077 && echo "$dbx_now" > "$dbx_record.new" && mv -f "$dbx_record.new" "$dbx_record")
+}
+
 pcr() { tr -d '[:space:]' < "$pcrs/$1" | tr 'A-F' 'a-f'; }
 p7=$(pcr 7)
 p12=$(pcr 12)
@@ -106,8 +159,11 @@ pub=$(sha256sum < "$pcr_pub" | cut -d' ' -f1)
 want="policy=2 pcr7=$p7 pcr12=$p12 pcr13=$p13 pubkey=$pub"
 have=$(cat "$record" 2>/dev/null || true)
 state=$(bindings)
+dbx_now=$(dbx_entries) || { echo "the firmware's dbx cannot be read: not binding the disk to it" >&2; exit 1; }
 
 if [ "$state" = current ] && [ "$have" = "$want" ]; then
+    # dbx is part of PCR 7: unchanged here, or grown with what was bound.
+    [ -n "$(dbx_lost)" ] || keep_dbx
     if journalctl -b -o cat --no-pager -u 'systemd-cryptsetup@*' 2>/dev/null |
             grep -q 'falling back to traditional unlocking'; then
         echo "WARNING: the TPM did not give out the key at this start although nothing it checks has changed; the password was needed" >&2
@@ -123,6 +179,14 @@ case "$state:$have" in
     *) reason="the firmware's Secure Boot state changed (PCR 7), so the password was needed at this start" ;;
 esac
 
+lost=$(dbx_lost)
+if [ -n "$lost" ] && [ "$accept_firmware" != yes ]; then
+    echo "WARNING: the firmware's list of revoked boot loaders (dbx) has lost $(wc -l <<<"$lost") entries since the disk was bound to the TPM." >&2
+    echo "Someone may have put an older list there, so that a revoked boot loader starts again. The disk is NOT bound to this state: the password stays needed at every start." >&2
+    echo "If the firmware was updated or reset on purpose, bind it with: /usr/libexec/distro/tpm-seal --accept-firmware-change" >&2
+    exit 1
+fi
+
 # The new binding first, then the old ones go (the new slot is kept).
 systemd-cryptenroll --unlock-key-file="$key" --wipe-slot=tpm2 \
     --tpm2-device=auto \
@@ -131,4 +195,8 @@ systemd-cryptenroll --unlock-key-file="$key" --wipe-slot=tpm2 \
     "$device"
 [ "$(bindings)" = current ] || { echo "the new binding of $device is not in its header" >&2; exit 1; }
 (umask 077 && echo "$want" > "$record.new" && mv -f "$record.new" "$record")
+keep_dbx
+case "$reason" in
+    "the firmware's"*) echo "WARNING: the disk was bound to the TPM anew because the firmware's Secure Boot state changed; the password was needed at this start" >&2 ;;
+esac
 echo "bound $device to the TPM ($reason): the next start opens it without the password"

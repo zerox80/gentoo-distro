@@ -183,6 +183,15 @@ def check_passphrase(passphrase: str, settings: Settings) -> list[str]:
     return []
 
 
+def check_password_for_tpm(password: str) -> list[str]:
+    """With the TPM, whoever has the computer gets as far as the login screen:
+    the account's password is what stands between them and the files. So it
+    is held to the disk password's length."""
+    if password and len(password) < MIN_PASSPHRASE:
+        return ["password-short"]
+    return []
+
+
 def check_settings(settings: Settings, password: str, *, locales: list[catalog.Locale],
                    layouts: list[catalog.Layout], taken: set[str],
                    zoneinfo: Path | None = None) -> list[str]:

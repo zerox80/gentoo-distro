@@ -432,6 +432,21 @@ void main() {
       expect(state.request['tpm_unlock'], isTrue);
       expect(state.autologinBlocked, isTrue);
       expect(state.settings['autologin'], isFalse);      // nobody gets in without a password
+      // The account's password is what keeps others out: the disk password's length.
+      expect(state.minAccountPassword, 8);
+      state.updateAccount((a) {
+        a.password = 'kurz-1';
+        a.repeat = 'kurz-1';
+      });
+      expect(state.account.passwordProblem(minLength: state.minAccountPassword), 'password-short');
+      expect(state.canInstall, isFalse);
+      state.setEncryptionMode('password');
+      expect(state.minAccountPassword, 0);
+      state.setEncryptionMode('tpm');
+      state.updateAccount((a) {
+        a.password = 'geheim-123';
+        a.repeat = 'geheim-123';
+      });
       while (state.step != WizardStep.summary) {
         clock.pass();
         state.next();

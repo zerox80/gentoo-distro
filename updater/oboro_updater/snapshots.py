@@ -278,7 +278,9 @@ class Snapshots:
                 for initrd in (f"initramfs-{version}.img", f"initrd.img-{version}"):
                     (BOOT / initrd).unlink(missing_ok=True)
         if uki:
-            self._do([SECUREBOOT_TOOL, "refresh"])
+            # All of them anew: an image newer than what the kept system has
+            # may come from the system it replaces.
+            self._do([SECUREBOOT_TOOL, "refresh", "--all"])
         self._do(["grub-mkconfig", "-o", str(BOOT / "grub/grub.cfg")])
 
     def _names(self, top: Path) -> list[str]:
@@ -411,6 +413,12 @@ class Snapshots:
         name = name or running_snapshot(root)
         if not name:
             raise SnapshotError("no restore point was named and none is running")
+        # Kernel images are made from the kernels and initramfs of the system
+        # that runs (never from /boot): only a restore point that is running
+        # has its own at hand.
+        if uki_mode() and self.boot_partition() and name != running_snapshot(root):
+            raise SnapshotError("on this system a restore point is kept from itself: start it "
+                                "from the boot menu and keep it there")
         try:
             top = self._mount_top(root)
             source = top / SNAPSHOTS / name
