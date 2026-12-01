@@ -100,26 +100,80 @@ shim=$root/usr/share/shim
 enrol=ENROLL_THIS_KEY_IN_MOKMANAGER.cer
 [ -f "$shim/BOOTX64.EFI" ] && [ -f "$shim/mmx64.efi" ] || { echo "shim is not in the rootfs" >&2; exit 1; }
 
-# The signed GRUB loads no module from disk, so it carries every one it
-# needs, and finds the medium it was started from by a file only this build
-# has. Its SBAT data says which generation of GRUB's security fixes it has.
-id_file=boot/grub/${DISTRO_ID}-$(date -u +%Y%m%d%H%M%S)-$(od -An -N4 -tx4 /dev/urandom | tr -d ' ').id
-: > "$iso/$id_file"
-cat > "$work/grub-early.cfg" <<EOF
-search --no-floppy --set=root --file /$id_file
-set prefix=(\$root)/boot/grub
-EOF
-sed "s/@GRUB_VERSION@/$(grub-mkimage --version | awk '{print $NF}')/g" "$share/sbat.csv.in" > "$work/sbat.csv"
-# shellcheck disable=SC2046 # one module per word
-grub-mkimage -O x86_64-efi -o "$work/grubx64.efi" -p /boot/grub -c "$work/grub-early.cfg" \
-    --sbat "$work/sbat.csv" $(grep -v -E '^[[:space:]]*(#|$)' "$share/grub-modules")
 sign() { # <in> <out>
     sbsign --key "$sb/db.key" --cert "$sb/db.crt" --output "$2" "$1" >/dev/null
     sbverify --cert "$sb/db.crt" "$2" >/dev/null 2>&1 || { echo "$2 does not verify" >&2; exit 1; }
 }
-sign "$work/grubx64.efi" "$work/grubx64.signed.efi"
 sign "$iso/boot/vmlinuz" "$work/vmlinuz.signed"
 mv "$work/vmlinuz.signed" "$iso/boot/vmlinuz"
+
+# The signed GRUB loads no module from disk, so it carries every one it
+# needs. Its SBAT data says which generation of GRUB's security fixes it has.
+#
+# Its menu is inside it as well (a memdisk, signed with it), with the SHA-256
+# of the kernel and the initramfs: it starts them only from a medium that
+# carries exactly these. It takes the medium from the disk it was started
+# from when a file of this build is there ($cmdpath is (cd0)/EFI/BOOT from a
+# DVD, (hd0,gpt2)/EFI/BOOT or the like from a USB stick; some firmware names
+# a device of its own for the boot image), else from the first disk with that
+# file. Up to 0.5 the menu itself was read from that first disk: the file's
+# name is in every copy of the ISO, so a disk of the computer could carry it,
+# with a menu that started the signed kernel with someone else's initramfs.
+id_file=boot/grub/${DISTRO_ID}-$(date -u +%Y%m%d%H%M%S)-$(od -An -N4 -tx4 /dev/urandom | tr -d ' ').id
+: > "$iso/$id_file"
+mkdir -p "$work/memdisk/boot/grub"
+(cd "$iso" && sha256sum boot/vmlinuz boot/initramfs.img) > "$work/memdisk/boot/grub/files.sha256"
+cat > "$work/memdisk/boot/grub/grub.cfg" <<EOF
+set default=0
+set timeout=5
+insmod all_video
+
+regexp --set 1:bootdisk '^\\(([^,)]+)' "\$cmdpath"
+set root=
+if [ -n "\$bootdisk" ]; then
+    for dev in \$bootdisk \$bootdisk,gpt1 \$bootdisk,msdos1 \$bootdisk,gpt2 \$bootdisk,msdos2 \$bootdisk,gpt3 \$bootdisk,msdos3; do
+        if [ -z "\$root" ]; then
+            if [ -f "(\$dev)/$id_file" ]; then set root=\$dev; fi
+        fi
+    done
+fi
+if [ -z "\$root" ]; then
+    search --no-floppy --set=root --file /$id_file
+fi
+set verified=
+if [ -n "\$root" ]; then
+    if hashsum --hash sha256 --check (memdisk)/boot/grub/files.sha256 --prefix "(\$root)"; then
+        set verified=yes
+    fi
+fi
+
+if [ "\$verified" = yes ]; then
+    menuentry "$DISTRO_NAME $DISTRO_VERSION (Live)" {
+        linux /boot/vmlinuz $live_args quiet
+        initrd /boot/initramfs.img
+    }
+    menuentry "$DISTRO_NAME $DISTRO_VERSION (Live, safe graphics)" {
+        linux /boot/vmlinuz $live_args nomodeset
+        initrd /boot/initramfs.img
+    }
+    menuentry "$DISTRO_NAME $DISTRO_VERSION (Live, boot messages on serial console)" {
+        linux /boot/vmlinuz $live_args console=tty0 console=ttyS0,115200
+        initrd /boot/initramfs.img
+    }
+else
+    echo "The kernel and initramfs on (\$root) are not the ones this GRUB was built with, or there is no $DISTRO_NAME medium."
+    menuentry "Not the $DISTRO_NAME medium this GRUB belongs to: switch off" {
+        halt
+    }
+fi
+EOF
+tar -C "$work/memdisk" -cf "$work/memdisk.tar" boot
+sed "s/@GRUB_VERSION@/$(grub-mkimage --version | awk '{print $NF}')/g" "$share/sbat.csv.in" > "$work/sbat.csv"
+# shellcheck disable=SC2046 # one module per word
+grub-mkimage -O x86_64-efi -o "$work/grubx64.efi" -p "(memdisk)/boot/grub" -m "$work/memdisk.tar" \
+    --sbat "$work/sbat.csv" $(grep -v -E '^[[:space:]]*(#|$)' "$share/grub-modules") \
+    memdisk tar hashsum gcry_sha256
+sign "$work/grubx64.efi" "$work/grubx64.signed.efi"
 openssl x509 -in "$sb/db.crt" -outform DER -out "$work/$enrol"
 cp "$work/$enrol" "$iso/$enrol"
 

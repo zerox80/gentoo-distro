@@ -56,7 +56,16 @@ def test_the_kernel_images_start_the_system_and_never_a_shell():
     assert "console=tty0" in words
     # A shell in the initramfs would run while the TPM still gives the key out.
     assert {"rd.shell=0", "rd.emergency=reboot"} <= set(words)
+    # So would a resumed hibernation image; and no swap partition is taken
+    # for its type, where the memory of the opened system would go in the clear.
+    assert {"noresume", "systemd.gpt_auto=0", "rd.systemd.gpt_auto=0"} <= set(words)
+    assert "lockdown=integrity" not in words           # only with Secure Boot on
     assert "\n" not in line
+
+
+def test_with_secure_boot_the_kernel_locks_itself_down():
+    words = engine.uki_cmdline(engine.encryption_args("L", "fr", tpm=True), [], lockdown=True).split()
+    assert {"lockdown=integrity", "module.sig_enforce=1", "noresume"} <= set(words)
 
 
 def test_the_boot_menu_is_locked_with_a_password_nobody_knows():

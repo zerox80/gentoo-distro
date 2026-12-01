@@ -1,0 +1,341 @@
+#!/usr/bin/python3 -I
+"""Is this start's PCR 7 one the disk may be bound to?
+
+tpm-seal binds the encrypted system to PCR 7 by value. PCR 7 changes when
+the firmware's Secure Boot keys change, and with them when something else
+was allowed to start: shim told to check nothing (MokSBState), a boot loader
+signed by the distribution whose shim we use (shim's built-in key), a key
+someone enrolled in shim's list, firmware keys of someone else's. Binding to
+such a state without looking would give the disk's key to whatever that lets
+start next time. So before a binding this tool reads what made PCR 7 what it
+is, from the firmware's event log and systemd's own measurements, and checks
+that they add up to PCR 7 as the TPM has it. Then:
+
+  - Secure Boot is on, the firmware reported no error and no debug mode;
+  - shim checks signatures (no MokSBState) and checked GRUB with this
+    computer's key (its certificate is an authority in the log);
+  - no other key of shim's let anything start: neither one built into shim
+    nor another one in its list;
+  - keys of the firmware's (db) let only what they let start before, or
+    Microsoft's third-party CAs (2011 and 2023) start, which sign shim.
+
+Compared with the record of the last binding (--record):
+
+  - shim's revocation levels (SbatLevel) have not gone down;
+  - no key of the firmware lets something start that did not before, other
+    than Microsoft's third-party CAs (at a first binding: none but those);
+  - on the same computer (--other-computer not given): the platform key (PK)
+    is the same, KEK, db and dbx have lost nothing, and nothing else measured
+    into PCR 7 is new. Another computer (an external disk, a TPM of its own)
+    has keys of its own, and its first binding is not compared with them.
+
+The first group is never accepted. The second may be, after a firmware update
+that did this on purpose: --accept-changes (tpm-seal --accept-firmware-change).
+
+  tpm-pcr7 --mok CERT [--record FILE] [--other-computer] [--accept-changes]
+           [--log FILE] [--systemd-log FILE] [--pcr7 HEX]
+
+Prints the record of this start's PCR 7 as JSON. Exit 0: fine to bind; 1: never
+(reasons on stderr); 3: changed since the last binding (reasons on stderr);
+2: the logs could not be read.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import struct
+import sys
+from pathlib import Path
+
+EVENT_LOG = Path("/sys/kernel/security/tpm0/binary_bios_measurements")
+SYSTEMD_LOG = Path("/run/log/systemd/tpm2-measure.log")
+PCR7 = Path("/sys/class/tpm/tpm0/pcr-sha256/7")
+SHA256 = 0x000B
+
+EV_NO_ACTION = 0x00000003
+EV_SEPARATOR = 0x00000004
+EV_EFI_VARIABLE_DRIVER_CONFIG = 0x80000001
+EV_EFI_ACTION = 0x80000007
+EV_EFI_VARIABLE_AUTHORITY = 0x800000E0
+
+# Microsoft's CAs for what is not Windows: they sign shim (and option ROMs),
+# and every PC has them. The SHA-256 of each certificate.
+MICROSOFT_THIRD_PARTY = {
+    "48e99b991f57fc52f76149599bff0a58c47154229b9f8d603ac40d3500248507",  # Microsoft Corporation UEFI CA 2011
+    "f6124e34125bee3fe6d79a574eaa7b91c0e7bd9d929c1a321178efd611dad901",  # Microsoft UEFI CA 2023
+    "e5be3e64c6e66a281457ecdece0d6d0787577aad2a3a0144262c10c14ba8d8f1",  # Microsoft Option ROM UEFI CA 2023
+}
+SHIM_LIST = ("MokList", "MokListRT", "MokListTrusted", "MokListTrustedRT")
+
+
+class Unreadable(Exception):
+    pass
+
+
+# --- reading -------------------------------------------------------------------
+
+def firmware_events(data: bytes) -> list[dict]:
+    """The events of a TCG crypto-agile event log: pcr, type, SHA-256 digest
+    and event data. The first event (the log's own header) is left out."""
+    try:
+        size = struct.unpack_from("<I", data, 28)[0]
+        header = data[32:32 + size]
+        if not header.startswith(b"Spec ID Event03\0"):
+            raise Unreadable("the event log is not in the crypto-agile format")
+        count = struct.unpack_from("<I", header, 24)[0]
+        sizes = dict(struct.unpack_from("<HH", header, 28 + 4 * i) for i in range(count))
+        if SHA256 not in sizes:
+            raise Unreadable("the event log has no SHA-256 digests")
+        events, pos = [], 32 + size
+        while pos < len(data):
+            pcr, kind, digests = struct.unpack_from("<III", data, pos)
+            pos += 12
+            sha256 = None
+            for _ in range(digests):
+                alg = struct.unpack_from("<H", data, pos)[0]
+                if alg not in sizes:
+                    raise Unreadable(f"the event log has a digest of unknown algorithm {alg:#x}")
+                if alg == SHA256:
+                    sha256 = data[pos + 2:pos + 2 + sizes[alg]]
+                pos += 2 + sizes[alg]
+            length = struct.unpack_from("<I", data, pos)[0]
+            pos += 4
+            if pos + length > len(data):
+                raise Unreadable("the event log is cut off")
+            if sha256 is None:
+                raise Unreadable("an event of the log has no SHA-256 digest")
+            events.append({"pcr": pcr, "type": kind, "digest": sha256, "data": data[pos:pos + length]})
+            pos += length
+        return events
+    except struct.error as exc:
+        raise Unreadable(f"the event log is cut off ({exc})") from exc
+
+
+def systemd_events(text: str) -> list[dict]:
+    """systemd's own measurements (JSON-SEQ records): its OS separator goes
+    into PCR 7 too, in the initramfs, before the disk is opened."""
+    events = []
+    for record in text.split("\x1e"):
+        record = record.strip()
+        if not record:
+            continue
+        try:
+            entry = json.loads(record)
+        except ValueError as exc:
+            raise Unreadable(f"systemd's measurement log has a broken record ({exc})") from exc
+        if not isinstance(entry.get("pcr"), int):
+            continue                            # an NvPCR, not a PCR
+        digest = next((d.get("digest") for d in entry.get("digests", []) if d.get("hashAlg") == "sha256"), None)
+        if not digest:
+            raise Unreadable("a record of systemd's measurement log has no SHA-256 digest")
+        events.append({"pcr": entry["pcr"], "digest": bytes.fromhex(digest),
+                       "what": (entry.get("content") or {}).get("eventType", "?")})
+    return events
+
+
+def variable(data: bytes) -> tuple[str, bytes]:
+    """UEFI_VARIABLE_DATA: the variable's name and its value."""
+    if len(data) < 32:
+        raise ValueError("too short")
+    chars, length = struct.unpack_from("<QQ", data, 16)
+    name = data[32:32 + 2 * chars].decode("utf-16-le", errors="replace")
+    value = data[32 + 2 * chars:32 + 2 * chars + length]
+    if len(value) != length:
+        raise ValueError("cut off")
+    return name, value
+
+
+def signature_entries(value: bytes) -> list[str]:
+    """The entries of a list of EFI_SIGNATURE_LISTs (PK, KEK, db, dbx): one
+    SHA-256 each, of its type and data, without the owner's GUID."""
+    seen, pos = set(), 0
+    while pos < len(value):
+        if pos + 28 > len(value):
+            raise ValueError("a signature list is cut off")
+        kind = value[pos:pos + 16]
+        size, header, entry = struct.unpack_from("<III", value, pos + 16)
+        if size < 28 + header or entry < 16 or pos + size > len(value) or (size - 28 - header) % entry:
+            raise ValueError("a signature list does not add up")
+        for at in range(pos + 28 + header, pos + size, entry):
+            seen.add(hashlib.sha256(kind + value[at + 16:at + entry]).hexdigest())
+        pos += size
+    return sorted(seen)
+
+
+def certificate(value: bytes) -> bytes | None:
+    """The DER certificate an authority event names: on its own (shim's
+    built-in key) or as an EFI_SIGNATURE_DATA with its owner's GUID first."""
+    for start in (0, 16):
+        if value[start:start + 2] == b"\x30\x82" and len(value) >= start + 4:
+            length = struct.unpack(">H", value[start + 2:start + 4])[0]
+            if start + 4 + length == len(value):
+                return value[start:]
+    return None
+
+
+def sbat_levels(value: bytes) -> dict[str, int]:
+    """shim's SbatLevel: "sbat,1,2024040900" then "component,generation"."""
+    levels = {}
+    for line in value.decode("ascii", errors="replace").splitlines():
+        fields = line.strip().split(",")
+        if len(fields) >= 2 and fields[1].strip().isdigit():
+            if fields[0] == "sbat" and len(fields) >= 3 and fields[2].strip().isdigit():
+                levels["sbat"] = int(fields[2])
+            else:
+                levels[fields[0]] = int(fields[1])
+    return levels
+
+
+# --- judging -------------------------------------------------------------------
+
+def examine(firmware: list[dict], userspace: list[dict], pcr7: bytes, mok: bytes) -> tuple[dict, list[str]]:
+    """What PCR 7 was made of, and what can never be bound."""
+    never: list[str] = []
+    value = b"\0" * 32
+    for event in firmware:
+        if event["pcr"] == 7 and event["type"] != EV_NO_ACTION:
+            value = hashlib.sha256(value + event["digest"]).digest()
+    for event in userspace:
+        if event["pcr"] == 7:
+            value = hashlib.sha256(value + event["digest"]).digest()
+    if value != pcr7:
+        never.append(f"the event logs do not add up to PCR 7 (they give {value.hex()}, the TPM has {pcr7.hex()})")
+        return {}, never
+
+    record = {"pk": None, "kek": [], "db": [], "dbx": [], "sbat": {}, "authorities": [], "other": []}
+    own = secure_boot = False
+    for event in (e for e in firmware if e["pcr"] == 7 and e["type"] != EV_NO_ACTION):
+        kind, data, digest = event["type"], event["data"], event["digest"]
+        if kind in (EV_EFI_VARIABLE_DRIVER_CONFIG, EV_EFI_VARIABLE_AUTHORITY):
+            try:
+                name, content = variable(data)
+            except ValueError:
+                never.append(f"an event of type {kind:#x} in PCR 7 is not a variable")
+                continue
+            # Firmware hashes the whole UEFI_VARIABLE_DATA (some only the value).
+            if digest not in (hashlib.sha256(data).digest(), hashlib.sha256(content).digest()):
+                never.append(f"the event log does not hold what was measured for {name}")
+                continue
+        elif hashlib.sha256(data).digest() != digest:
+            if kind in (EV_SEPARATOR, EV_EFI_ACTION):
+                never.append(f"the event log does not hold what was measured (type {kind:#x})")
+                continue
+            content = None
+        if kind == EV_EFI_VARIABLE_DRIVER_CONFIG:
+            try:
+                if name == "SecureBoot":
+                    secure_boot = content == b"\x01"
+                elif name == "PK":
+                    record["pk"] = hashlib.sha256(content).hexdigest()
+                elif name in ("KEK", "db", "dbx"):
+                    record[name.lower()] = signature_entries(content)
+                else:
+                    record["other"].append(hashlib.sha256(b"var:" + name.encode() + b"\0" + content).hexdigest())
+            except ValueError as exc:
+                never.append(f"the firmware's {name} cannot be read ({exc})")
+        elif kind == EV_EFI_VARIABLE_AUTHORITY:
+            cert = certificate(content)
+            if "MokSBState" in name:
+                never.append("shim was told not to check signatures (MokSBState): anything at all can start")
+            elif name == "SbatLevel":
+                record["sbat"] = sbat_levels(content)
+            elif cert is not None and cert == mok:
+                own = True
+            elif name in SHIM_LIST:
+                never.append("a key in shim's list that is not this computer's let something start")
+            elif name == "Shim":
+                never.append("a key built into shim (the distribution's that built it) let something start: "
+                             "that distribution's boot loaders and kernels start with this PCR 7 too")
+            else:
+                record["authorities"].append(hashlib.sha256(cert if cert is not None
+                                                            else name.encode() + b"\0" + content).hexdigest())
+        elif kind == EV_SEPARATOR:
+            if data != b"\0\0\0\0":
+                never.append("the firmware reported an error before it started the boot loader")
+        elif kind == EV_EFI_ACTION and data.rstrip(b"\0") == b"UEFI Debug Mode":
+            never.append("the firmware runs in debug mode")
+        else:
+            record["other"].append(hashlib.sha256(struct.pack("<I", kind) + data).hexdigest())
+    if not secure_boot:
+        never.append("Secure Boot is not on in the measured state")
+    if not own:
+        never.append("shim did not check GRUB with this computer's key: it may not check signatures at all")
+    record["authorities"] = sorted(set(record["authorities"]))
+    record["other"] = sorted(set(record["other"]))
+    return record, never
+
+
+def changes(before: dict, now: dict, same_computer: bool = True) -> list[str]:
+    """What changed since the last binding that a firmware update may do on
+    purpose, and someone with the computer just as well. Without a record
+    (a first binding), or on another computer, the firmware's keys are not
+    compared, but only Microsoft's third-party CAs may have let something
+    start, and shim's revocation levels (which shim itself raises) may not be
+    lower than they were."""
+    found = []
+    compare = bool(before) and same_computer
+    if compare:
+        if before.get("pk") and now.get("pk") != before["pk"]:
+            found.append("the platform key (PK) is another one")
+        for name, label in (("kek", "KEK"), ("db", "db"), ("dbx", "the list of revoked boot loaders (dbx)")):
+            lost = set(before.get(name, [])) - set(now.get(name, []))
+            if lost:
+                found.append(f"{label} has lost {len(lost)} entries")
+        other = set(now.get("other", [])) - set(before.get("other", []))
+        if other:
+            found.append(f"{len(other)} other measurement(s) in PCR 7 are new")
+    for component, level in (before.get("sbat") or {}).items():
+        if now.get("sbat", {}).get(component, -1) < level:
+            found.append(f"shim's revocation level for {component} went down")
+    known = MICROSOFT_THIRD_PARTY | (set(before.get("authorities", [])) if compare else set())
+    new = set(now.get("authorities", [])) - known
+    if new and compare:
+        found.append(f"{len(new)} key(s) of the firmware that let nothing start before let something start now")
+    elif new:
+        found.append(f"{len(new)} key(s) of the firmware other than Microsoft's third-party CAs let something start")
+    return found
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="tpm-pcr7")
+    parser.add_argument("--mok", required=True, type=Path, help="this computer's key (DER)")
+    parser.add_argument("--record", type=Path, help="the record of the last binding")
+    parser.add_argument("--other-computer", action="store_true",
+                        help="the last binding was made with another TPM")
+    parser.add_argument("--accept-changes", action="store_true")
+    parser.add_argument("--log", type=Path, default=EVENT_LOG)
+    parser.add_argument("--systemd-log", type=Path, default=SYSTEMD_LOG)
+    parser.add_argument("--pcr7")
+    args = parser.parse_args(argv)
+    try:
+        mok = args.mok.read_bytes()
+        firmware = firmware_events(args.log.read_bytes())
+        try:
+            userspace = systemd_events(args.systemd_log.read_text())
+        except FileNotFoundError:
+            userspace = []
+        pcr7 = bytes.fromhex(args.pcr7 if args.pcr7 else PCR7.read_text().strip())
+    except (OSError, ValueError, Unreadable) as exc:
+        print(f"tpm-pcr7: {exc}", file=sys.stderr)
+        return 2
+    record, never = examine(firmware, userspace, pcr7, mok)
+    for reason in never:
+        print(f"tpm-pcr7: {reason}", file=sys.stderr)
+    if never:
+        return 1
+    before: dict = {}
+    if args.record and args.record.exists():
+        try:
+            before = json.loads(args.record.read_text())
+        except (OSError, ValueError):
+            before = {}
+    found = changes(before, record, same_computer=not args.other_computer)
+    for reason in found:
+        print(f"tpm-pcr7: since the last binding: {reason}", file=sys.stderr)
+    print(json.dumps(record, sort_keys=True))
+    return 3 if found and not args.accept_changes else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -34,12 +34,30 @@
 # other the values above would be wrong. A binding of the kind Oboro OS 0.2
 # made (PCR 7 alone) is removed, because it does not protect the disk.
 #
+# PCR 7 is never bound without a look at what made it (tpm-pcr7): the
+# firmware's event log and systemd's measurements must add up to it, shim
+# must check signatures and have checked GRUB with this computer's key, and
+# no other key may have let anything start. Someone with the computer could
+# otherwise switch shim's checks off, or put a boot loader signed by another
+# distribution in place, and wait for the owner to type the password once:
+# the disk would then be bound to a state in which their own code starts.
+# A state that fails this is never bound; the password stays needed and the
+# journal says why. What a firmware update changes (PK, KEK, db, dbx, shim's
+# revocation levels) is compared with the record of the last binding.
+#
+# A restore point binds nothing: its images are signed with a key the disk is
+# not bound to (it always asks for the password), and it carries the records
+# of the day it was taken.
+#
 # The firmware's list of revoked boot loaders (dbx) only ever grows. One that
 # lost entries since the last binding may be the work of someone who wants an
 # old, revoked boot loader to start again; the disk is then not bound to that
 # state by itself, the password stays needed, and the journal says so. Whoever
 # put the older list there on purpose (some firmware updates do) binds it with
 #   /usr/libexec/distro/tpm-seal --accept-firmware-change
+# That also accepts other changes of the firmware's keys since the last
+# binding (a new platform key, a db that lost entries), never a state in which
+# shim does not check signatures or another key let something start.
 set -euo pipefail
 
 accept_firmware=no
@@ -55,6 +73,15 @@ record=/etc/oboro/luks/tpm-binding
 dbx_record=/etc/oboro/luks/tpm-dbx
 dbx_var=/sys/firmware/efi/efivars/dbx-d719b2cb-3d3a-4596-a3bc-dad00e67656f
 pcr_pub=/etc/oboro/secureboot/tpm2-pcr-public.pem
+cer=/etc/oboro/secureboot/MOK.cer
+# What PCR 7 was made of at the last binding (tpm-pcr7), and which TPM that
+# was: systemd keeps the public half of the TPM's storage key in /run. An
+# external disk is bound anew on every computer it is opened on with the
+# password, and another computer's firmware keys are no change of this one's.
+pcr7_record=/etc/oboro/luks/tpm-pcr7.json
+srk=/run/systemd/tpm2-srk-public-key.pem
+srk_record=/etc/oboro/luks/tpm-srk
+checker=/usr/libexec/distro/tpm-pcr7
 pcrs=/sys/class/tpm/tpm0/pcr-sha256
 # Set by systemd-stub when it measured the image it started.
 stub_measured=/sys/firmware/efi/efivars/StubPcrKernelImage-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
@@ -62,10 +89,24 @@ zero=0000000000000000000000000000000000000000000000000000000000000000
 
 [ -f "$key" ] || exit 0
 
-if [ "$(mokutil --sb-state 2>/dev/null | head -n1)" != "SecureBoot enabled" ]; then
+sb_state=$(mokutil --sb-state 2>/dev/null || true)
+if [ "$(head -n1 <<<"$sb_state")" != "SecureBoot enabled" ]; then
     echo "Secure Boot is off: the encrypted system is not bound to the TPM, the password stays needed"
     exit 0
 fi
+# The firmware checks shim, but shim may have been told to check nothing
+# (mokutil --disable-validation): mokutil says so on a line of its own.
+if grep -qi 'validation' <<<"$sb_state" ||
+   [ -e /sys/firmware/efi/efivars/MokSBStateRT-605dab50-e046-4300-abb6-3dd810dd8b23 ]; then
+    echo "WARNING: shim does not check signatures (validation is disabled): the disk is NOT bound to the TPM, the password stays needed" >&2
+    echo "Whoever did not do this on purpose: someone may have had the computer. In a terminal, mokutil --enable-validation, and restart." >&2
+    exit 1
+fi
+case "$(findmnt -n -o FSROOT / 2>/dev/null)" in
+    /@snapshots/*)
+        echo "started from a restore point: the TPM binding is left as it is"
+        exit 0 ;;
+esac
 if [ ! -e /dev/tpmrm0 ] || [ ! -d "$pcrs" ]; then
     echo "no TPM 2.0: the password stays needed"
     exit 0
@@ -161,9 +202,32 @@ have=$(cat "$record" 2>/dev/null || true)
 state=$(bindings)
 dbx_now=$(dbx_entries) || { echo "the firmware's dbx cannot be read: not binding the disk to it" >&2; exit 1; }
 
+tpm_id=""
+[ ! -s "$srk" ] || tpm_id=$(sha256sum < "$srk" | cut -d' ' -f1)
+other_computer=no
+if [ -n "$tpm_id" ] && [ -s "$srk_record" ] && [ "$(cat "$srk_record")" != "$tpm_id" ]; then
+    other_computer=yes
+fi
+
+# The record of what PCR 7 is made of now, and whether it may be bound
+# (tpm-pcr7): 0 yes, 3 changed since the last binding, else never. A first
+# binding has nothing to compare with.
+pcr7_check() { # [--accept-changes]
+    local args=(--mok "$cer" --pcr7 "$p7")
+    [ "$state" = none ] || [ "$state" = old ] || args+=(--record "$pcr7_record")
+    [ "$other_computer" = no ] || args+=(--other-computer)
+    profile=$("$checker" "${args[@]}" "$@") && return 0 || return $?
+}
+keep_profile() {
+    (umask 077 && echo "$profile" > "$pcr7_record.new" && mv -f "$pcr7_record.new" "$pcr7_record")
+    [ -z "$tpm_id" ] || (umask 077 && echo "$tpm_id" > "$srk_record.new" && mv -f "$srk_record.new" "$srk_record")
+}
+
 if [ "$state" = current ] && [ "$have" = "$want" ]; then
     # dbx is part of PCR 7: unchanged here, or grown with what was bound.
     [ -n "$(dbx_lost)" ] || keep_dbx
+    # A binding made before PCR 7 was recorded: recorded now, if it passes.
+    if [ ! -s "$pcr7_record" ] && pcr7_check; then keep_profile; fi
     if journalctl -b -o cat --no-pager -u 'systemd-cryptsetup@*' 2>/dev/null |
             grep -q 'falling back to traditional unlocking'; then
         echo "WARNING: the TPM did not give out the key at this start although nothing it checks has changed; the password was needed" >&2
@@ -187,6 +251,28 @@ if [ -n "$lost" ] && [ "$accept_firmware" != yes ]; then
     exit 1
 fi
 
+# What made PCR 7 what it is: never bound when shim checks nothing or another
+# key let something start; compared with the last binding for the rest.
+code=0
+if [ "$accept_firmware" = yes ]; then
+    pcr7_check --accept-changes || code=$?
+else
+    pcr7_check || code=$?
+fi
+case "$code" in
+    0) ;;
+    3)
+        echo "WARNING: the firmware's Secure Boot keys changed in a way they should not by themselves (see above). The disk is NOT bound to this state: the password stays needed at every start." >&2
+        echo "If the firmware was updated or reset on purpose, bind it with: /usr/libexec/distro/tpm-seal --accept-firmware-change" >&2
+        exit 1 ;;
+    1)
+        echo "WARNING: this start is not one the disk may be bound to (see above). The password stays needed at every start." >&2
+        exit 1 ;;
+    *)
+        echo "the measurements of this start cannot be read: not binding the disk to it" >&2
+        exit 1 ;;
+esac
+
 # The new binding first, then the old ones go (the new slot is kept).
 systemd-cryptenroll --unlock-key-file="$key" --wipe-slot=tpm2 \
     --tpm2-device=auto \
@@ -196,6 +282,7 @@ systemd-cryptenroll --unlock-key-file="$key" --wipe-slot=tpm2 \
 [ "$(bindings)" = current ] || { echo "the new binding of $device is not in its header" >&2; exit 1; }
 (umask 077 && echo "$want" > "$record.new" && mv -f "$record.new" "$record")
 keep_dbx
+keep_profile
 case "$reason" in
     "the firmware's"*) echo "WARNING: the disk was bound to the TPM anew because the firmware's Secure Boot state changed; the password was needed at this start" >&2 ;;
 esac

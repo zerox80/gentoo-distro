@@ -76,7 +76,13 @@ else
     check "session" "$([ "$session_type" = wayland ] && echo ok || echo fail)" "type ${session_type:-unknown}"
 fi
 
-units=$(systemctl --failed --no-legend --plain | awk '{print $1}' | xargs)
+units=$(systemctl --failed --no-legend --plain | awk '{print $1}')
+# A start the harness arranged for tpm-seal to refuse (distro.tpm=refused...)
+# has that one unit failed on purpose; the check of it comes further down.
+case "$(cat /run/credentials/@system/distro.tpm 2>/dev/null)" in
+    refused*) units=$(grep -vx 'oboro-tpm-seal.service' <<<"$units" || true) ;;
+esac
+units=$(xargs <<<"$units")
 check "system units" "$([ -z "$units" ] && echo ok || echo fail)" "failed: ${units:-none}"
 for unit in $units; do
     say "INFO $unit: $(journalctl -b -o cat --no-pager -u "$unit" 2>/dev/null | tail -n 15 | xargs)"
@@ -178,12 +184,28 @@ PY2
     else
         check "kernel image" fail "stub measured: $([ -e "$stub" ] && echo yes || echo no), stub info: $([ -e "$stub_info" ] && echo yes || echo no), TPM: $([ -e /dev/tpmrm0 ] && echo yes || echo no); running \"$running\"; image ${image:-none} says \"$inside\""
     fi
-    for option in rd.shell=0 rd.emergency=reboot root=/dev/mapper/oboro-root; do
+    for option in rd.shell=0 rd.emergency=reboot root=/dev/mapper/oboro-root \
+                  noresume systemd.gpt_auto=0 rd.systemd.gpt_auto=0; do
         case " $running " in
             *" $option "*) ;;
             *) check "kernel command line" fail "it lacks $option: $running" ;;
         esac
     done
+    # With Secure Boot on, the kernel is locked down: no hibernation image is
+    # resumed, no module without a signature it trusts is loaded.
+    lockdown=$(sed -n 's/.*\[\(.*\)\].*/\1/p' /sys/kernel/security/lockdown 2>/dev/null)
+    if [ -n "$(cat /run/credentials/@system/distro.secureboot 2>/dev/null)" ]; then
+        check "kernel lockdown" "$([ "$lockdown" = integrity ] && ! grep -qw disk /sys/power/state && echo ok || echo fail)" \
+            "lockdown ${lockdown:-unknown}, sleep states: $(cat /sys/power/state 2>/dev/null)"
+    fi
+    resume=$(lsinitrd "/var/lib/oboro-uki/initramfs-$(uname -r).img" 2>/dev/null | grep -c 'systemd-hibernate-resume' || true)
+    check "no resume in the initramfs" "$([ "$resume" = 0 ] && echo ok || echo fail)" \
+        "$resume file(s) of systemd-hibernate-resume in the initramfs of the kernel images"
+    # A swap partition that is not in fstab (another system's, or one put in
+    # the free space) is never used: the memory would go there in the clear.
+    swaps=$(swapon --show=NAME,TYPE --noheadings 2>/dev/null | awk '$2 == "partition" {print $1}' | xargs)
+    check "no swap found by its type" "$([ -z "$swaps" ] && echo ok || echo fail)" \
+        "swap partitions in use: ${swaps:-none}$(blkid -t TYPE=swap -o device 2>/dev/null | xargs -r printf ' (present: %s)')"
     case " $running " in
         *" root=UUID="*) check "root by its volume" fail "the root is found by a UUID: $running" ;;
         *) check "root by its volume" ok "the root is the opened volume, not a file system found by its UUID" ;;
@@ -314,6 +336,9 @@ check "login lockout kept" "$([ "$faillock_dir" = /var/lib/faillock ] && [ -d /v
 # With distro.attack=cmdline the harness has added "init=/bin/sh
 # oboro.attack=1" to every entry of the boot menu: it must not have arrived.
 expect_tpm=$(cat /run/credentials/@system/distro.tpm 2>/dev/null)
+# "refused:<words>": tpm-seal must have refused, saying <words>.
+refusal="not this computer's"
+case "$expect_tpm" in refused:*) refusal=${expect_tpm#refused:}; expect_tpm=refused ;; esac
 if [ -n "$expect_tpm" ]; then
     for _ in $(seq 1 60); do
         [ "$(systemctl is-active oboro-tpm-seal.service)" = activating ] || break
@@ -321,7 +346,19 @@ if [ -n "$expect_tpm" ]; then
     done
     result=$(systemctl show -p Result --value oboro-tpm-seal.service)
     say "INFO tpm-seal: $(journalctl -b -o cat --no-pager -u oboro-tpm-seal.service 2>/dev/null | tail -n1)"
-    check "tpm binding service" "$([ "$result" = success ] && echo ok || echo fail)" "oboro-tpm-seal ended with ${result:-nothing}"
+    if [ "$expect_tpm" = refused ]; then
+        # The harness started a boot loader signed with another key in
+        # shim's list: PCR 7 changed, the password was given, and the disk
+        # must not have been bound to that state.
+        said=$(journalctl -b -o cat --no-pager -u oboro-tpm-seal.service 2>/dev/null | grep -c -F "$refusal" || true)
+        check "tpm binding refused" "$([ "$result" != success ] && [ "$said" -ge 1 ] && echo ok || echo fail)" \
+            "oboro-tpm-seal ended with ${result:-nothing}, and said \"$refusal\" $said time(s): $(journalctl -b -o cat --no-pager -u oboro-tpm-seal.service 2>/dev/null | grep -i 'tpm-pcr7\|warning\|not binding' | head -n1)"
+    else
+        check "tpm binding service" "$([ "$result" = success ] && echo ok || echo fail)" "oboro-tpm-seal ended with ${result:-nothing}"
+        check "pcr 7 recorded" "$([ -s /etc/oboro/luks/tpm-pcr7.json ] && [ "$(stat -c %a /etc/oboro/luks/tpm-pcr7.json)" = 600 ] &&
+            [ -s /etc/oboro/luks/tpm-srk ] && echo ok || echo fail)" \
+            "what PCR 7 was made of at the binding is $([ -s /etc/oboro/luks/tpm-pcr7.json ] && echo recorded || echo "NOT recorded"), the TPM it was made with $([ -s /etc/oboro/luks/tpm-srk ] && echo too || echo "NOT")"
+    fi
 
     for option in tpm2-device=auto tpm2-measure-pcr=yes; do
         case " $running " in
