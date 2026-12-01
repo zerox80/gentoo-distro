@@ -65,6 +65,14 @@
 #           start follows an edit of the unencrypted /boot (init=/bin/sh in
 #           every boot entry, scripts/tamper-boot-menu.py): it must be the
 #           ordinary one, with nothing of the edit in the kernel's command line.
+#           Unless isolated, a fourth start goes through a GRUB signed with the
+#           other key in shim's list (the ISO's, which the builder has), put in
+#           place of the system's own on the ESP, that starts the system's
+#           kernel image: the TPM refuses, the password is given, and tpm-seal
+#           must not bind the disk to that state. With --size, a swap
+#           partition is then put in the free space; the last start, with the
+#           system's own GRUB back, must be opened by the TPM again and must
+#           not use that swap.
 #   --dev   lay the working tree's installer and system files over the ones on
 #           the ISO, for the installation and again for the installed system's
 #           self-test, to try a change without rebuilding. A result with --dev says
@@ -199,6 +207,40 @@ check_target() { # <label>
     esac
     in_tools python3 scripts/verify-windows-disk.py snapshot "$work/target.img" "$work/target-$1.json"
     python3 -I scripts/verify-external-disk.py "$work/target-before.json" "$work/target-$1.json" "$free"
+}
+
+# The byte offset of the ESP on a disk image that holds EFI/oboro (for mtools'
+# image@@offset).
+esp_with_oboro() { # <image>
+    local start
+    for start in $(in_tools sfdisk --json "$1" | python3 -I -c '
+import json, sys
+for p in json.load(sys.stdin)["partitiontable"]["partitions"]:
+    if p["type"].upper() == "C12A7328-F81F-11D2-BA4B-00A0C93EC93B":
+        print(p["start"])'); do
+        mdir -i "$1@@$((start * 512))" ::/EFI/oboro/grubx64.efi >/dev/null 2>&1 && { echo $((start * 512)); return 0; }
+    done
+    return 1
+}
+# A GRUB signed with the other key in shim's list: the builder's, which signs
+# the ISO and was enrolled to start it. It starts one kernel image, found by
+# its path, with nothing on any disk to read: what someone with such a key
+# would put in place of the system's GRUB. Made with the GRUB of the ISO tools
+# image and the modules and SBAT data the system's GRUB has (no command that
+# starts a bare kernel, which the self-test would rightly report).
+other_key_grub() { # <kernel image's path on its partition> <output>
+    local sb=${SECUREBOOT_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/${DISTRO_ID}-secureboot}
+    printf '%s\n' "search --no-floppy --file --set=root $1" "chainloader $1" "boot" > "$work/other-key-grub.cfg"
+    podman run --rm --network=none --security-opt label=disable \
+        --volume "$PWD:/repo" --volume "$sb:/sb:ro" --workdir /repo "$tools_image" sh -c '
+            share=build/rootfs-overlay/usr/share/oboro-secureboot
+            sed "s/@GRUB_VERSION@/$(grub-mkimage --version | awk "{print \$NF}")/g" "$share/sbat.csv.in" > "$1.sbat"
+            grub-mkimage -O x86_64-efi -o "$1.unsigned" -p /boot/grub -c "$2" --sbat "$1.sbat" \
+                $(grep -v -E "^[[:space:]]*(#|$)" "$share/grub-modules" | tr -s "[:space:]" "\n" |
+                  grep -v -x -E "linux|linux16|linuxefi|multiboot|multiboot2|xnu|bsd|plan9|appleloader")
+            sbsign --key /sb/db.key --cert /sb/db.crt --output "$1" "$1.unsigned" >/dev/null
+            rm -f "$1.unsigned" "$1.sbat"' sh "$2" "$work/other-key-grub.cfg"
+    [ -s "$2" ] || { echo "    no GRUB signed with the other key could be made" >&2; return 1; }
 }
 
 rm -rf "$work"
@@ -392,6 +434,84 @@ if [ -n "$tpm" ]; then
     echo "    edited boot menu: $VM_RESULT after ${VM_ELAPSED}s"
     [ "$VM_RESULT" = pass ] ||
         { echo "    (no self-test: the edited menu may have started a shell on the opened disk; see the screenshot)"; exit 1; }
+
+    if [ "$scenario" != isolated ]; then
+        # --- 3d. another key in shim's list lets a boot loader start -----------
+        # The ISO's key went into shim's list so that the ISO could start. A
+        # GRUB signed with it in place of the system's own starts the system's
+        # image all the same; PCR 7 says another key let something start, and
+        # the TPM refuses. The owner types the password; were the disk bound
+        # to that state, whoever has that key would start a loader of theirs
+        # with that PCR 7 next time and get the disk's key without one.
+        echo ">>> [$scenario] a GRUB signed with the other key in shim's list in place of the system's own, then starting with the password"
+        esp=$(esp_with_oboro "$work/$disk") || { echo "    no ESP with EFI/oboro on $disk"; exit 1; }
+        uki=$(grep -a -o '/boot/oboro-uki/oboro-[^ ,]*\.efi' "$work/serial-installed.log" | head -n1)
+        [ -n "$uki" ] || { echo "    the self-test named no kernel image"; exit 1; }
+        other_key_grub "${uki#/boot}" "$work/other-key-grubx64.efi" || exit 1
+        mcopy -n -i "$work/$disk@@$esp" ::/EFI/oboro/grubx64.efi "$work/own-grubx64.efi"
+        mcopy -o -i "$work/$disk@@$esp" "$work/other-key-grubx64.efi" ::/EFI/oboro/grubx64.efi
+        vm_args "$work" "$firmware"
+        VM_ARGS+=(-name "${DISTRO_ID}-installed-other-key-$scenario")
+        add_windows
+        case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
+        vm_credential distro.selftest tester
+        vm_credential distro.greeter 1
+        vm_credential distro.expect "$system"
+        vm_credential cryptsetup.passphrase "$passphrase"
+        vm_credential distro.encrypted "${keymap:-us}"
+        vm_credential distro.secureboot "${firmware_keys:-on}"
+        vm_credential distro.tpm refused
+        if [ "$dev" = 1 ]; then vm_overlay "$work"; fi
+        vm_tpm "$work"
+        vm_start "$work"
+        vm_wait "$work" 600 DISTRO-SELFTEST
+        [ "$VM_RESULT" != pass ] || sleep 12
+        vm_screenshot "$work" installed-other-key
+        vm_report "$work" DISTRO-SELFTEST | sed 's/^/    /'
+        vm_stop
+        cp "$work/serial.log" "$work/serial-installed-other-key.log"
+        echo "    GRUB with the other key: $VM_RESULT after ${VM_ELAPSED}s"
+        [ "$VM_RESULT" = pass ] || exit 1
+
+        # --- 3e. the system's own GRUB back; a swap partition in the free space ---
+        echo ">>> [$scenario] the system's own GRUB back$([ -z "$size" ] || echo ", a swap partition in the free space"), starting without the password"
+        mcopy -o -i "$work/$disk@@$esp" "$work/own-grubx64.efi" ::/EFI/oboro/grubx64.efi
+        if [ -n "$size" ]; then
+            # Not in fstab: the gpt-auto generator would take it by its type.
+            echo 'size=64MiB, type=0657FD6D-A4AB-43C4-84E5-0933C84B4F4F' > "$work/swap.sfdisk"
+            in_tools sh -c 'sfdisk --quiet --append "$1" < "$2"' sh "$work/$disk" "$work/swap.sfdisk"
+            swap_start=$(in_tools sfdisk --json "$work/$disk" | python3 -I -c '
+import json, sys
+parts = json.load(sys.stdin)["partitiontable"]["partitions"]
+print([p for p in parts if p["type"].upper() == "0657FD6D-A4AB-43C4-84E5-0933C84B4F4F"][-1]["start"])')
+            truncate -s 64M "$work/swap.img"
+            in_tools mkswap -q "$work/swap.img" >/dev/null
+            dd if="$work/swap.img" of="$work/$disk" bs=512 seek="$swap_start" conv=notrunc status=none
+            rm -f "$work/swap.img"
+        fi
+        vm_args "$work" "$firmware"
+        VM_ARGS+=(-name "${DISTRO_ID}-installed-own-key-$scenario")
+        add_windows
+        case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
+        vm_credential distro.selftest tester
+        vm_credential distro.greeter 1
+        vm_credential distro.expect "$system"
+        vm_credential distro.encrypted "${keymap:-us}"
+        vm_credential distro.secureboot "${firmware_keys:-on}"
+        vm_credential distro.tpm opened
+        if [ "$dev" = 1 ]; then vm_overlay "$work"; fi
+        vm_tpm "$work"
+        vm_start "$work"
+        vm_wait "$work" 600 DISTRO-SELFTEST
+        [ "$VM_RESULT" != pass ] || sleep 12
+        vm_screenshot "$work" installed-own-key
+        vm_report "$work" DISTRO-SELFTEST | sed 's/^/    /'
+        vm_stop
+        cp "$work/serial.log" "$work/serial-installed-own-key.log"
+        echo "    own GRUB back, opened by the TPM: $VM_RESULT after ${VM_ELAPSED}s"
+        [ "$VM_RESULT" = pass ] ||
+            { echo "    (a start that waits at the password prompt means the binding was changed in 3d)"; exit 1; }
+    fi
 fi
 
 # --- 4. the Windows disk after running next to it ---------------------------

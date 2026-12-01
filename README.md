@@ -44,8 +44,11 @@ scripts/test-qemu.sh --gui   # boot the ISO in a window
 scripts/test-qemu.sh --bios --usb   # legacy BIOS, ISO presented as a USB stick
 scripts/test-install.sh isolated     # install unattended and verify (also: whole-disk, alongside)
 scripts/test-qemu.sh --secure-boot   # Secure Boot on, Microsoft's keys: the ISO's key is enrolled first
+scripts/test-qemu.sh --foreign-menu  # another disk with the ISO's id file and a menu of its own: not taken
+scripts/test-qemu.sh --tampered-initramfs   # one byte of the ISO's initramfs changed: GRUB refuses it
 scripts/test-install.sh isolated --secure-boot   # the same for each way of installing
 scripts/test-install.sh whole-disk --secure-boot --encrypt <password> --tpm   # opened by the TPM, and an edited /boot
+scripts/test-install.sh whole-disk --secure-boot --encrypt <password> --tpm --size 24   # also: another loader, a planted swap
 scripts/make-windows-vm.sh ~/Downloads/<Windows 11 ISO>   # a real Windows with BitLocker, once
 scripts/test-dualboot.sh             # Oboro OS next to it, Secure Boot on; Windows must start unasked
 scripts/try-installer.sh     # try the installer by hand against simulated disks
@@ -306,6 +309,15 @@ anything else.
   the password as it is typed gets an image that shim refuses. On a computer
   started with legacy BIOS there is no Secure Boot, and `/boot` is not
   protected: whoever has the switched-off computer can change what it starts.
+- **Nothing of it goes elsewhere in the clear.** The system has no swap
+  partition, and none is taken because of its type: systemd's
+  `gpt-auto` generator would switch on any Linux swap partition on the disk
+  that fstab does not name (another system's, or one put into the free space
+  by someone with the computer) and write the opened system's memory there.
+  The command line says `systemd.gpt_auto=0 rd.systemd.gpt_auto=0` (since
+  0.6). The kernel never resumes from hibernation either (`noresume`, and
+  dracut's resume module is left out): a hibernation image is memory from a
+  disk, and from whose is not checked.
 - **The root is the opened volume.** The command line and `/etc/fstab` name
   `/dev/mapper/oboro-root`, not the UUID of the file system inside it. That
   UUID can be read on `/boot`; up to 0.21 a stick with a file system of that
@@ -354,6 +366,15 @@ anything else.
     image start its unsigned kernel, and a signed bare kernel could be started
     with any command line. The initramfs never opens a shell (`rd.shell=0
     rd.emergency=reboot`): one would run while the TPM still gives out the key.
+    Nor does it resume a hibernation image (`noresume`): the real, signed
+    image would otherwise run whatever memory image the firmware variable
+    `HibernateLocation` points at, from any disk, while PCR 11 still has the
+    value the TPM gives the key out for. With Secure Boot on, the kernel
+    locks itself down (`lockdown=integrity module.sig_enforce=1`): no
+    hibernation, no unsigned module (the NVIDIA driver's are signed with the
+    computer's key, which the kernel trusts through shim's list), no
+    `/dev/mem`. Both since 0.6; the secureboot tool signs no image without
+    `noresume`.
   - **How.** The installer writes the command line (`/etc/kernel/cmdline`) and
     has [`secureboot install --uki`](build/rootfs-overlay/usr/libexec/distro/secureboot)
     make the images, under `/boot/oboro-uki`; a `kernel-install` plugin and
@@ -369,9 +390,10 @@ anything else.
     system, readable by root only (`/etc/oboro/luks/tpm-enrol.key`). The first
     start asks for the password once; then `oboro-tpm-seal.service` binds the
     volume to the TPM with that key. At later starts it binds anew only when
-    PCR 7 changed (the firmware's keys, an update of the revocation list), and
-    only from a start through one of the images; a binding of the old kind is
-    removed.
+    PCR 7 changed (the firmware's keys, an update of the revocation list),
+    only from a start through one of the images, and only when what changed
+    PCR 7 passes the look described below; a binding of the old kind is
+    removed. A start from a restore point binds nothing.
   - **The boot menu is locked** as well: GRUB gets a superuser whose password
     nobody knows (`GRUB_USERS`). Every entry still starts without it
     (`GRUB_UNRESTRICTED_ACCESS_LEVEL=0`; the restore points are
@@ -387,6 +409,38 @@ anything else.
     does not bind the disk to that state, the password stays needed, and the
     journal says so. After a firmware update that did it on purpose,
     `/usr/libexec/distro/tpm-seal --accept-firmware-change` binds it.
+  - **What made PCR 7** is read before the disk is bound to it (since 0.6,
+    [`tpm-pcr7`](build/rootfs-overlay/usr/libexec/distro/tpm-pcr7)). Up to
+    0.5 any new PCR 7 was bound after a start that needed the password, and
+    someone with the computer could arrange that start: switch shim's
+    checks off (`mokutil --disable-validation`, confirmed in MokManager),
+    put a GRUB signed by the distribution whose shim this is in place of
+    ours, or set the firmware up with keys of their own, and wait for the
+    owner to type the password once. Their own code would then start with
+    the bound PCR 7, replay PCR 11 and get the key. Now the firmware's event
+    log and systemd's own measurements (its OS separator goes into PCR 0 to
+    7 in the initramfs) must add up to the TPM's PCR 7, and then:
+    - never bound: Secure Boot off; the firmware in debug mode or reporting
+      an error; shim told to check nothing (MokSBState, also when
+      `mokutil --sb-state` says so on its second line); GRUB not checked
+      with this computer's key; any other key of shim's that let something
+      start, one built into shim (the distribution's) or another one in its
+      list (the ISO's, for example);
+    - compared with the record of the last binding
+      (`/etc/oboro/luks/tpm-pcr7.json`): a new platform key; KEK, db or dbx
+      that lost entries; shim's revocation levels (SbatLevel) lower; a key
+      in db that lets something start that did not before (Microsoft's
+      third-party CAs of 2011 and 2023 always may: they sign shim); any other
+      new event in PCR 7. These need `tpm-seal --accept-firmware-change`.
+    Then the password stays needed, and the journal says why. Firmware
+    updates that only add (to db, dbx, KEK, SbatLevel) bind by themselves.
+    The TPM a binding was made with is recorded too (`/etc/oboro/luks/tpm-srk`,
+    from systemd's `/run/systemd/tpm2-srk-public-key.pem`): an external disk
+    opened with the password on another computer is bound there anew, and
+    that computer's firmware keys are its own, not a change. There, as at a
+    first binding, only Microsoft's third-party CAs may have let something
+    start unless that is accepted, and shim's revocation levels and dbx
+    must not be lower than they were.
   - **What it means.** Whoever has the computer gets as far as the login
     screen, so the account's password matters: with the TPM the installer
     wants at least 8 characters for it, and three wrong passwords lock the
@@ -428,7 +482,20 @@ never changes a firmware setting or the firmware's own keys.
 - **The live system** is signed with the builder's key. A computer meets it
   once: shim says "Verification failed", MokManager opens, and "Enroll key
   from disk" finds `ENROLL_THIS_KEY_IN_MOKMANAGER.cer` at the top of the boot
-  image. Then the ISO starts on that computer from then on.
+  image. Then the ISO starts on that computer from then on. Its GRUB finds
+  the medium by a file of that build (`boot/grub/oboro-<time>-<random>.id`):
+  on the disk it was started from (`$cmdpath`) first, else on the first disk
+  that has it. Since 0.6 its menu is inside the signed GRUB (a memdisk), with
+  the SHA-256 of the kernel and the initramfs, and it starts only those. Up
+  to 0.5 it read the menu from the medium it found; the file's name is in
+  every copy of the ISO, so another disk of the computer with that file and
+  a menu of its own was taken first, and a later start of the ISO ran
+  someone else's initramfs with the signed kernel
+  ([`test-qemu.sh --foreign-menu`, `--tampered-initramfs`](scripts/test-qemu.sh)).
+  The live system's root (the squashfs) is still found by the medium's
+  label and is not checked: a file system of that label on another disk
+  could be taken for it. Starting the live system as a signed image with a
+  dm-verity hash of the squashfs is not done yet.
 - **An installed system** signs with a key of its own, made during the
   installation ([`secureboot`](build/rootfs-overlay/usr/libexec/distro/secureboot)):
   its GRUB, and its kernels, now and whenever one is installed or updated (a
@@ -579,7 +646,20 @@ after [`tamper-boot-menu.py`](scripts/tamper-boot-menu.py) has added
 anyone with the switched-off computer could: it must be the ordinary start,
 with nothing of that in the kernel's command line. On the whole second disk
 all of it passes with 0.21; with 0.2 (the key bound to PCR 7 alone) the third
-start ends in a root shell on the opened disk, without the password. Next to
+start ends in a root shell on the opened disk, without the password. Since
+0.6 two more starts follow, unless the installation is isolated: a GRUB
+signed with the ISO's key (the other one in shim's list), which starts the
+system's signed image, is put in place of the system's own on the ESP.
+PCR 7 changes, the TPM refuses, and the start is given the
+password; `oboro-tpm-seal` must refuse to bind the disk to that state and say
+why. Then the system's own GRUB is put back and, with `--size`, a swap
+partition into the free space; the last start must be opened by the TPM
+again (the binding was left as it was) and must not use that swap. Every
+start's self-test also checks `noresume`, `systemd.gpt_auto=0`, the lockdown,
+that the initramfs cannot resume, and that PCR 7 was recorded. The checks of
+[`tpm-pcr7`](build/rootfs-overlay/usr/libexec/distro/tpm-pcr7) are unit
+tested (`installer/tests/test_tpm_pcr7.py`) with the logs of a real start in
+that VM and with each of the attacks above made into them. Next to
 Windows (`alongside`) an encrypted installation adds two partitions, `/boot`
 and the encrypted one; the comparison of the Windows disk expects both there
 and checks that neither overlaps anything.

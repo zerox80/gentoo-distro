@@ -1,0 +1,5 @@
+What a Secure Boot start of an installed Oboro OS 0.5 measured, in the VM of
+scripts/test-install.sh whole-disk --secure-boot --encrypt ... --tpm (OVMF with
+Microsoft's keys, swtpm): the firmware's event log, systemd's own measurement
+log, and the test machine's key that shim checked GRUB with. PCR 7 was
+11c246b8bbb2ce33bf412c339da8b9ba1051289a89220087cef95fddd1019d0f.

@@ -128,6 +128,9 @@ grep -q 'libtss2-esys' <<<"$contents" ||
 # "enter-initrd" before it opens the disk; that is the value the TPM checks.
 grep -q 'systemd-pcrphase-initrd.service' <<<"$contents" ||
     { echo "$initramfs does not mark its phase in PCR 11" >&2; exit 1; }
+# Nothing in it may resume from hibernation (usr/lib/dracut/dracut.conf.d).
+! grep -q 'systemd-hibernate-resume' <<<"$contents" ||
+    { echo "$initramfs can resume from hibernation" >&2; exit 1; }
 
 # --- live initramfs --------------------------------------------------------
 # A second initramfs that can find and mount the squashfs on the ISO. The

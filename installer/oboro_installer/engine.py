@@ -99,9 +99,28 @@ PCR_SYSTEM_PRIVATE_KEY = Path("etc/oboro/secureboot/tpm2-pcr-system-private.pem"
 # What the initramfs does when it cannot go on: start again, never a shell.
 # A shell there would run while the TPM still gives the key out.
 INITRAMFS_LOCKDOWN = ("rd.shell=0", "rd.emergency=reboot")
+# Never resume from a hibernation image. The initramfs of a kernel image would
+# otherwise take one from any swap that the firmware variable HibernateLocation
+# names, on a USB stick too, and the code in it would run while PCR 11 still
+# has the value the TPM gives the key out for. Oboro OS does not hibernate.
+NO_RESUME = "noresume"
+# No partition is used because of its type alone: systemd-gpt-auto-generator
+# would switch on any Linux swap partition on the system's disk (another
+# system's, or one added to the free space) and write the memory of the
+# encrypted system there in the clear. What the system mounts is in fstab.
+NO_GPT_AUTO = ("systemd.gpt_auto=0", "rd.systemd.gpt_auto=0")
+# With Secure Boot on, the kernel locks itself down: no module without a
+# signature it trusts, no hibernation, no /dev/mem and no unsigned kexec.
+# Modules built apart from the kernel (NVIDIA's) are signed with this
+# computer's key, which the kernel trusts through shim's list (its .machine
+# keyring). Without Secure Boot anything can be started anyway, and the key
+# may never have been enrolled: the lockdown is left out there.
+KERNEL_LOCKDOWN = ("lockdown=integrity", "module.sig_enforce=1")
 # Secure Boot. The firmware's own variables say whether it is on.
 EFIVARS = Path("/sys/firmware/efi/efivars")
 EFI_GLOBAL_VARIABLE = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+# shim's variables.
+SHIM_LOCK_GUID = "605dab50-e046-4300-abb6-3dd810dd8b23"
 # This computer's key, inside the installed system; made by the secureboot
 # tool (build/rootfs-overlay/usr/libexec/distro/secureboot).
 SECUREBOOT_KEYS = Path("etc/oboro/secureboot")
@@ -272,12 +291,20 @@ def parse_efi_flag(data: bytes) -> bool:
 
 
 def secure_boot_enabled(efivars: Path | None = None) -> bool:
-    """Whether this computer was started with Secure Boot enforcing."""
+    """Whether this computer was started with Secure Boot enforcing: the
+    firmware checks shim, and shim checks what it starts. shim can be told to
+    check nothing (mokutil --disable-validation); it then says so in
+    MokSBStateRT, and Secure Boot is as good as off."""
     efivars = efivars or EFIVARS
     try:
-        return parse_efi_flag((efivars / f"SecureBoot-{EFI_GLOBAL_VARIABLE}").read_bytes())
+        on = parse_efi_flag((efivars / f"SecureBoot-{EFI_GLOBAL_VARIABLE}").read_bytes())
     except OSError:
         return False
+    try:
+        unchecked = parse_efi_flag((efivars / f"MokSBStateRT-{SHIM_LOCK_GUID}").read_bytes())
+    except OSError:
+        unchecked = False
+    return on and not unchecked
 
 
 def has_tpm2(sysfs: Path | None = None, device: Path | None = None) -> bool:
@@ -947,14 +974,17 @@ def crypt_options(tpm: bool) -> str:
     return "discard,tpm2-device=auto,tpm2-measure-pcr=yes" if tpm else "discard"
 
 
-def uki_cmdline(luks_args: list[str], kernel_args: list[str]) -> str:
+def uki_cmdline(luks_args: list[str], kernel_args: list[str], lockdown: bool = False) -> str:
     """What the unified kernel images of an encrypted system start the kernel
-    with (/etc/kernel/cmdline): the root on the opened volume, and an
-    initramfs that never opens a shell. console=tty0 as the kernel chose by
-    itself before: without any console=, systemd-stub adds the serial port it
-    finds (and a login on it)."""
+    with (/etc/kernel/cmdline): the root on the opened volume, an initramfs
+    that never opens a shell, no resume from hibernation, no partition used
+    for its type alone, and with ``lockdown`` (Secure Boot on) a kernel locked
+    down against changes to itself. console=tty0 as the kernel chose by itself
+    before: without any console=, systemd-stub adds the serial port it finds
+    (and a login on it)."""
     return " ".join([f"root={CRYPT_ROOT}", "ro", "rootflags=subvol=@", *luks_args,
-                     "quiet", "console=tty0", *kernel_args, *INITRAMFS_LOCKDOWN])
+                     "quiet", "console=tty0", *kernel_args, *INITRAMFS_LOCKDOWN,
+                     NO_RESUME, *NO_GPT_AUTO, *(KERNEL_LOCKDOWN if lockdown else ())])
 
 
 def fstab_lines(root_uuid: str, encrypted: bool) -> list[str]:
@@ -1057,7 +1087,7 @@ def bootloader(distributor: str = "Oboro OS", console_keymap: str = "us") -> dic
     if uki:
         cmdline = TARGET / KERNEL_CMDLINE
         cmdline.parent.mkdir(parents=True, exist_ok=True)
-        cmdline.write_text(uki_cmdline(luks_args, state.get("kernel_args", [])) + "\n")
+        cmdline.write_text(uki_cmdline(luks_args, state.get("kernel_args", []), lockdown=secure_boot) + "\n")
         _keep_initramfs_for_images()
     # A fresh look at the disks: the new ESP exists only now.
     plan = plan_grub_install(
@@ -1079,7 +1109,8 @@ def bootloader(distributor: str = "Oboro OS", console_keymap: str = "us") -> dic
         "GRUB_TIMEOUT=5",
         'GRUB_CMDLINE_LINUX_DEFAULT="' + " ".join(["quiet", *state.get("kernel_args", [])]) + '"',
         # Also for the recovery entries: they need the root opened as well.
-        'GRUB_CMDLINE_LINUX="' + " ".join(luks_args) + '"',
+        # No partition is used for its type alone (see NO_GPT_AUTO).
+        'GRUB_CMDLINE_LINUX="' + " ".join([*luks_args, *NO_GPT_AUTO]) + '"',
         # With BitLocker present, Windows must be started by the firmware.
         f"GRUB_DISABLE_OS_PROBER={'false' if plan.probe_other_systems else 'true'}",
         *(grub_lock_lines() if tpm else []),
@@ -1192,8 +1223,10 @@ def verify_encryption() -> list[str]:
             problems.append(f"{image.name} cannot open an encrypted volume")
         if state.get("tpm_unlock") and "libtss2-esys" not in listing:
             problems.append(f"{image.name} cannot ask the TPM")
+        if uki and "hibernate-resume" in listing:
+            problems.append(f"{image.name} can resume from hibernation")
     if uki:
-        problems += _verify_kernel_images(menu_text, cmdline)
+        problems += _verify_kernel_images(menu_text, cmdline, lockdown=_secure_boot_on(state))
     if tpm:
         problems += _verify_tpm_binding(state, crypttab, menu_text, cmdline)
     return problems
@@ -1205,12 +1238,18 @@ def own_entries(menu: str) -> str:
                   "", menu, flags=re.M | re.S)
 
 
+def _secure_boot_on(state: dict) -> bool:
+    """Whether the installation was made with Secure Boot on."""
+    return bool((state.get("secure_boot") or {}).get("enabled"))
+
+
 def _verify_tpm_unlock(state: dict, crypttab: str, menu: str, cmdline: str) -> list[str]:
     """Everything a system the TPM opens must be."""
-    return _verify_kernel_images(menu, cmdline) + _verify_tpm_binding(state, crypttab, menu, cmdline)
+    return (_verify_kernel_images(menu, cmdline, lockdown=_secure_boot_on(state))
+            + _verify_tpm_binding(state, crypttab, menu, cmdline))
 
 
-def _verify_kernel_images(menu: str, cmdline: str) -> list[str]:
+def _verify_kernel_images(menu: str, cmdline: str, lockdown: bool = False) -> list[str]:
     """An encrypted system that starts from signed kernel images: their command
     line, and a boot menu that starts nothing else."""
     problems: list[str] = []
@@ -1220,7 +1259,7 @@ def _verify_kernel_images(menu: str, cmdline: str) -> list[str]:
         problems.append("the kernel images' command line finds the root by its UUID")
     if not (TARGET / UKI_STORE).is_dir() or (TARGET / UKI_STORE).stat().st_mode & 0o077:
         problems.append(f"/{UKI_STORE} is missing or readable by others than root")
-    for option in INITRAMFS_LOCKDOWN:
+    for option in (*INITRAMFS_LOCKDOWN, NO_RESUME, *NO_GPT_AUTO, *(KERNEL_LOCKDOWN if lockdown else ())):
         if option not in cmdline.split():
             problems.append(f"the kernel images' command line lacks {option}")
     # Only signed kernel images: an entry that starts a bare kernel would start

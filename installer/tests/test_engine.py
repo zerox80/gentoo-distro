@@ -438,6 +438,13 @@ def test_secure_boot_is_read_from_the_firmware_variable(tmp_path):
     assert not engine.secure_boot_enabled(tmp_path)
 
 
+def test_secure_boot_with_shim_told_to_check_nothing_is_as_good_as_off(tmp_path):
+    (tmp_path / SECUREBOOT_VAR).write_bytes(b"\x06\x00\x00\x00\x01")
+    # mokutil --disable-validation: shim mirrors MokSBState into MokSBStateRT.
+    (tmp_path / "MokSBStateRT-605dab50-e046-4300-abb6-3dd810dd8b23").write_bytes(b"\x06\x00\x00\x00\x01")
+    assert not engine.secure_boot_enabled(tmp_path)
+
+
 def test_the_enrolment_code_is_digits_only():
     # MokManager reads the keyboard through the firmware: US layout only.
     codes = {engine.new_enrol_code() for _ in range(50)}
@@ -656,7 +663,7 @@ def test_the_encrypted_system_is_opened_at_every_start_with_its_keyboard(tmp_pat
     assert fstab.index("/boot ") < fstab.index("/boot/efi")
     grub = (target / "etc/default/grub").read_text()
     assert (f'GRUB_CMDLINE_LINUX="rd.luks.name={uuid}=oboro-root rd.luks.options=discard '
-            'rd.vconsole.keymap=de-latin1-nodeadkeys"') in grub
+            'rd.vconsole.keymap=de-latin1-nodeadkeys systemd.gpt_auto=0 rd.systemd.gpt_auto=0"') in grub
     # / and /home come from the opened volume, never from a UUID.
     assert "/dev/mapper/oboro-root  /      btrfs" in fstab and "/dev/mapper/oboro-root  /home  btrfs" in fstab
     # On UEFI it starts from signed kernel images, with or without the TPM: the
@@ -664,6 +671,11 @@ def test_the_encrypted_system_is_opened_at_every_start_with_its_keyboard(tmp_pat
     if engine.load_state()["firmware"] == "uefi":
         cmdline = (target / engine.KERNEL_CMDLINE).read_text().split()
         assert cmdline[0] == "root=/dev/mapper/oboro-root" and "rd.shell=0" in cmdline
+        # Never a hibernation image, never a swap partition found by its type.
+        assert {"noresume", "systemd.gpt_auto=0", "rd.systemd.gpt_auto=0"} <= set(cmdline)
+        # Secure Boot is off here: no lockdown (the key may never be enrolled,
+        # and the kernel would refuse the modules signed with it).
+        assert "lockdown=integrity" not in cmdline
         assert engine.load_state()["uki"] is True
         assert "--uki" in engine.load_state()["bootloader"]["argv"]
 
@@ -675,7 +687,9 @@ def test_an_unencrypted_system_has_no_crypttab(tmp_path, monkeypatch):
     _ready_for_the_boot_loader(tmp_path)
     engine.bootloader()
     assert not (tmp_path / "target/etc/crypttab").exists()
-    assert 'GRUB_CMDLINE_LINUX=""' in (tmp_path / "target/etc/default/grub").read_text()
+    # No partition is used for its type alone: another system's swap would be.
+    assert 'GRUB_CMDLINE_LINUX="systemd.gpt_auto=0 rd.systemd.gpt_auto=0"' in \
+        (tmp_path / "target/etc/default/grub").read_text()
 
 
 def test_an_encrypted_system_replaces_a_partition_with_two_in_its_place(tmp_path, monkeypatch):
