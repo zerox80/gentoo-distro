@@ -1,3 +1,4 @@
+import shutil
 import time
 
 from oboro_updater import snapshots
@@ -244,3 +245,109 @@ def test_with_kernel_images_a_restore_point_is_kept_only_from_itself(btrfs, ukis
     with pytest.raises(snapshots.SnapshotError, match="start it from the boot menu"):
         snaps.keep("update-20261201-100000")
     assert "@.new" not in btrfs.top_level() and not btrfs.ran("unpack-uki")
+
+
+# --- /boot is not encrypted: what someone with the switched-off computer leaves there
+
+def test_the_boot_menu_is_written_as_a_new_file_never_through_a_link(btrfs, ukis, paths):
+    # custom.cfg pointing at the secureboot tool's configuration, which the
+    # tool reads as root: written through the link, the menu would land there.
+    config = paths / "etc/oboro/secureboot/config"
+    before = config.read_text()
+    (ukis / "grub/custom.cfg").symlink_to(config)
+    snapshots.Snapshots(btrfs).create("update-20261201-100000")
+    assert config.read_text() == before
+    menu = ukis / "grub/custom.cfg"
+    assert not menu.is_symlink() and "update-20261201-100000" in menu.read_text()
+    assert [p.name for p in (ukis / "grub").iterdir() if p.name.startswith(".")] == []
+
+
+def test_a_linked_grub_directory_is_not_written_into(btrfs, ukis, paths):
+    elsewhere = paths / "etc/elsewhere"
+    elsewhere.mkdir(parents=True)
+    shutil.rmtree(ukis / "grub")
+    (ukis / "grub").symlink_to(elsewhere)
+    with pytest.raises(snapshots.SnapshotError):
+        snapshots.Snapshots(btrfs).create("update-20261201-100000")
+    assert list(elsewhere.iterdir()) == []
+
+
+def test_file_names_that_are_not_kernel_names_never_reach_the_menu(btrfs, encrypted):
+    snaps = snapshots.Snapshots(btrfs)
+    snaps.create("update-20261201-100000")
+    kept = encrypted / "oboro-restore/update-20261201-100000"
+    # The audit's file name: a slash cannot be in a name, printf makes one.
+    for name in ("kernel-zzz$(sh $(printf \\057boot\\057p))", "kernel-zzz a", "oboro-x$(id).efi",
+                 "kernel-zzz\nlinux x"):
+        (kept / name).write_text("planted")
+    snaps.prune()
+    cfg = (encrypted / "grub/custom.cfg").read_text()
+    assert "$(" not in cfg and "zzz" not in cfg
+    assert f"linux /oboro-restore/update-20261201-100000/kernel-{KERNEL} " in cfg
+
+
+def test_a_linked_kernel_in_boot_is_not_kept_with_a_restore_point(btrfs, encrypted, paths):
+    secret = paths / "etc/shadow"
+    secret.parent.mkdir(parents=True, exist_ok=True)
+    secret.write_text("root:secret")
+    (encrypted / "kernel-99.0-gentoo-dist-bin").symlink_to(secret)       # "newest" kernel
+    snapshots.Snapshots(btrfs).create("update-20261201-100000")
+    kept = encrypted / "oboro-restore/update-20261201-100000"
+    assert sorted(p.name for p in kept.iterdir()) == sorted([f"kernel-{KERNEL}", f"initramfs-{KERNEL}.img",
+                                                              "intel-uc.img"])
+    assert not any("root:secret" in p.read_text() for p in kept.iterdir())
+
+
+def test_keeping_copies_regular_files_only(btrfs, encrypted, paths):
+    snaps = snapshots.Snapshots(btrfs)
+    snaps.create("update-20261201-100000")
+    secret = paths / "etc/key"
+    secret.parent.mkdir(parents=True, exist_ok=True)
+    secret.write_text("disk key")
+    kept = encrypted / "oboro-restore/update-20261201-100000"
+    (kept / f"initramfs-k.img").symlink_to(secret)
+    (encrypted / f"initramfs-{KERNEL}.img").unlink()
+    (encrypted / f"initramfs-{KERNEL}.img").symlink_to(paths / "etc/target-of-a-write")
+    snaps.keep("update-20261201-100000")
+    assert not (encrypted / "initramfs-k.img").exists()
+    assert not (paths / "etc/target-of-a-write").exists()
+    copied = encrypted / f"initramfs-{KERNEL}.img"
+    assert not copied.is_symlink() and copied.read_text() == "initramfs"
+
+
+def test_with_kernel_images_keeping_takes_nothing_but_the_image(btrfs, ukis, paths):
+    snaps = snapshots.Snapshots(btrfs)
+    snaps.create("update-20261201-100000")
+    kept = ukis / "oboro-restore/update-20261201-100000"
+    secret = paths / "etc/oboro/luks/tpm-enrol.key"
+    secret.parent.mkdir(parents=True)
+    secret.write_text("disk key")
+    (kept / "initramfs-k.img").symlink_to(secret)
+    (kept / f"kernel-{KERNEL}").write_text("a bare kernel")
+    btrfs.running = "@snapshots/update-20261201-100000"
+    snaps.keep("update-20261201-100000")
+    assert not (ukis / "initramfs-k.img").exists()
+    # Unpacked from the signed image, never copied from beside it.
+    assert (ukis / f"kernel-{KERNEL}").read_text() == "kernel from the image"
+    assert btrfs.ran(f"{snapshots.SECUREBOOT_TOOL} unpack-uki {kept}/oboro-{KERNEL}.efi")
+
+
+def test_a_linked_restore_directory_is_removed_as_a_link(btrfs, encrypted, paths):
+    snaps = snapshots.Snapshots(btrfs)
+    precious = paths / "etc/precious"
+    precious.mkdir(parents=True)
+    (precious / "file").write_text("keep me")
+    (encrypted / "oboro-restore").mkdir()
+    (encrypted / "oboro-restore/update-20261201-100000").symlink_to(precious)
+    btrfs.restore_point("update-20261201-100000")
+    snaps.discard("update-20261201-100000")
+    assert (precious / "file").read_text() == "keep me"
+    assert not (encrypted / "oboro-restore/update-20261201-100000").exists()
+
+
+def test_a_directory_with_a_kernels_name_does_not_stop_keeping(btrfs, encrypted):
+    snaps = snapshots.Snapshots(btrfs)
+    snaps.create("update-20261201-100000")
+    (encrypted / "initramfs-0.0.1-planted.img").mkdir()
+    snaps.keep("update-20261201-100000")
+    assert btrfs.ran(f"grub-mkconfig -o {encrypted}/grub/grub.cfg")

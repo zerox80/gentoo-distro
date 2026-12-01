@@ -301,7 +301,15 @@ anything else.
   Gentoo's binary systemd does not have, so the ISO build compiles systemd).
 - **Restore points** keep working: on an encrypted system each one keeps a
   copy of its kernel on `/boot` (with the TPM: a kernel image of its own),
-  and keeping one puts that kernel back.
+  and keeping one puts that kernel back. The updater runs as root and
+  `/boot` is not encrypted, so since 0.7 nothing there is followed through a
+  symbolic link: files are written as new ones and renamed into place, only
+  regular files are read or copied, and only file names of kernels,
+  initramfs and kernel images, of safe characters, are used. Up to 0.6 a
+  link left as `/boot/grub/custom.cfg` made the updater write the boot menu
+  into the secureboot tool's configuration, which the tool then ran as
+  shell, file names from `/boot` included. The tool now reads that
+  configuration as `key=value` lines.
 - **Started from signed kernel images.** On UEFI an encrypted system starts
   from unified kernel images (kernel, initramfs and command line in one file,
   signed with the computer's key; see below), with the password as with the
@@ -402,7 +410,13 @@ anything else.
     BitLocker is offered by `/etc/grub.d/32_oboro_bootnext` instead.
   - **Restore points** get an image of their own, made for their subvolume
     when they are taken; keeping one unpacks its kernel and initramfs again
-    and has the system's images made anew.
+    and has the system's images made anew. Since 0.7 a restore point's image
+    signs its initramfs phase for PCR 11 with a key of its own
+    (`tpm2-pcr-restore-private.pem`), which the disk is not bound to: a
+    restore point always asks for the disk's password. Up to 0.6 the TPM
+    opened it, and it started with the passwords, groups and sudo rules of
+    the day it was taken; a password changed since, or an administrator
+    removed since, worked again there.
   - **The firmware's revocation list.** dbx only ever grows. When it has
     lost entries since the last binding, someone may have put an older one
     there so that a revoked boot loader starts again: `oboro-tpm-seal` then
@@ -806,8 +820,10 @@ closing the window, logging out or restarting does not lose an update.
   rolled back. On an encrypted system, where the kernels are on a `/boot`
   partition of their own, each restore point keeps a copy of its kernel
   there (`/boot/oboro-restore`), and keeping it puts that kernel back; on one
-  the TPM opens, that copy is a signed kernel image made for the restore
-  point's subvolume.
+  that starts from kernel images, that copy is a signed kernel image made
+  for the restore point's subvolume, and keeping takes nothing else from
+  there. Such a restore point asks for the disk's password, also on a
+  system the TPM opens.
 - **The NVIDIA driver keeps to the card.** Before an update moves the NVIDIA
   driver to a new series, the list of supported cards that NVIDIA ships with
   that series is read from its `.run` file, which Portage downloads and checks

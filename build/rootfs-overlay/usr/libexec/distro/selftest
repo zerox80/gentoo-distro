@@ -223,7 +223,7 @@ PY2
     images=$(grep -c -E '^\s*chainloader\s+\S*/oboro-(uki|restore)/' "$menu" 2>/dev/null || true)
     check "menu starts images only" "$([ "$bare" = 0 ] && [ "$images" -ge 1 ] && [ ! -e /etc/grub.d/10_linux ] && echo ok || echo fail)" \
         "$images kernel image entries, $bare bare kernel lines, 10_linux $([ -e /etc/grub.d/10_linux ] && echo present || echo gone)"
-    . /etc/oboro/secureboot/config 2>/dev/null
+    LOADER=$(sed -n 's/^LOADER=//p' /etc/oboro/secureboot/config 2>/dev/null)
     if [ -n "${LOADER:-}" ] && grep -a -q 'Load Linux\.' "$(dirname "$LOADER")/grubx64.efi" 2>/dev/null; then
         check "grub without linux" fail "GRUB on the ESP can start bare kernels"
     else
@@ -289,6 +289,30 @@ print(next((s.get_data()[:s.Misc_VirtualSize].rstrip(b"\0\n").decode() for s in 
     fi
     check "restore point initramfs" "$([ -n "$unpacked" ] && [ -n "$refused" ] && echo ok || echo fail)" \
         "taken from the signed restore point image: ${unpacked:-no}; from an unsigned copy refused: ${refused:-no}"
+    # The TPM gives the disk's key out only for a PCR 11 signed with the
+    # disk's key. A restore point's image carries no such signature (its own
+    # key signs it), so a restore point always asks for the password.
+    pcrsig_keys() { python3 -I - "$1" <<'PY2' 2>/dev/null
+import json, sys, pefile
+pe = pefile.PE(sys.argv[1], fast_load=True)
+for s in pe.sections:
+    if s.Name.rstrip(b"\0") == b".pcrsig":
+        data = json.loads(s.get_data()[:s.Misc_VirtualSize].rstrip(b"\0"))
+        print(" ".join(sorted({e.get("pkfp", "") for bank in data.values() for e in bank})))
+PY2
+    }
+    # systemd names a key by the SHA-256 of its PKCS#1 form ("pkfp").
+    fingerprint() { openssl rsa -pubin -in "$1" -RSAPublicKey_out -outform DER 2>/dev/null | sha256sum | cut -d' ' -f1; }
+    disk_fp=$(fingerprint /etc/oboro/secureboot/tpm2-pcr-public.pem)
+    restore_fp=$(fingerprint /etc/oboro/secureboot/tpm2-pcr-restore-public.pem)
+    system_keys=$(pcrsig_keys "$current")
+    restore_keys=$(pcrsig_keys "$restore")
+    if [ -n "$disk_fp" ] && [[ " $system_keys " == *" $disk_fp "* ]] && [ -n "$restore_fp" ] &&
+       [[ " $restore_keys " == *" $restore_fp "* ]] && [[ " $restore_keys " != *" $disk_fp "* ]]; then
+        check "restore points ask for the password" ok "the restore point's image is signed for PCR 11 with its own key, not the disk's"
+    else
+        check "restore points ask for the password" fail "disk key ${disk_fp:0:12}, restore key ${restore_fp:0:12}; system image signed by: ${system_keys:-nothing}; restore point image by: ${restore_keys:-nothing}"
+    fi
     rm -rf /boot/oboro-restore/selftest-planted
     rm -f "/boot/kernel-$planted" "/boot/initramfs-$planted.img"
     [ -z "$saved" ] || mv -f "$saved" "$own_initrd"
