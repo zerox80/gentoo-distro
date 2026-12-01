@@ -69,8 +69,8 @@ def plan_grub_install(
     ``esp_mountpoint`` inside the target system. For BIOS it is ignored and
     GRUB goes to the target disk. ``secure_boot`` says whether this computer
     was started with Secure Boot on. ``uki``: the system starts from signed
-    unified kernel images, and GRUB can start nothing else (a system the TPM
-    opens); UEFI only."""
+    unified kernel images, and GRUB can start nothing else (an encrypted
+    system); UEFI only."""
     target = inv.disk(req.target_disk)
     if target is None:
         raise SafetyViolation(f"{req.target_disk} is not a disk")

@@ -628,6 +628,15 @@ def test_the_encrypted_system_is_opened_at_every_start_with_its_keyboard(tmp_pat
     grub = (target / "etc/default/grub").read_text()
     assert (f'GRUB_CMDLINE_LINUX="rd.luks.name={uuid}=oboro-root rd.luks.options=discard '
             'rd.vconsole.keymap=de-latin1-nodeadkeys"') in grub
+    # / and /home come from the opened volume, never from a UUID.
+    assert "/dev/mapper/oboro-root  /      btrfs" in fstab and "/dev/mapper/oboro-root  /home  btrfs" in fstab
+    # On UEFI it starts from signed kernel images, with or without the TPM: the
+    # command line and the initramfs are no longer on the unencrypted /boot.
+    if engine.load_state()["firmware"] == "uefi":
+        cmdline = (target / engine.KERNEL_CMDLINE).read_text().split()
+        assert cmdline[0] == "root=/dev/mapper/oboro-root" and "rd.shell=0" in cmdline
+        assert engine.load_state()["uki"] is True
+        assert "--uki" in engine.load_state()["bootloader"]["argv"]
 
 
 def test_an_unencrypted_system_has_no_crypttab(tmp_path, monkeypatch):

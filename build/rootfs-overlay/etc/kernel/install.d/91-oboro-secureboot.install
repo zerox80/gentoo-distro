@@ -1,14 +1,18 @@
 #!/bin/bash
 # kernel-install plugin: a kernel that is installed or updated is signed with
 # this computer's Secure Boot key, so that shim lets GRUB start it; on a system
-# that starts from unified kernel images (one the TPM opens) its UKI is made
+# that starts from unified kernel images (an encrypted one) its UKI is made
 # instead, and the kernel itself stays unsigned. Runs after 90-compat.install,
-# which put the kernel and its initramfs in /boot. Does nothing on a system
-# without that key (BIOS, or set up by hand).
+# which put the kernel and its initramfs in /boot. The UKI is made from the
+# initramfs dracut has just made in kernel-install's staging area, never from
+# the unencrypted /boot. Does nothing on a system without that key (BIOS, or
+# set up by hand).
 case "$1" in
     add)
-        [ -f "/boot/kernel-$2" ] || exit 0
-        exec /usr/libexec/distro/secureboot kernel-added "$2"
+        initrd=""
+        [ -n "${KERNEL_INSTALL_STAGING_AREA:-}" ] && [ -s "$KERNEL_INSTALL_STAGING_AREA/initrd" ] &&
+            initrd=$KERNEL_INSTALL_STAGING_AREA/initrd
+        exec /usr/libexec/distro/secureboot kernel-added "$2" "$initrd"
         ;;
     remove)
         exec /usr/libexec/distro/secureboot kernel-removed "$2"

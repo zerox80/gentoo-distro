@@ -139,7 +139,13 @@ class _AccountPageState extends State<AccountPage> {
               decoration: InputDecoration(
                 labelText: l.passwordLabel,
                 prefixIcon: const Icon(Icons.lock_outline_rounded),
-                errorText: shown('password', account.password.isEmpty ? 'password-empty' : null),
+                errorText: shown(
+                    'password',
+                    account.password.isEmpty
+                        ? 'password-empty'
+                        : account.password.runes.length < state.minAccountPassword
+                            ? 'password-short'
+                            : null),
                 suffixIcon: IconButton(
                   tooltip: _show ? l.passwordHide : l.passwordShow,
                   icon: Icon(_show ? Icons.visibility_off_outlined : Icons.visibility_outlined),

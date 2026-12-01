@@ -72,13 +72,24 @@ TPM_DEVICE = Path("/dev/tpmrm0")
 # kept in memory until the target is there to hold it.
 TPM_KEY = Path("etc/oboro/luks/tpm-enrol.key")
 TPM_KEY_STAGE = STATE_DIR / "tpm-enrol.key"
-# A system the TPM opens starts from unified kernel images: kernel, initramfs
-# and this command line in one file, signed as a whole, with a signature for
-# the value PCR 11 has while its initramfs runs (made by the secureboot tool
-# with the key below; tpm-seal binds the disk to that key). The initramfs
-# and the command line cannot be changed on the unencrypted /boot then.
+# An encrypted system on UEFI starts from unified kernel images: kernel,
+# initramfs and this command line in one file, signed as a whole, with a
+# signature for the value PCR 11 has while its initramfs runs (made by the
+# secureboot tool with the key below; on a system the TPM opens, tpm-seal
+# binds the disk to that key). The initramfs and the command line cannot be
+# changed on the unencrypted /boot then, neither to give the TPM's key to
+# someone else's code nor to catch the password as it is typed.
 KERNEL_CMDLINE = Path("etc/kernel/cmdline")
 UKI_DIR = Path("boot/oboro-uki")
+# The initramfs the images are made with, inside the encrypted system: the
+# secureboot tool never takes one from /boot. The installer puts the one it
+# has just unpacked there.
+UKI_STORE = Path("var/lib/oboro-uki")
+# The root, at every start: the opened volume itself, never a file system
+# found by its UUID. That UUID is on the unencrypted /boot for anyone to read,
+# and a stick with a file system of that UUID would otherwise be taken for
+# the root once the volume is open.
+CRYPT_ROOT = f"/dev/mapper/{CRYPT_NAME}"
 PCR_PUBLIC_KEY = Path("etc/oboro/secureboot/tpm2-pcr-public.pem")
 PCR_PRIVATE_KEY = Path("etc/oboro/secureboot/tpm2-pcr-private.pem")
 # The second key, for every phase of the start: systemd seals its own secrets
@@ -862,13 +873,40 @@ def crypt_options(tpm: bool) -> str:
     return "discard,tpm2-device=auto,tpm2-measure-pcr=yes" if tpm else "discard"
 
 
-def uki_cmdline(root_uuid: str, luks_args: list[str], kernel_args: list[str]) -> str:
-    """What the unified kernel images start the kernel with (/etc/kernel/cmdline):
-    the same as GRUB's 10_linux would have, and an initramfs that never opens
-    a shell. console=tty0 as the kernel chose by itself before: without any
-    console=, systemd-stub adds the serial port it finds (and a login on it)."""
-    return " ".join([f"root=UUID={root_uuid}", "ro", "rootflags=subvol=@", *luks_args,
+def uki_cmdline(luks_args: list[str], kernel_args: list[str]) -> str:
+    """What the unified kernel images of an encrypted system start the kernel
+    with (/etc/kernel/cmdline): the root on the opened volume, and an
+    initramfs that never opens a shell. console=tty0 as the kernel chose by
+    itself before: without any console=, systemd-stub adds the serial port it
+    finds (and a login on it)."""
+    return " ".join([f"root={CRYPT_ROOT}", "ro", "rootflags=subvol=@", *luks_args,
                      "quiet", "console=tty0", *kernel_args, *INITRAMFS_LOCKDOWN])
+
+
+def fstab_lines(root_uuid: str, encrypted: bool) -> list[str]:
+    """/ and /home in /etc/fstab: on an encrypted system by the opened volume,
+    not by a UUID that a file system elsewhere could carry as well."""
+    source = CRYPT_ROOT if encrypted else f"UUID={root_uuid}"
+    return [
+        f"{source}  /      btrfs  subvol=@,{BTRFS_OPTIONS}      0 0",
+        f"{source}  /home  btrfs  subvol=@home,{BTRFS_OPTIONS}  0 0",
+    ]
+
+
+def _keep_initramfs_for_images() -> None:
+    """The initramfs that was just unpacked into /boot goes into the encrypted
+    system as well, for the secureboot tool to make the kernel images with:
+    from here on nothing on /boot is taken into an image."""
+    store = TARGET / UKI_STORE
+    store.mkdir(parents=True, exist_ok=True)
+    os.chmod(store, 0o700)
+    for image in sorted((TARGET / "boot").glob("initramfs-*.img")):
+        version = image.name[len("initramfs-"):-len(".img")]
+        if version == "live" or not (TARGET / "lib/modules" / version / "vmlinuz").exists():
+            continue
+        kept = store / image.name
+        shutil.copyfile(image, kept)
+        os.chmod(kept, 0o600)
 
 
 def _add_tpm_enrol_key(root: str, passphrase: str) -> None:
@@ -918,11 +956,7 @@ def bootloader(distributor: str = "Oboro OS", console_keymap: str = "us") -> dic
     state = load_state()
     req = _request_from_state(state)
 
-    fstab = [
-        "# Written by the installer.",
-        f"UUID={state['root_uuid']}  /      btrfs  subvol=@,{BTRFS_OPTIONS}      0 0",
-        f"UUID={state['root_uuid']}  /home  btrfs  subvol=@home,{BTRFS_OPTIONS}  0 0",
-    ]
+    fstab = ["# Written by the installer.", *fstab_lines(state["root_uuid"], bool(state.get("luks_uuid")))]
     if state.get("boot_uuid"):
         fstab.append(f"UUID={state['boot_uuid']}  /boot  ext4  defaults  0 2")
     if state["esp_uuid"]:
@@ -940,13 +974,17 @@ def bootloader(distributor: str = "Oboro OS", console_keymap: str = "us") -> dic
 
     uefi = req.firmware is Firmware.UEFI
     secure_boot = uefi and secure_boot_enabled()
-    # The TPM opens only a system that starts from signed unified kernel
-    # images: their command line is fixed here, the secureboot tool makes them.
-    uki = tpm and uefi
+    # An encrypted system starts from signed unified kernel images, so that
+    # nothing on the unencrypted /boot can change what starts: their command
+    # line is fixed here, the secureboot tool makes them. The TPM opens only
+    # such a system.
+    uki = bool(state.get("luks_uuid")) and uefi
+    state["uki"] = uki
     if uki:
         cmdline = TARGET / KERNEL_CMDLINE
         cmdline.parent.mkdir(parents=True, exist_ok=True)
-        cmdline.write_text(uki_cmdline(state["root_uuid"], luks_args, state.get("kernel_args", [])) + "\n")
+        cmdline.write_text(uki_cmdline(luks_args, state.get("kernel_args", [])) + "\n")
+        _keep_initramfs_for_images()
     # A fresh look at the disks: the new ESP exists only now.
     plan = plan_grub_install(
         scan(), req,
@@ -1057,13 +1095,17 @@ def verify_encryption() -> list[str]:
     menu = TARGET / "boot/grub/grub.cfg"
     menu_text = menu.read_text() if menu.exists() else ""
     tpm = bool(state.get("tpm_unlock"))
-    # With the TPM the kernel images carry the command line; the menu only
-    # starts them.
+    uki = bool(state.get("uki"))
+    # With kernel images they carry the command line; the menu only starts them.
     cmdline_file = TARGET / KERNEL_CMDLINE
     cmdline = cmdline_file.read_text() if cmdline_file.exists() else ""
-    if f"rd.luks.name={uuid}={CRYPT_NAME}" not in (cmdline if tpm else menu_text):
-        problems.append("the kernel images do not open the encrypted volume" if tpm
+    if f"rd.luks.name={uuid}={CRYPT_NAME}" not in (cmdline if uki else menu_text):
+        problems.append("the kernel images do not open the encrypted volume" if uki
                         else "the boot menu does not open the encrypted volume")
+    fstab = (TARGET / "etc/fstab").read_text() if (TARGET / "etc/fstab").exists() else ""
+    for mountpoint in ("/", "/home"):
+        if not re.search(rf"^{re.escape(CRYPT_ROOT)}\s+{re.escape(mountpoint)}\s", fstab, re.M):
+            problems.append(f"/etc/fstab does not mount {mountpoint} from the opened volume")
     initramfs = sorted((TARGET / "boot").glob("initramfs-*.img"))
     if not initramfs:
         problems.append("there is no initramfs in /boot")
@@ -1073,8 +1115,10 @@ def verify_encryption() -> list[str]:
             problems.append(f"{image.name} cannot open an encrypted volume")
         if state.get("tpm_unlock") and "libtss2-esys" not in listing:
             problems.append(f"{image.name} cannot ask the TPM")
+    if uki:
+        problems += _verify_kernel_images(menu_text, cmdline)
     if tpm:
-        problems += _verify_tpm_unlock(state, crypttab, menu_text, cmdline)
+        problems += _verify_tpm_binding(state, crypttab, menu_text, cmdline)
     return problems
 
 
@@ -1085,12 +1129,20 @@ def own_entries(menu: str) -> str:
 
 
 def _verify_tpm_unlock(state: dict, crypttab: str, menu: str, cmdline: str) -> list[str]:
+    """Everything a system the TPM opens must be."""
+    return _verify_kernel_images(menu, cmdline) + _verify_tpm_binding(state, crypttab, menu, cmdline)
+
+
+def _verify_kernel_images(menu: str, cmdline: str) -> list[str]:
+    """An encrypted system that starts from signed kernel images: their command
+    line, and a boot menu that starts nothing else."""
     problems: list[str] = []
-    for option in ("tpm2-device=auto", "tpm2-measure-pcr=yes"):
-        if option not in crypttab:
-            problems.append(f"/etc/crypttab lacks {option}")
-        if option not in cmdline:
-            problems.append(f"the kernel images' command line lacks {option}")
+    if f"root={CRYPT_ROOT}" not in cmdline.split():
+        problems.append(f"the kernel images' command line does not take the root from {CRYPT_ROOT}")
+    if re.search(r"(^|\s)root=UUID=", cmdline):
+        problems.append("the kernel images' command line finds the root by its UUID")
+    if not (TARGET / UKI_STORE).is_dir() or (TARGET / UKI_STORE).stat().st_mode & 0o077:
+        problems.append(f"/{UKI_STORE} is missing or readable by others than root")
     for option in INITRAMFS_LOCKDOWN:
         if option not in cmdline.split():
             problems.append(f"the kernel images' command line lacks {option}")
@@ -1103,6 +1155,18 @@ def _verify_tpm_unlock(state: dict, crypttab: str, menu: str, cmdline: str) -> l
         problems.append("the boot menu starts no kernel image")
     if (TARGET / "etc/grub.d/10_linux").exists():
         problems.append("GRUB's 10_linux is still there; it makes entries for bare kernels")
+    return problems
+
+
+def _verify_tpm_binding(state: dict, crypttab: str, menu: str, cmdline: str) -> list[str]:
+    """What only a system the TPM opens has: the options that ask the TPM, the
+    keys, the enrolment key, and a boot menu locked against editing."""
+    problems: list[str] = []
+    for option in ("tpm2-device=auto", "tpm2-measure-pcr=yes"):
+        if option not in crypttab:
+            problems.append(f"/etc/crypttab lacks {option}")
+        if option not in cmdline:
+            problems.append(f"the kernel images' command line lacks {option}")
     for public, private in ((PCR_PUBLIC_KEY, PCR_PRIVATE_KEY), (PCR_SYSTEM_PUBLIC_KEY, PCR_SYSTEM_PRIVATE_KEY)):
         if not (TARGET / public).is_file():
             problems.append(f"/{public} is missing")
@@ -1168,9 +1232,9 @@ def verify_boot_chain() -> list[str]:
     inside = f"/boot/efi/{boot['loader_directory']}/grubx64.efi"
     if (directory / "grubx64.efi").is_file() and not _signed(inside):
         problems.append("GRUB is not signed with this computer's key")
-    # A system the TPM opens starts from signed kernel images only: no bare
+    # An encrypted system starts from signed kernel images only: no bare
     # kernel may start, and GRUB has nothing to start one with.
-    uki = bool(state.get("tpm_unlock"))
+    uki = bool(state.get("uki"))
     if uki and (directory / "grubx64.efi").is_file() and b"Load Linux." in (directory / "grubx64.efi").read_bytes():
         problems.append("GRUB has its linux command; it could start a kernel with any initramfs")
     kernels = sorted(p.name for p in (TARGET / "boot").glob("kernel-*") if not p.name.endswith(".old"))

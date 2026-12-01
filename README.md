@@ -27,7 +27,7 @@ Early. The table says what exists and how far it has been verified.
 | Updater (`updater/`) | Works in a VM: finds and installs updates, resumes after a power cut, restore points can be started and kept. See below |
 | NVIDIA driver and media formats from the medium | Install and are checked in a VM; the driver has never driven a real card |
 | Secure Boot | Stays on: the ISO and installed systems start through shim, signed by Microsoft. In VMs with Secure Boot on and Microsoft's keys: the live system and an installation in each of the three ways start, and the firmware's keys stay unchanged. See below |
-| Encryption and the TPM | LUKS2, its password asked for by the initramfs. With Secure Boot and a TPM 2.0 the disk opens without the password, since 0.21 only for the system's own signed kernel images. 0.2 bound the key to PCR 7 alone, and an edited `/boot` got a shell on the opened disk; a VM test shows both. See below |
+| Encryption and the TPM | LUKS2, its password asked for by the initramfs. On UEFI an encrypted system starts from its own signed kernel images. With Secure Boot and a TPM 2.0 the disk opens without the password, since 0.21 only for those images. 0.2 bound the key to PCR 7 alone, and an edited `/boot` got a shell on the opened disk; 0.21 built and signed its images from what lay on the unencrypted `/boot` at the next update. VM tests show the edited `/boot` and the planted kernel failing. See below |
 
 Everything has only been run in virtual machines, never on real hardware.
 
@@ -281,6 +281,17 @@ anything else.
 - **Restore points** keep working: on an encrypted system each one keeps a
   copy of its kernel on `/boot` (with the TPM: a kernel image of its own),
   and keeping one puts that kernel back.
+- **Started from signed kernel images.** On UEFI an encrypted system starts
+  from unified kernel images (kernel, initramfs and command line in one file,
+  signed with the computer's key; see below), with the password as with the
+  TPM. Someone who changes the initramfs on the unencrypted `/boot` to catch
+  the password as it is typed gets an image that shim refuses. On a computer
+  started with legacy BIOS there is no Secure Boot, and `/boot` is not
+  protected: whoever has the switched-off computer can change what it starts.
+- **The root is the opened volume.** The command line and `/etc/fstab` name
+  `/dev/mapper/oboro-root`, not the UUID of the file system inside it. That
+  UUID can be read on `/boot`; up to 0.21 a stick with a file system of that
+  UUID could be taken for the root once the volume was open.
 - **Opened by the TPM, if wanted.** On a computer with a TPM 2.0 and Secure
   Boot on, the encryption page offers a third way beside none and the
   password, "Open with this computer's TPM": the system starts without the
@@ -328,7 +339,14 @@ anything else.
   - **How.** The installer writes the command line (`/etc/kernel/cmdline`) and
     has [`secureboot install --uki`](build/rootfs-overlay/usr/libexec/distro/secureboot)
     make the images, under `/boot/oboro-uki`; a `kernel-install` plugin and
-    the updater make them anew for every kernel or initramfs. It adds a
+    the updater make them anew for every kernel or initramfs. An image is
+    made only from what is inside the encrypted system: the kernel its
+    package installed (`/lib/modules/VERSION/vmlinuz`) and an initramfs kept
+    in `/var/lib/oboro-uki` (readable by root only), which `kernel-install`
+    hands over as dracut makes it, or which dracut makes there. Never from
+    `/boot`: up to 0.21 the images were made from the kernel and initramfs
+    there, so that a kernel put on `/boot` by someone else was signed, with
+    the signature the TPM gives the key for, at the next update. It adds a
     second, random key to the volume and keeps it inside the encrypted
     system, readable by root only (`/etc/oboro/luks/tpm-enrol.key`). The first
     start asks for the password once; then `oboro-tpm-seal.service` binds the
@@ -345,13 +363,29 @@ anything else.
   - **Restore points** get an image of their own, made for their subvolume
     when they are taken; keeping one unpacks its kernel and initramfs again
     and has the system's images made anew.
+  - **The firmware's revocation list.** dbx only ever grows. When it has
+    lost entries since the last binding, someone may have put an older one
+    there so that a revoked boot loader starts again: `oboro-tpm-seal` then
+    does not bind the disk to that state, the password stays needed, and the
+    journal says so. After a firmware update that did it on purpose,
+    `/usr/libexec/distro/tpm-seal --accept-firmware-change` binds it.
   - **What it means.** Whoever has the computer gets as far as the login
-    screen, so the account's password matters; the switch says so. Not offered
+    screen, so the account's password matters: with the TPM the installer
+    wants at least 8 characters for it, and three wrong passwords lock the
+    account for ten minutes. That count is kept on the disk
+    (`/var/lib/faillock`), so a restart does not clear it. Not offered
     without Secure Boot, and not for an external disk. Not covered: whoever
     becomes root on the running system can read the computer's signing keys
     and the enrolment key, and so open the disk later; attacks on the
     hardware itself (the TPM's bus, the memory, the firmware); a TPM PIN is not
-    offered yet.
+    offered yet. Every image ever signed keeps its PCR 11 signature: someone
+    who copied an older one from `/boot` can start it later, with the kernel
+    of that time and its flaws (a binding that can be revoked, with
+    `systemd-pcrlock`, is not done yet).
+  - **Installed with 0.21 or earlier?** The tools that make the images are
+    part of the installed system, not of a package, so updates do not bring
+    these changes. An installation that the TPM opens should be made anew
+    with 0.22.
 
 ### Secure Boot
 
