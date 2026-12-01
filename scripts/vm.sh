@@ -53,6 +53,10 @@ vm_args() {
         -serial "file:$work/serial.log"
         -qmp "unix:$work/qmp.sock,server=on,wait=off"
     )
+    # The number the firmware gives the mainboard (DMI). QEMU's own is all
+    # zeros, which is no number; a test that needs to tell one computer from
+    # another sets one.
+    [ -z "${VM_UUID:-}" ] || VM_ARGS+=(-uuid "$VM_UUID")
     if [ -w /dev/kvm ]; then
         VM_ARGS+=(-accel kvm -cpu host)
     else

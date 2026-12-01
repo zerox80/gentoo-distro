@@ -149,6 +149,25 @@ def test_a_key_someone_enrolled_in_shims_list_is_never_bound():
     assert any("not this computer's" in n for n in never)
 
 
+def test_the_other_key_in_shims_list_is_named_as_mokutil_names_it():
+    firmware, userspace, mok = real()
+    # The real key, as another computer's shim would see it: not its own.
+    another = a_cert(b"not the key in the log")
+    _, never = pcr7.examine(firmware, userspace, bytes.fromhex(REAL_PCR7), another)
+    said = next(n for n in never if "not this computer's" in n)
+    fingerprint = hashlib.sha1(mok).hexdigest()
+    assert ":".join(fingerprint[i:i + 2] for i in range(0, 40, 2)) in said
+    # Its subject's name, read out of the certificate.
+    name = mok[mok.index(b"\x06\x03\x55\x04\x03") + 5:]
+    assert f'"{name[2:2 + name[1]].decode()}"' in said
+    # One file's hash enrolled in MokManager ("Enroll hash from disk") is no certificate.
+    digest = hashlib.sha256(b"a boot loader").digest()
+    changed = insert_after_last_authority(firmware, var_event(pcr7.EV_EFI_VARIABLE_AUTHORITY, SHIM_GUID,
+                                                              "MokListRT", SHIM_GUID + digest))
+    _, never, _ = judged(changed, userspace, mok)
+    assert any("not this computer's" in n and digest.hex() in n for n in never)
+
+
 def test_secure_boot_off_in_the_log_is_never_bound():
     firmware, userspace, mok = real()
     changed = [var_event(e["type"], GLOBAL_GUID, "SecureBoot", b"\x00")
@@ -277,18 +296,28 @@ def test_a_first_binding_takes_no_firmware_key_but_microsofts_unasked(tmp_path, 
     assert pcr7.changes({}, real_now) == []
 
 
-def test_another_computer_has_keys_of_its_own_but_shims_levels_still_count():
+def test_another_computer_has_keys_lists_and_levels_of_its_own():
     firmware, userspace, mok = real()
     before, _ = pcr7.examine(firmware, userspace, bytes.fromhex(REAL_PCR7), mok)
-    # An external disk opened with the password on another computer.
+    # An external disk opened with the password on another computer: another
+    # maker's keys, and a firmware that never got the newer revocations.
     other = replace_variable(firmware, "PK", signature_list([a_cert(b"another maker's PK")]))
     other = replace_variable(other, "db", value_of(firmware, "db")[:0] + signature_list([a_cert(b"its db")]), DB_GUID)
+    other = replace_variable(other, "dbx", signature_list([a_cert(b"the one thing it revokes")]), DB_GUID)
     now, never = pcr7.examine(other, userspace, pcr7_of(other, userspace), mok)
     assert never == []
-    assert pcr7.changes(before, now, same_computer=False) == []
-    assert pcr7.changes(before, now) != []                  # on this computer, that would be a change
-    lower = {**now, "sbat": {**now["sbat"], "shim": 1}}
-    assert any("revocation level" in f for f in pcr7.changes(before, lower, same_computer=False))
+    assert before["dbx"] and not set(before["dbx"]) & set(now["dbx"])
+    lower = {**now, "sbat": {**now["sbat"], "shim": 1}}     # nor a newer shim's levels
+    assert pcr7.changes(before, lower, same_computer=False) == []
+    # On the computer of the last binding, each of these is a change.
+    found = pcr7.changes(before, lower)
+    for words in ("platform key", "db has lost", "(dbx) has lost", "revocation level for shim"):
+        assert any(words in f for f in found), words
+    # What may never be bound is refused there as anywhere.
+    changed = insert_after_last_authority(other, var_event(pcr7.EV_EFI_VARIABLE_AUTHORITY, DB_GUID, "db",
+                                                           MICROSOFT + a_cert(b"a key of the maker's")))
+    now, never = pcr7.examine(changed, userspace, pcr7_of(changed, userspace), mok)
+    assert never == [] and any("other than Microsoft's" in f for f in pcr7.changes(before, now, same_computer=False))
 
 
 def test_the_command_line_tool_accepts_changes_only_when_told(tmp_path, capsys):

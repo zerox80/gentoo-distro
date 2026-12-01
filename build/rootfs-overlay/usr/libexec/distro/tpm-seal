@@ -58,6 +58,13 @@
 # That also accepts other changes of the firmware's keys since the last
 # binding (a new platform key, a db that lost entries), never a state in which
 # shim does not check signatures or another key let something start.
+#
+# All of that compares a computer with itself. An external disk that was bound
+# on one computer and is opened with the password on another is bound there
+# anew, and the other computer's lists are its own: a shorter dbx there (a
+# firmware that never got the updates) has lost nothing. Which computer this
+# is: its TPM, and its mainboard as the firmware names it, so that clearing
+# the TPM does not make a computer another one.
 set -euo pipefail
 
 accept_firmware=no
@@ -74,13 +81,16 @@ dbx_record=/etc/oboro/luks/tpm-dbx
 dbx_var=/sys/firmware/efi/efivars/dbx-d719b2cb-3d3a-4596-a3bc-dad00e67656f
 pcr_pub=/etc/oboro/secureboot/tpm2-pcr-public.pem
 cer=/etc/oboro/secureboot/MOK.cer
-# What PCR 7 was made of at the last binding (tpm-pcr7), and which TPM that
-# was: systemd keeps the public half of the TPM's storage key in /run. An
-# external disk is bound anew on every computer it is opened on with the
-# password, and another computer's firmware keys are no change of this one's.
+# What PCR 7 was made of at the last binding (tpm-pcr7), and which computer
+# that was: its TPM (systemd keeps the public half of the TPM's storage key in
+# /run) and its mainboard (what the firmware calls it, in DMI). An external
+# disk is bound anew on every computer it is opened on with the password, and
+# another computer's firmware keys and lists are no change of this one's.
 pcr7_record=/etc/oboro/luks/tpm-pcr7.json
 srk=/run/systemd/tpm2-srk-public-key.pem
 srk_record=/etc/oboro/luks/tpm-srk
+dmi=/sys/class/dmi/id
+board_record=/etc/oboro/luks/tpm-board
 checker=/usr/libexec/distro/tpm-pcr7
 pcrs=/sys/class/tpm/tpm0/pcr-sha256
 # Set by systemd-stub when it measured the image it started.
@@ -174,8 +184,10 @@ print("\n".join(sorted(seen)))
 PY
 }
 
-# The entries the last binding saw that dbx no longer has.
+# The entries the last binding saw that dbx no longer has. Another computer's
+# list is another list, not this one with entries lost.
 dbx_lost() {
+    [ "$other_computer" = no ] || return 0
     [ -s "$dbx_record" ] || return 0
     LC_ALL=C comm -23 "$dbx_record" <(echo "$dbx_now") | grep -v '^$' || true
 }
@@ -204,9 +216,24 @@ dbx_now=$(dbx_entries) || { echo "the firmware's dbx cannot be read: not binding
 
 tpm_id=""
 [ ! -s "$srk" ] || tpm_id=$(sha256sum < "$srk" | cut -d' ' -f1)
+# The mainboard, where the firmware gives it a number of its own (some give
+# every board the same, or none).
+board_id="" board_uuid=""
+[ ! -r "$dmi/product_uuid" ] || board_uuid=$(tr -d '[:space:]' < "$dmi/product_uuid" | tr 'A-F' 'a-f')
+case "$board_uuid" in
+    ""|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff) ;;
+    03000200-0400-0500-0006-000700080009) ;;
+    *) board_id=$(cat "$dmi/sys_vendor" "$dmi/product_name" "$dmi/product_uuid" 2>/dev/null | sha256sum | cut -d' ' -f1) ;;
+esac
+# Another TPM than the one of the last binding: another computer, unless the
+# mainboard is the same one (its TPM was cleared, or the firmware's replaced
+# by a chip's). Without a record of the TPM there is nothing to tell by.
 other_computer=no
 if [ -n "$tpm_id" ] && [ -s "$srk_record" ] && [ "$(cat "$srk_record")" != "$tpm_id" ]; then
     other_computer=yes
+    if [ -n "$board_id" ] && [ -s "$board_record" ] && [ "$(cat "$board_record")" = "$board_id" ]; then
+        other_computer=no
+    fi
 fi
 
 # The record of what PCR 7 is made of now, and whether it may be bound
@@ -218,9 +245,17 @@ pcr7_check() { # [--accept-changes]
     [ "$other_computer" = no ] || args+=(--other-computer)
     profile=$("$checker" "${args[@]}" "$@") && return 0 || return $?
 }
+keep_board() {
+    if [ -n "$board_id" ]; then
+        (umask 077 && echo "$board_id" > "$board_record.new" && mv -f "$board_record.new" "$board_record")
+    else
+        rm -f "$board_record"
+    fi
+}
 keep_profile() {
     (umask 077 && echo "$profile" > "$pcr7_record.new" && mv -f "$pcr7_record.new" "$pcr7_record")
     [ -z "$tpm_id" ] || (umask 077 && echo "$tpm_id" > "$srk_record.new" && mv -f "$srk_record.new" "$srk_record")
+    keep_board
 }
 
 if [ "$state" = current ] && [ "$have" = "$want" ]; then
@@ -228,6 +263,11 @@ if [ "$state" = current ] && [ "$have" = "$want" ]; then
     [ -n "$(dbx_lost)" ] || keep_dbx
     # A binding made before PCR 7 was recorded: recorded now, if it passes.
     if [ ! -s "$pcr7_record" ] && pcr7_check; then keep_profile; fi
+    # One made before the mainboard was recorded (0.8): the TPM it was made
+    # with is in this one.
+    if [ ! -s "$board_record" ] && [ -n "$tpm_id" ] && [ "$(cat "$srk_record" 2>/dev/null)" = "$tpm_id" ]; then
+        keep_board
+    fi
     if journalctl -b -o cat --no-pager -u 'systemd-cryptsetup@*' 2>/dev/null |
             grep -q 'falling back to traditional unlocking'; then
         echo "WARNING: the TPM did not give out the key at this start although nothing it checks has changed; the password was needed" >&2
@@ -240,7 +280,12 @@ case "$state:$have" in
     none:*) reason="first binding" ;;
     old:*) reason="replacing a binding that did not protect the disk" ;;
     *:policy=2\ pcr7=$p7\ *) reason="the binding was incomplete" ;;
-    *) reason="the firmware's Secure Boot state changed (PCR 7), so the password was needed at this start" ;;
+    *)
+        if [ "$other_computer" = yes ]; then
+            reason="this is another computer than the one it was bound to last"
+        else
+            reason="the firmware's Secure Boot state changed (PCR 7), so the password was needed at this start"
+        fi ;;
 esac
 
 lost=$(dbx_lost)
