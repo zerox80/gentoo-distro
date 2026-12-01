@@ -430,7 +430,10 @@ anything else.
     there so that a revoked boot loader starts again: `oboro-tpm-seal` then
     does not bind the disk to that state, the password stays needed, and the
     journal says so. After a firmware update that did it on purpose,
-    `/usr/libexec/distro/tpm-seal --accept-firmware-change` binds it.
+    `/usr/libexec/distro/tpm-seal --accept-firmware-change` binds it. The
+    list is compared with the same computer's only (see below): up to 0.8 an
+    external disk bound on one computer was refused on every other one whose
+    firmware knew fewer revocations.
   - **What made PCR 7** is read before the disk is bound to it (since 0.6,
     [`tpm-pcr7`](build/rootfs-overlay/usr/libexec/distro/tpm-pcr7)). Up to
     0.5 any new PCR 7 was bound after a start that needed the password, and
@@ -456,13 +459,19 @@ anything else.
       new event in PCR 7. These need `tpm-seal --accept-firmware-change`.
     Then the password stays needed, and the journal says why. Firmware
     updates that only add (to db, dbx, KEK, SbatLevel) bind by themselves.
-    The TPM a binding was made with is recorded too (`/etc/oboro/luks/tpm-srk`,
-    from systemd's `/run/systemd/tpm2-srk-public-key.pem`): an external disk
-    opened with the password on another computer is bound there anew, and
-    that computer's firmware keys are its own, not a change. There, as at a
-    first binding, only Microsoft's third-party CAs may have let something
-    start unless that is accepted, and shim's revocation levels and dbx
-    must not be lower than they were.
+    The computer a binding was made on is recorded too: its TPM
+    (`/etc/oboro/luks/tpm-srk`, from systemd's
+    `/run/systemd/tpm2-srk-public-key.pem`) and, since 0.8.1, its mainboard
+    as the firmware names it (`/etc/oboro/luks/tpm-board`, from DMI). An
+    external disk opened with the password on another computer is bound
+    there anew, and that computer's firmware keys, its dbx and shim's
+    revocation levels are its own, not a change: there is nothing of that
+    computer's to compare them with. There, as at a first binding, only
+    Microsoft's third-party CAs may have let something start unless that is
+    accepted, and what is never bound is not bound there either. Another TPM
+    on the same mainboard (a cleared one) is the same computer, and is
+    compared. A disk carried between two computers asks for the password
+    once at every change: it is bound to one TPM at a time.
   - **What it means.** Whoever has the computer gets as far as the login
     screen, so the account's password matters: with the TPM the installer
     wants at least 8 characters for it, and three wrong passwords lock the

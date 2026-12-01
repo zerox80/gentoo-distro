@@ -337,6 +337,11 @@ echo ">>> [$scenario] booting the installed system"
 # installed it, Windows disk beside it: the key waits there with the code.
 [ "$scenario" != isolated ] || rm -f "$work/OVMF_VARS.fd"
 target_boot=1
+# With the TPM the computer has a mainboard number from here on: tpm-seal tells
+# one computer from another by its TPM and by that number (see 3g).
+first_computer=6f626f72-6f20-4000-8000-000000000001
+other_computer=6f626f72-6f20-4000-8000-000000000002
+[ -z "$tpm" ] || VM_UUID=$first_computer
 vm_args "$work" "$firmware"
 VM_ARGS+=(-name "${DISTRO_ID}-installed-$scenario")
 [ "$scenario" = isolated ] || add_windows
@@ -574,6 +579,76 @@ with open(sys.argv[1], "rb") as image:
         mdeltree -i "$work/$disk@@$esp" ::/loader/credentials
         mdel -i "$work/$disk@@$esp" ::/EFI/oboro/copy.efi
     fi
+
+    # --- 3g to 3j. the firmware's list of revoked boot loaders, here and elsewhere ---
+    # dbx only ever grows. The disk is bound to this computer with the list as
+    # it is; a copy of the firmware's variables in which the list has lost
+    # most of its entries stands for two things:
+    #   - this computer, after someone put an old list back so that a revoked
+    #     boot loader starts again. They may clear the TPM as well: the
+    #     mainboard is still the one of the last binding. The password is
+    #     given, and tpm-seal must refuse to bind the disk to that state.
+    #   - another computer, whose firmware never got the newer revocations
+    #     (an external disk carried from one laptop to another). Its list has
+    #     lost nothing: the password is given once, the disk is bound there,
+    #     the next start needs no password. Back on the first computer the
+    #     same again.
+    start_installed() { # <name> <distro.tpm> <directory of the TPM> <distro.secureboot> [password]
+        vm_args "$work" "$firmware"
+        VM_ARGS+=(-name "${DISTRO_ID}-installed-$1-$scenario")
+        [ "$scenario" = isolated ] || add_windows
+        case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
+        vm_credential distro.selftest tester
+        vm_credential distro.greeter 1
+        vm_credential distro.expect "$system"
+        [ -z "${5:-}" ] || vm_credential cryptsetup.passphrase "$5"
+        vm_credential distro.encrypted "${keymap:-us}"
+        vm_credential distro.secureboot "$4"
+        vm_credential distro.tpm "$2"
+        if [ "$dev" = 1 ]; then vm_overlay "$work"; fi
+        vm_tpm "$3"
+        vm_start "$work"
+        vm_wait "$work" 600 DISTRO-SELFTEST
+        [ "$VM_RESULT" != pass ] || sleep 12
+        vm_screenshot "$work" "installed-$1"
+        vm_report "$work" DISTRO-SELFTEST | sed 's/^/    /'
+        vm_stop
+        cp "$work/serial.log" "$work/serial-installed-$1.log"
+    }
+    echo ">>> [$scenario] the list of revoked boot loaders has lost entries, the TPM is cleared: starting with the password"
+    scripts/vm-dbx.py "$work/OVMF_VARS.fd" "$work/OVMF_VARS.short-dbx.fd" "$VM_OVMF_FORMAT" 40 | sed 's/^/    /'
+    [ -s "$work/OVMF_VARS.short-dbx.fd" ] || { echo "    no variables with a shorter list"; exit 1; }
+    mv "$work/OVMF_VARS.fd" "$work/OVMF_VARS.first.fd"
+    cp "$work/OVMF_VARS.short-dbx.fd" "$work/OVMF_VARS.fd"
+    rm -rf "$work/tpm-cleared" "$work/other-computer"
+    start_installed dbx-lost "refused:(dbx) has lost" "$work/tpm-cleared" on "$passphrase"
+    echo "    list with entries lost on this computer: $VM_RESULT after ${VM_ELAPSED}s"
+    [ "$VM_RESULT" = pass ] ||
+        { echo "    (tpm-seal must not bind the disk to a list that lost entries on the computer it was bound on)"; exit 1; }
+
+    echo ">>> [$scenario] the disk on another computer, whose list is the shorter one: starting with the password"
+    VM_UUID=$other_computer
+    start_installed other-computer bound "$work/other-computer" on "$passphrase"
+    grep -a -q 'INFO tpm-seal: bound .* (this is another computer' "$work/serial.log" ||
+        { echo "    tpm-seal did not say it bound the disk on another computer"; VM_RESULT=fail; }
+    echo "    bound on the other computer: $VM_RESULT after ${VM_ELAPSED}s"
+    [ "$VM_RESULT" = pass ] ||
+        { echo "    (another computer's shorter list is not this one's with entries lost)"; exit 1; }
+
+    echo ">>> [$scenario] starting again on the other computer without the password"
+    start_installed other-computer-tpm opened "$work/other-computer" on
+    echo "    opened by the other computer's TPM: $VM_RESULT after ${VM_ELAPSED}s"
+    [ "$VM_RESULT" = pass ] ||
+        { echo "    (a start that waits at the password prompt means the TPM did not give out the key)"; exit 1; }
+
+    echo ">>> [$scenario] back on the first computer: starting with the password"
+    VM_UUID=$first_computer
+    mv -f "$work/OVMF_VARS.first.fd" "$work/OVMF_VARS.fd"
+    start_installed first-computer-again bound "$work" "${firmware_keys:-on}" "$passphrase"
+    grep -a -q 'INFO tpm-seal: bound .* (this is another computer' "$work/serial.log" ||
+        { echo "    tpm-seal did not say it bound the disk on another computer"; VM_RESULT=fail; }
+    echo "    bound on the first computer again: $VM_RESULT after ${VM_ELAPSED}s"
+    [ "$VM_RESULT" = pass ] || exit 1
 fi
 
 # --- 4. the Windows disk after running next to it ---------------------------

@@ -19,15 +19,19 @@ that they add up to PCR 7 as the TPM has it. Then:
   - keys of the firmware's (db) let only what they let start before, or
     Microsoft's third-party CAs (2011 and 2023) start, which sign shim.
 
-Compared with the record of the last binding (--record):
+Compared with the record of the last binding (--record), on the computer
+that binding was made on:
 
+  - the platform key (PK) is the same, KEK, db and dbx have lost nothing, and
+    nothing else measured into PCR 7 is new;
   - shim's revocation levels (SbatLevel) have not gone down;
   - no key of the firmware lets something start that did not before, other
-    than Microsoft's third-party CAs (at a first binding: none but those);
-  - on the same computer (--other-computer not given): the platform key (PK)
-    is the same, KEK, db and dbx have lost nothing, and nothing else measured
-    into PCR 7 is new. Another computer (an external disk, a TPM of its own)
-    has keys of its own, and its first binding is not compared with them.
+    than Microsoft's third-party CAs.
+
+Another computer (--other-computer: an external disk, opened there with the
+password) has keys, lists and levels of its own; what the last one had is no
+measure for it. There, as at a first binding, no key of the firmware but
+Microsoft's third-party CAs may have let something start.
 
 The first group is never accepted. The second may be, after a firmware update
 that did this on purpose: --accept-changes (tpm-seal --accept-firmware-change).
@@ -174,6 +178,24 @@ def certificate(value: bytes) -> bytes | None:
     return None
 
 
+def described(cert: bytes | None, content: bytes) -> str:
+    """A key of shim's list, for the journal: a certificate by the names in it
+    and its SHA-1 fingerprint, as "mokutil --list-enrolled" prints it; anything
+    else (the hash of one file) by its bytes."""
+    if cert is None:
+        return f"not a certificate but a hash, {content[16:].hex() or content.hex()}"
+    names, pos = [], 0
+    while (pos := cert.find(b"\x06\x03\x55\x04\x03", pos)) >= 0:  # commonName
+        pos += 5
+        if pos + 2 <= len(cert) and cert[pos] in (0x0C, 0x13, 0x16) and cert[pos + 1] < 0x80:
+            name = cert[pos + 2:pos + 2 + cert[pos + 1]].decode("utf-8", errors="replace")
+            if name.isprintable() and name not in names:
+                names.append(name)
+    fingerprint = hashlib.sha1(cert).hexdigest()
+    fingerprint = ":".join(fingerprint[i:i + 2] for i in range(0, len(fingerprint), 2))
+    return (" / ".join(f'"{n}"' for n in names) + ", " if names else "") + f"SHA1 fingerprint {fingerprint}"
+
+
 def sbat_levels(value: bytes) -> dict[str, int]:
     """shim's SbatLevel: "sbat,1,2024040900" then "component,generation"."""
     levels = {}
@@ -243,7 +265,8 @@ def examine(firmware: list[dict], userspace: list[dict], pcr7: bytes, mok: bytes
             elif cert is not None and cert == mok:
                 own = True
             elif name in SHIM_LIST:
-                never.append("a key in shim's list that is not this computer's let something start")
+                never.append("a key in shim's list that is not this computer's let something start: "
+                             + described(cert, content))
             elif name == "Shim":
                 never.append("a key built into shim (the distribution's that built it) let something start: "
                              "that distribution's boot loaders and kernels start with this PCR 7 too")
@@ -269,10 +292,9 @@ def examine(firmware: list[dict], userspace: list[dict], pcr7: bytes, mok: bytes
 def changes(before: dict, now: dict, same_computer: bool = True) -> list[str]:
     """What changed since the last binding that a firmware update may do on
     purpose, and someone with the computer just as well. Without a record
-    (a first binding), or on another computer, the firmware's keys are not
-    compared, but only Microsoft's third-party CAs may have let something
-    start, and shim's revocation levels (which shim itself raises) may not be
-    lower than they were."""
+    (a first binding), or on another computer, there is nothing to compare
+    with: that computer's keys, lists and levels are its own. Only
+    Microsoft's third-party CAs may have let something start there."""
     found = []
     compare = bool(before) and same_computer
     if compare:
@@ -285,9 +307,9 @@ def changes(before: dict, now: dict, same_computer: bool = True) -> list[str]:
         other = set(now.get("other", [])) - set(before.get("other", []))
         if other:
             found.append(f"{len(other)} other measurement(s) in PCR 7 are new")
-    for component, level in (before.get("sbat") or {}).items():
-        if now.get("sbat", {}).get(component, -1) < level:
-            found.append(f"shim's revocation level for {component} went down")
+        for component, level in (before.get("sbat") or {}).items():
+            if now.get("sbat", {}).get(component, -1) < level:
+                found.append(f"shim's revocation level for {component} went down")
     known = MICROSOFT_THIRD_PARTY | (set(before.get("authorities", [])) if compare else set())
     new = set(now.get("authorities", [])) - known
     if new and compare:
@@ -302,7 +324,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mok", required=True, type=Path, help="this computer's key (DER)")
     parser.add_argument("--record", type=Path, help="the record of the last binding")
     parser.add_argument("--other-computer", action="store_true",
-                        help="the last binding was made with another TPM")
+                        help="the last binding was made on another computer")
     parser.add_argument("--accept-changes", action="store_true")
     parser.add_argument("--log", type=Path, default=EVENT_LOG)
     parser.add_argument("--systemd-log", type=Path, default=SYSTEMD_LOG)
