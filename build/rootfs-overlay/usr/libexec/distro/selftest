@@ -671,4 +671,13 @@ if [ -n "$bootnext" ]; then
     fi
 fi
 
+# The harness switches the VM off without shutting it down, and may then edit
+# /boot offline (scripts/tamper-boot-menu.py): what this start wrote there
+# must be in the file system itself, not only in its journal, or the next
+# start replays the journal over that edit.
+sync
+if mountpoint -q /boot; then
+    fsfreeze --freeze /boot 2>/dev/null && fsfreeze --unfreeze /boot
+fi
+
 finish
