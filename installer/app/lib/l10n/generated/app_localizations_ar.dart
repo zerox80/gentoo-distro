@@ -984,6 +984,16 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String secureBootElsewhere(String file) {
+    return 'على أي حاسوب آخر يعمل فيه الإقلاع الآمن، يطلب هذا القرص عند أول تشغيل له مرة واحدة تسجيل مفتاحه: بعد «Verification failed» اضغط Enter، واختر «Enroll key from disk» والملف $file في أعلى القرص.';
+  }
+
+  @override
+  String secureBootVolume(String volume) {
+    return 'في قائمة MokManager هو الإدخال المسمّى $volume.';
+  }
+
+  @override
   String secureBootOff(String distro, String file) {
     return 'الإقلاع الآمن معطّل على هذا الحاسوب، ويعمل $distro بدونه. إن فعّلته يومًا، يظهر عند التشغيل التالي مرة واحدة «Verification failed»: اضغط Enter، واختر «Enroll key from disk» والملف $file، ثم «Continue» و«Yes».';
   }

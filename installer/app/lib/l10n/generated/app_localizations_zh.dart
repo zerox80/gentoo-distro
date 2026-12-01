@@ -933,6 +933,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String secureBootElsewhere(String file) {
+    return '在其他任何开启安全启动的电脑上，此磁盘首次启动时会请求一次登记其密钥：出现“Verification failed”后按回车键，选择“Enroll key from disk”以及磁盘最上层的文件 $file。';
+  }
+
+  @override
+  String secureBootVolume(String volume) {
+    return '在 MokManager 的列表中，它是名为 $volume 的条目。';
+  }
+
+  @override
   String secureBootOff(String distro, String file) {
     return '此电脑的安全启动已关闭，$distro 不需要它也能启动。若以后开启，下次启动时会出现一次“Verification failed”：按回车键，选择“Enroll key from disk”和文件 $file，然后选择“Continue”和“Yes”。';
   }
@@ -1930,6 +1940,16 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   @override
   String secureBootIsolated(String file) {
     return '在開啟安全開機的電腦上，此磁碟首次開機時會要求一次登錄其金鑰：出現「Verification failed」後按 Enter 鍵，選擇「Enroll key from disk」以及磁碟最上層的檔案 $file。';
+  }
+
+  @override
+  String secureBootElsewhere(String file) {
+    return '在其他任何開啟安全開機的電腦上，此磁碟首次開機時會要求一次登錄其金鑰：出現「Verification failed」後按 Enter 鍵，選擇「Enroll key from disk」以及磁碟最上層的檔案 $file。';
+  }
+
+  @override
+  String secureBootVolume(String volume) {
+    return '在 MokManager 的清單中，它是名為 $volume 的項目。';
   }
 
   @override

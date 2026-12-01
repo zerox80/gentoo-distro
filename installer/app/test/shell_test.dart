@@ -371,7 +371,9 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     await tester.pump();
     expect(state.phase, Phase.finished);
-    expect(find.byKey(const ValueKey('secure-boot-code')), findsNothing);
+    // This computer was asked for the key, as for an internal disk...
+    expect(find.byKey(const ValueKey('secure-boot-code')), findsOneWidget);
+    // ...and any other one enrols it from the disk.
     expect(find.textContaining('Enroll key from disk'), findsOneWidget);
     expect(find.textContaining('ENROLL_THIS_KEY_IN_MOKMANAGER.cer'), findsOneWidget);
     await unmount(tester);
@@ -513,6 +515,33 @@ void main() {
     expect(state.step, WizardStep.encryption);
     expect(find.byKey(const ValueKey('encryption-tpm')), findsOneWidget);
     expect(find.textContaining('one computer at a time'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('an external disk with Secure Boot on: the code for this computer, the disk name for others',
+      (tester) async {
+    final (state, _, clock, _) =
+        await pumpApp(tester, size: const ui.Size(1280, 1000), scanFile: 'scan_external.json');
+    await tester.runAsync(() => toSummary(state, clock, disk: '/dev/sda', choice: 'free-space'));
+    await tester.runAsync(() async {
+      for (final c in state.confirmations) {
+        state.setTicked(c.key, true);
+      }
+      await settle();
+    });
+    await tester.pump();
+    clock.pass();
+    await tester.tap(find.byKey(const ValueKey('next')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+    expect(state.phase, Phase.finished);
+    // As for an internal disk: MokManager asks with the code, nothing to find.
+    expect(find.byKey(const ValueKey('secure-boot-steps')), findsOneWidget);
+    expect(find.text('Choose “Enroll MOK”, then “Continue” and “Yes”.'), findsOneWidget);
+    expect(find.text('4821'), findsOneWidget);
+    // Other computers enrol it from the disk, which MokManager lists by its own name.
+    expect(find.textContaining('On any other computer with Secure Boot'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'the one called \W*OBORO_EXT')), findsOneWidget);
     await unmount(tester);
   });
 

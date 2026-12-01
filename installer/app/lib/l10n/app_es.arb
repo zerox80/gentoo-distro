@@ -265,6 +265,8 @@
   "secureBootStepFromDisk": "Elige «Enroll key from disk», luego el disco y el archivo {file}.",
   "secureBootStepConfirm": "Elige «Continue» y «Yes», y después «Reboot».",
   "secureBootIsolated": "En un ordenador con Secure Boot, este disco pide una vez, en su primer arranque, registrar su clave: tras «Verification failed», pulsa Intro, elige «Enroll key from disk» y el archivo {file} en la raíz del disco.",
+  "secureBootElsewhere": "En cualquier otro ordenador con Secure Boot, este disco pide una vez, en su primer arranque, registrar su clave: tras «Verification failed», pulsa Intro, elige «Enroll key from disk» y el archivo {file} en la raíz del disco.",
+  "secureBootVolume": "En la lista de MokManager es la entrada llamada {volume}.",
   "secureBootOff": "Secure Boot está desactivado en este ordenador y {distro} arranca sin él. Si algún día lo activas, el siguiente arranque mostrará una vez «Verification failed»: pulsa Intro, elige «Enroll key from disk» y el archivo {file}, y después «Continue» y «Yes».",
   "shutDownNow": "Apagar ahora",
   "keepExploring": "Seguir explorando",

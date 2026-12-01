@@ -265,6 +265,8 @@
   "secureBootStepFromDisk": "选择“Enroll key from disk”，再选择磁盘和文件 {file}。",
   "secureBootStepConfirm": "选择“Continue”和“Yes”，然后选择“Reboot”。",
   "secureBootIsolated": "在开启安全启动的电脑上，此磁盘首次启动时会请求一次登记其密钥：出现“Verification failed”后按回车键，选择“Enroll key from disk”以及磁盘最上层的文件 {file}。",
+  "secureBootElsewhere": "在其他任何开启安全启动的电脑上，此磁盘首次启动时会请求一次登记其密钥：出现“Verification failed”后按回车键，选择“Enroll key from disk”以及磁盘最上层的文件 {file}。",
+  "secureBootVolume": "在 MokManager 的列表中，它是名为 {volume} 的条目。",
   "secureBootOff": "此电脑的安全启动已关闭，{distro} 不需要它也能启动。若以后开启，下次启动时会出现一次“Verification failed”：按回车键，选择“Enroll key from disk”和文件 {file}，然后选择“Continue”和“Yes”。",
   "shutDownNow": "立即关机",
   "keepExploring": "继续体验",

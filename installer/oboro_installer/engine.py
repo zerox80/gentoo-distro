@@ -107,6 +107,9 @@ EFI_GLOBAL_VARIABLE = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
 SECUREBOOT_KEYS = Path("etc/oboro/secureboot")
 # What the key is called on the ESP, for MokManager's "Enroll key from disk".
 ENROL_FILE = "ENROLL_THIS_KEY_IN_MOKMANAGER.cer"
+# The labels of the ESPs the installer makes, which MokManager lists them by.
+ESP_LABEL = "OBORO_EFI"
+ESP_LABEL_EXTERNAL = "OBORO_EXT"
 # MokManager asks for a password before it enrols a key. The installer makes
 # a one-time code and shows it: digits only, because MokManager reads the
 # keyboard through the firmware, which knows nothing but the US layout, and
@@ -297,20 +300,34 @@ def new_enrol_code() -> str:
     return "".join(secrets.choice("0123456789") for _ in range(ENROL_CODE_DIGITS))
 
 
-def _enrol_key(cert: Path) -> str:
+def _enrol_key(cert: Path, efivars_locked: bool = False) -> str:
     """Ask shim to enrol this computer's key at the next start (MokManager
     shows the request and wants the code). Returns the code; it is in no file
-    and no log, and only its hash ever reaches the firmware."""
+    and no log, and only its hash ever reaches the firmware.
+
+    ``efivars_locked``: an external disk's installation keeps the firmware's
+    variables read-only. They are writable for this one call only: shim's
+    request is all it writes, and finish() checks afterwards that the boot
+    entries are what they were."""
     code = new_enrol_code()
     hash_file = STATE_DIR / "mok-password"
     hash_file.touch(mode=0o600)
     # SHA-512 crypt: MokManager does not know yescrypt.
     hash_file.write_text(hash_password(code, prefix=b"$6$") + "\n")
     try:
+        if efivars_locked:
+            run(["mount", "-o", "remount,rw", EFIVARS])
         run(["mokutil", "--import", cert, "--hash-file", hash_file])
     finally:
         hash_file.unlink(missing_ok=True)
+        if efivars_locked:
+            run(["mount", "-o", "remount,ro", EFIVARS], check=False)
     return code
+
+
+def _fs_label(device: str) -> str:
+    """A file system's label, as firmware menus and MokManager show it."""
+    return run(["blkid", "-s", "LABEL", "-o", "value", device], check=False).strip()
 
 
 def _partition_number(device: str) -> int:
@@ -798,7 +815,10 @@ def _write_target(state: dict, layout: Layout, labels: Labels, target_path: str,
     # as they appear, and mkfs refuses a mounted device.
     release_user_mounts(target_path)
     if layout.creates_esp:
-        run(["mkfs.vfat", "-F", "32", "-n", "OBORO_EFI", esp])
+        # MokManager's "Enroll key from disk" lists ESPs by their label: an
+        # external disk's must not look like that of an Oboro OS inside.
+        external = Scenario(state["request"]["scenario"]).isolated
+        run(["mkfs.vfat", "-F", "32", "-n", ESP_LABEL_EXTERNAL if external else ESP_LABEL, esp])
     run(["wipefs", "--all", root])
     filesystem = root
     if layout.encrypt:
@@ -1089,7 +1109,8 @@ def bootloader(distributor: str = "Oboro OS", console_keymap: str = "us") -> dic
         enrolment = "none"
     elif plan.enrol_key:
         try:
-            code = _enrol_key(TARGET / SECUREBOOT_KEYS / "MOK.cer")
+            code = _enrol_key(TARGET / SECUREBOOT_KEYS / "MOK.cer",
+                              efivars_locked=bool(state.get("lock_firmware_variables")))
             enrolment = "queued"
         except InstallError as exc:
             # The system is installed and starts once the key is enrolled from
@@ -1119,6 +1140,8 @@ def bootloader(distributor: str = "Oboro OS", console_keymap: str = "us") -> dic
         # of an external disk's ESP, in our directory on a shared one.
         "key_file": ENROL_FILE if req.scenario.isolated
         else f"{plan.loader_directory}/{ENROL_FILE}",
+        # The name MokManager lists that ESP by.
+        "volume": _fs_label(state["esp_device"]) if state.get("esp_device") else "",
     } if uefi else {"enabled": False, "enrolment": "none"}
     save_state(state)
     # The code goes to the window and nowhere else: not into the state file.

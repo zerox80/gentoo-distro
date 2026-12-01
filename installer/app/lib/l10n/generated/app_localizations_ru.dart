@@ -992,6 +992,16 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String secureBootElsewhere(String file) {
+    return 'На любом другом компьютере с Secure Boot этот диск при первом запуске один раз попросит добавить свой ключ: после «Verification failed» нажмите Enter, выберите «Enroll key from disk» и файл $file в корне диска.';
+  }
+
+  @override
+  String secureBootVolume(String volume) {
+    return 'В списке MokManager это пункт с именем $volume.';
+  }
+
+  @override
   String secureBootOff(String distro, String file) {
     return 'Secure Boot на этом компьютере выключен, и $distro запускается без него. Если вы когда-нибудь его включите, при следующем запуске один раз появится «Verification failed»: нажмите Enter, выберите «Enroll key from disk» и файл $file, затем «Continue» и «Yes».';
   }

@@ -995,6 +995,16 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
+  String secureBootElsewhere(String file) {
+    return 'Su qualsiasi altro computer con Secure Boot, questo disco chiede una volta, al primo avvio, di registrare la sua chiave: dopo «Verification failed» premi Invio, scegli «Enroll key from disk» e il file $file nella cartella principale del disco.';
+  }
+
+  @override
+  String secureBootVolume(String volume) {
+    return 'Nell’elenco di MokManager è la voce chiamata $volume.';
+  }
+
+  @override
   String secureBootOff(String distro, String file) {
     return 'Secure Boot è disattivato su questo computer e $distro si avvia anche senza. Se un giorno lo attivi, all’avvio successivo comparirà una volta «Verification failed»: premi Invio, scegli «Enroll key from disk» e il file $file, poi «Continue» e «Yes».';
   }

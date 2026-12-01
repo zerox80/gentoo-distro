@@ -984,6 +984,16 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String secureBootElsewhere(String file) {
+    return 'Secure Boot açık başka herhangi bir bilgisayarda bu disk, ilk açılışında anahtarının kaydedilmesini bir kez ister: “Verification failed” sonrasında Enter’a basın, “Enroll key from disk” ve diskin en üstündeki $file dosyasını seçin.';
+  }
+
+  @override
+  String secureBootVolume(String volume) {
+    return 'MokManager listesinde $volume adlı giriştir.';
+  }
+
+  @override
   String secureBootOff(String distro, String file) {
     return 'Bu bilgisayarda Secure Boot kapalı ve $distro onsuz da açılır. Bir gün açarsanız, sonraki açılışta bir kez “Verification failed” görünür: Enter’a basın, “Enroll key from disk” ve $file dosyasını, ardından “Continue” ve “Yes” seçeneklerini seçin.';
   }

@@ -520,7 +520,8 @@ class SecureBootResult {
       : enabled = _b(j['enabled']),
         enrolment = _s(j['enrolment']),
         code = _s(j['code']),
-        keyFile = _s(j['key_file']).isEmpty ? 'ENROLL_THIS_KEY_IN_MOKMANAGER.cer' : _s(j['key_file']);
+        keyFile = _s(j['key_file']).isEmpty ? 'ENROLL_THIS_KEY_IN_MOKMANAGER.cer' : _s(j['key_file']),
+        volume = _s(j['volume']);
 
   final bool enabled;
 
@@ -534,6 +535,10 @@ class SecureBootResult {
 
   /// Where "Enroll key from disk" finds the key on the ESP.
   final String keyFile;
+
+  /// The label of that ESP, which MokManager lists it by (OBORO_EXT on an
+  /// external disk); empty when it has none.
+  final String volume;
 
   bool get queued => enrolment == 'queued' && code.isNotEmpty;
   bool get fromDisk => enrolment == 'from-disk';

@@ -175,9 +175,13 @@ class FakeBackend implements Backend {
       'ok': true,
       'secure_boot': {
         'enabled': secureBoot,
-        'enrolment': isolated ? 'from-disk' : (secureBoot ? 'queued' : 'none'),
-        if (secureBoot && !isolated) 'code': enrolCode,
+        // As the engine: with Secure Boot on, this computer is asked for the
+        // key, an external disk's too; without, an external disk has it on
+        // its ESP for whichever computer it meets.
+        'enrolment': secureBoot ? 'queued' : (isolated ? 'from-disk' : 'none'),
+        if (secureBoot) 'code': enrolCode,
         'key_file': isolated ? 'ENROLL_THIS_KEY_IN_MOKMANAGER.cer' : 'EFI/oboro/ENROLL_THIS_KEY_IN_MOKMANAGER.cer',
+        'volume': isolated ? 'OBORO_EXT' : 'OBORO_EFI',
       },
     }));
   }

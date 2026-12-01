@@ -438,9 +438,14 @@ never changes a firmware setting or the firmware's own keys.
   eight-digit code; at the first start MokManager asks for it, once. Digits,
   because MokManager reads the keyboard as a US keyboard. The code is in no
   file and no log.
-- **An external disk** asks the firmware for nothing, as before: its key lies
-  at the top of its ESP and is enrolled from there by whichever computer with
-  Secure Boot starts it first.
+- **An external disk** (since 0.5): the computer that installs it is asked
+  to enrol its key in the same way, with a code, so that nobody has to look
+  for a file at the first start. shim's request is the one firmware variable
+  written: the firmware's variables are writable for that call only, and the
+  boot entries are checked afterwards. Any other computer with Secure Boot
+  enrols the key from the disk: it lies at the top of its ESP, whose label is
+  `OBORO_EXT` (an internal installation's is `OBORO_EFI`), so that MokManager's
+  list tells the two apart where a computer has both.
 - **What Windows sees.** The firmware's keys (PK, KEK, db, dbx) are not
   touched: shim's list is a variable of shim's own, which the firmware does
   not measure into what BitLocker seals its key to (PCR 7 and 11). Windows is
@@ -472,9 +477,11 @@ them out.
 3. **An external disk is installed in isolated mode.** Its boot loader goes to
    its own EFI system partition, in the removable-media path, and no boot entry
    is written to the computer's firmware. The firmware variables are mounted
-   read-only while installing. Unplug the disk and the computer is exactly
-   what it was. Installed next to what is on it, the partitions it keeps are
-   write-blocked like those of an internal disk, and checked afterwards.
+   read-only while installing, except for shim's request to enrol the disk's
+   key with Secure Boot on (see Secure Boot); the boot entries are compared
+   afterwards. Unplug the disk and the computer starts as it did. Installed
+   next to what is on it, the partitions it keeps are write-blocked like
+   those of an internal disk, and checked afterwards.
 4. **The boot loader never goes to an EFI system partition on another disk.**
 5. **A shared EFI system partition is never formatted, resized or deleted.**
    The installer adds its own directory. It does not touch `EFI/Microsoft` or
@@ -548,7 +555,9 @@ disk", [`vm-mokmanager.py`](scripts/vm-mokmanager.py) reads the firmware's
 screen from the serial port and presses the keys), the installation runs,
 and at the next start the installed system's key is enrolled with the code
 the installer showed. An isolated installation is then started on fresh
-firmware, which enrols the key from the disk. The installed system's
+firmware, which enrols the key from the disk (`OBORO_EXT`); `external-free`
+and `external-replace` start on the computer that installed them, with the
+code. The installed system's
 self-test checks that Secure Boot is still on, that PK, KEK, db and dbx are
 byte for byte what they were before, that its key is in shim's list, that
 the kernel that runs is signed with it, and that the NVIDIA module is

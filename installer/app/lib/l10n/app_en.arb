@@ -746,6 +746,22 @@
       }
     }
   },
+  "secureBootElsewhere": "On any other computer with Secure Boot, this disk asks once at its first start to enrol its key: after “Verification failed”, press Enter, choose “Enroll key from disk” and the file {file} at the top of the disk.",
+  "@secureBootElsewhere": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "secureBootVolume": "In MokManager's list it is the one called {volume}.",
+  "@secureBootVolume": {
+    "placeholders": {
+      "volume": {
+        "type": "String"
+      }
+    }
+  },
   "secureBootOff": "Secure Boot is off on this computer, and {distro} starts without it. Should you switch it on one day, the next start says “Verification failed” once: press Enter, choose “Enroll key from disk” and the file {file}, then “Continue” and “Yes”.",
   "@secureBootOff": {
     "description": "Last page when Secure Boot was off during the installation: what happens should it be switched on later. The menu entries are shim's MokManager's and stay in English.",

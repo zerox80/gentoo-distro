@@ -212,9 +212,17 @@ class SecureBootSteps extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final palette = Palette.of(context);
-    if (isolated) {
-      // Whichever computer it meets first with Secure Boot on.
-      return InfoBanner(text: l.secureBootIsolated(ltr(result.keyFile)), icon: Icons.key_rounded);
+    // The ESP by the name MokManager lists it under, where there are several.
+    String withVolume(String text) =>
+        result.volume.isEmpty ? text : '$text ${l.secureBootVolume(ltr(result.volume))}';
+    // An external disk with Secure Boot on: on this computer the key waits
+    // with the code (queued); elsewhere, or when it could not be asked for
+    // here, it is enrolled from the disk.
+    final elsewhere = withVolume(result.queued
+        ? l.secureBootElsewhere(ltr(result.keyFile))
+        : l.secureBootIsolated(ltr(result.keyFile)));
+    if (isolated && !result.queued) {
+      return InfoBanner(text: elsewhere, icon: Icons.key_rounded);
     }
     final steps = result.queued
         ? <Widget>[
@@ -224,7 +232,7 @@ class SecureBootSteps extends StatelessWidget {
             _Step(4, l.secureBootStepReboot),
           ]
         : <Widget>[
-            _Step(1, l.secureBootStepFromDisk(ltr(result.keyFile))),
+            _Step(1, withVolume(l.secureBootStepFromDisk(ltr(result.keyFile)))),
             _Step(2, l.secureBootStepConfirm),
           ];
     return Card(
@@ -248,6 +256,10 @@ class SecureBootSteps extends StatelessWidget {
             Text(l.secureBootMissed, style: theme.textTheme.bodySmall?.copyWith(color: palette.muted)),
             const SizedBox(height: 12),
             InfoBanner(text: l.secureBootWriteDown, kind: BannerKind.warning, icon: Icons.edit_note_rounded),
+          ],
+          if (isolated) ...[
+            const SizedBox(height: 12),
+            InfoBanner(text: elsewhere, icon: Icons.usb_rounded),
           ],
         ]),
       ),

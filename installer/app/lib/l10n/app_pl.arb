@@ -265,6 +265,8 @@
   "secureBootStepFromDisk": "Wybierz „Enroll key from disk”, potem dysk i plik {file}.",
   "secureBootStepConfirm": "Wybierz „Continue” i „Yes”, potem „Reboot”.",
   "secureBootIsolated": "Na komputerze z Secure Boot ten dysk przy pierwszym uruchomieniu raz poprosi o dodanie swojego klucza: po „Verification failed” naciśnij Enter, wybierz „Enroll key from disk” i plik {file} w głównym katalogu dysku.",
+  "secureBootElsewhere": "Na każdym innym komputerze z Secure Boot ten dysk przy pierwszym uruchomieniu raz poprosi o dodanie swojego klucza: po „Verification failed” naciśnij Enter, wybierz „Enroll key from disk” i plik {file} w głównym katalogu dysku.",
+  "secureBootVolume": "Na liście MokManagera to pozycja o nazwie {volume}.",
   "secureBootOff": "Secure Boot jest na tym komputerze wyłączony, a {distro} uruchamia się i bez niego. Jeśli kiedyś go włączysz, przy następnym uruchomieniu raz pojawi się „Verification failed”: naciśnij Enter, wybierz „Enroll key from disk” i plik {file}, a potem „Continue” i „Yes”.",
   "shutDownNow": "Wyłącz teraz",
   "keepExploring": "Odkrywaj dalej",

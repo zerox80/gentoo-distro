@@ -142,7 +142,7 @@ def test_the_boot_loader_goes_to_the_removable_path_without_a_boot_entry():
     req = InstallRequest(Scenario.ISOLATED_ALONGSIDE, USB, replace_partitions=frozenset({"/dev/sdb1"}))
     plan = plan_grub_install(inv, req, esp_device="/dev/sdb1", esp_mountpoint="/boot/efi",
                              boot_directory="/boot", bootloader_id="oboro", secure_boot=True)
-    assert "--removable" in plan.argv and not plan.writes_firmware_entry and not plan.enrol_key
+    assert "--removable" in plan.argv and not plan.writes_firmware_entry and plan.enrol_key
     assert plan.loader_directory == "EFI/BOOT"
 
 

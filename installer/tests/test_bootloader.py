@@ -99,14 +99,17 @@ def test_with_secure_boot_on_the_key_is_enrolled_at_the_next_start():
     assert not plan_grub_install(inv, req, esp_device=f"{NVME}p1", secure_boot=False, **KW).enrol_key
 
 
-def test_an_isolated_installation_never_asks_the_firmware_to_enrol_a_key():
-    # The request is a firmware variable, and an isolated installation leaves
-    # the computer's firmware exactly as it was. The key is enrolled from the
-    # disk instead, wherever it is started first.
+def test_an_isolated_installation_asks_this_computer_for_the_key_and_writes_no_boot_entry():
+    # With Secure Boot on, the computer that installs is asked to enrol the
+    # key at its next start, as for an internal disk; no boot entry is
+    # written. Other computers enrol it from the disk.
     inv = inventory(windows_bitlocker_disk(), installed_usb_ssd())
-    plan = plan_grub_install(inv, InstallRequest(Scenario.ISOLATED, USB), esp_device="/dev/sdb1",
-                             secure_boot=True, **KW)
-    assert not plan.enrol_key and not plan.writes_firmware_entry
+    for scenario in (Scenario.ISOLATED, Scenario.ISOLATED_ALONGSIDE):
+        plan = plan_grub_install(inv, InstallRequest(scenario, USB), esp_device="/dev/sdb1",
+                                 secure_boot=True, **KW)
+        assert plan.enrol_key and not plan.writes_firmware_entry
+        assert not plan_grub_install(inv, InstallRequest(scenario, USB), esp_device="/dev/sdb1",
+                                     secure_boot=False, **KW).enrol_key
 
 
 @pytest.mark.parametrize("name", ["BOOT", "boot", "Microsoft", "", "a/b"])

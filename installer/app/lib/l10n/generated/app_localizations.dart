@@ -1716,6 +1716,18 @@ abstract class AppLocalizations {
   /// **'On a computer with Secure Boot, this disk asks once at its first start to enrol its key: after “Verification failed”, press Enter, choose “Enroll key from disk” and the file {file} at the top of the disk.'**
   String secureBootIsolated(String file);
 
+  /// No description provided for @secureBootElsewhere.
+  ///
+  /// In en, this message translates to:
+  /// **'On any other computer with Secure Boot, this disk asks once at its first start to enrol its key: after “Verification failed”, press Enter, choose “Enroll key from disk” and the file {file} at the top of the disk.'**
+  String secureBootElsewhere(String file);
+
+  /// No description provided for @secureBootVolume.
+  ///
+  /// In en, this message translates to:
+  /// **'In MokManager\'s list it is the one called {volume}.'**
+  String secureBootVolume(String volume);
+
   /// Last page when Secure Boot was off during the installation: what happens should it be switched on later. The menu entries are shim's MokManager's and stay in English.
   ///
   /// In en, this message translates to:

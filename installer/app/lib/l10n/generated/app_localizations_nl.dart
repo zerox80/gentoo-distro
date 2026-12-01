@@ -996,6 +996,16 @@ class AppLocalizationsNl extends AppLocalizations {
   }
 
   @override
+  String secureBootElsewhere(String file) {
+    return 'Op elke andere computer met Secure Boot vraagt deze schijf bij de eerste start één keer om zijn sleutel in te schrijven: druk na ‘Verification failed’ op Enter, kies ‘Enroll key from disk’ en het bestand $file bovenaan de schijf.';
+  }
+
+  @override
+  String secureBootVolume(String volume) {
+    return 'In de lijst van MokManager is het de vermelding $volume.';
+  }
+
+  @override
   String secureBootOff(String distro, String file) {
     return 'Secure Boot staat uit op deze computer, en $distro start ook zonder. Zet je het ooit aan, dan meldt de volgende start één keer ‘Verification failed’: druk op Enter, kies ‘Enroll key from disk’ en het bestand $file, daarna ‘Continue’ en ‘Yes’.';
   }

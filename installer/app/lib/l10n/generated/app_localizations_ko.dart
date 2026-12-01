@@ -958,6 +958,16 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String secureBootElsewhere(String file) {
+    return '보안 부팅이 켜진 다른 컴퓨터에서는 이 디스크가 처음 시작할 때 키를 등록할지 한 번 묻습니다. ‘Verification failed’ 뒤에 Enter 키를 누르고 ‘Enroll key from disk’와 디스크 맨 위에 있는 파일 $file을(를) 선택하세요.';
+  }
+
+  @override
+  String secureBootVolume(String volume) {
+    return 'MokManager 목록에서는 $volume(이)라는 항목입니다.';
+  }
+
+  @override
   String secureBootOff(String distro, String file) {
     return '이 컴퓨터에서는 보안 부팅이 꺼져 있으며 $distro은(는) 없이도 시작됩니다. 나중에 켜면 다음 시작 때 ‘Verification failed’가 한 번 나타납니다. Enter 키를 누르고 ‘Enroll key from disk’와 파일 $file을(를) 선택한 다음 ‘Continue’와 ‘Yes’를 선택하세요.';
   }

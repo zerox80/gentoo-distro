@@ -265,6 +265,8 @@
   "secureBootStepFromDisk": "Kies ‘Enroll key from disk’, dan de schijf en het bestand {file}.",
   "secureBootStepConfirm": "Kies ‘Continue’ en ‘Yes’, daarna ‘Reboot’.",
   "secureBootIsolated": "Op een computer met Secure Boot vraagt deze schijf bij de eerste start één keer om zijn sleutel in te schrijven: druk na ‘Verification failed’ op Enter, kies ‘Enroll key from disk’ en het bestand {file} bovenaan de schijf.",
+  "secureBootElsewhere": "Op elke andere computer met Secure Boot vraagt deze schijf bij de eerste start één keer om zijn sleutel in te schrijven: druk na ‘Verification failed’ op Enter, kies ‘Enroll key from disk’ en het bestand {file} bovenaan de schijf.",
+  "secureBootVolume": "In de lijst van MokManager is het de vermelding {volume}.",
   "secureBootOff": "Secure Boot staat uit op deze computer, en {distro} start ook zonder. Zet je het ooit aan, dan meldt de volgende start één keer ‘Verification failed’: druk op Enter, kies ‘Enroll key from disk’ en het bestand {file}, daarna ‘Continue’ en ‘Yes’.",
   "shutDownNow": "Nu uitschakelen",
   "keepExploring": "Verder verkennen",

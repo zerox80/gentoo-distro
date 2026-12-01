@@ -995,6 +995,16 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String secureBootElsewhere(String file) {
+    return 'Em qualquer outro computador com Secure Boot, este disco pede uma vez, no primeiro arranque, para registar a sua chave: depois de “Verification failed”, prima Enter, escolha “Enroll key from disk” e o ficheiro $file na raiz do disco.';
+  }
+
+  @override
+  String secureBootVolume(String volume) {
+    return 'Na lista do MokManager é a entrada chamada $volume.';
+  }
+
+  @override
   String secureBootOff(String distro, String file) {
     return 'O Secure Boot está desativado neste computador e o $distro arranca sem ele. Se um dia o ativar, o arranque seguinte mostra uma vez “Verification failed”: prima Enter, escolha “Enroll key from disk” e o ficheiro $file, depois “Continue” e “Yes”.';
   }
@@ -2052,6 +2062,16 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   @override
   String secureBootIsolated(String file) {
     return 'Em um computador com Secure Boot, este disco pede uma vez, na primeira inicialização, para registrar a chave dele: depois de “Verification failed”, pressione Enter, escolha “Enroll key from disk” e o arquivo $file na raiz do disco.';
+  }
+
+  @override
+  String secureBootElsewhere(String file) {
+    return 'Em qualquer outro computador com Secure Boot, este disco pede uma vez, na primeira inicialização, para registrar a chave dele: depois de “Verification failed”, pressione Enter, escolha “Enroll key from disk” e o arquivo $file na raiz do disco.';
+  }
+
+  @override
+  String secureBootVolume(String volume) {
+    return 'Na lista do MokManager é a entrada chamada $volume.';
   }
 
   @override

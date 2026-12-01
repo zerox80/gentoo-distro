@@ -265,6 +265,8 @@
   "secureBootStepFromDisk": "“Enroll key from disk”, sonra diski ve {file} dosyasını seçin.",
   "secureBootStepConfirm": "“Continue” ve “Yes”, ardından “Reboot” seçin.",
   "secureBootIsolated": "Secure Boot açık bir bilgisayarda bu disk, ilk açılışında anahtarının kaydedilmesini bir kez ister: “Verification failed” sonrasında Enter’a basın, “Enroll key from disk” ve diskin en üstündeki {file} dosyasını seçin.",
+  "secureBootElsewhere": "Secure Boot açık başka herhangi bir bilgisayarda bu disk, ilk açılışında anahtarının kaydedilmesini bir kez ister: “Verification failed” sonrasında Enter’a basın, “Enroll key from disk” ve diskin en üstündeki {file} dosyasını seçin.",
+  "secureBootVolume": "MokManager listesinde {volume} adlı giriştir.",
   "secureBootOff": "Bu bilgisayarda Secure Boot kapalı ve {distro} onsuz da açılır. Bir gün açarsanız, sonraki açılışta bir kez “Verification failed” görünür: Enter’a basın, “Enroll key from disk” ve {file} dosyasını, ardından “Continue” ve “Yes” seçeneklerini seçin.",
   "shutDownNow": "Şimdi Kapat",
   "keepExploring": "Keşfetmeye Devam Et",

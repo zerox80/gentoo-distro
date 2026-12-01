@@ -509,15 +509,44 @@ def test_with_secure_boot_off_nothing_is_asked_of_the_firmware_but_the_entry(tmp
     assert state["secure_boot"]["key_file"] == "EFI/oboro/ENROLL_THIS_KEY_IN_MOKMANAGER.cer"
 
 
-def test_an_isolated_disk_asks_nothing_of_the_firmware_even_with_secure_boot_on(tmp_path, monkeypatch):
+def test_an_isolated_disk_asks_this_computer_for_its_key_and_writes_no_boot_entry(tmp_path, monkeypatch):
+    # As for an internal disk: MokManager shows the key at the next start and
+    # wants the code, nobody has to find it on a disk. The request is the one
+    # firmware variable written; efivars are writable for that call only.
     machine, firmware, mokutil, state = _boot_loader_with(tmp_path, monkeypatch, secure_boot=True,
                                                           scenario="isolated")
-    assert machine.ran("mokutil") == [] and machine.ran("efibootmgr", "--create") == []
-    assert firmware.order == ["0001"]
-    assert state["secure_boot"]["enrolment"] == "from-disk" and "code" not in state["secure_boot"]
+    assert machine.ran("efibootmgr", "--create") == [] and firmware.order == ["0001"]
+    assert state["secure_boot"]["enrolment"] == "queued" and state["secure_boot"]["code"].isdigit()
+    assert len(mokutil.hashes) == 1
+    rw, = machine.ran("mount", "-o", "remount,rw", str(engine.EFIVARS))
+    ro = machine.ran("mount", "-o", "remount,ro", str(engine.EFIVARS))
+    imported, = machine.ran("mokutil", "--import")
+    assert rw < imported < ro[-1]
+    # Other computers enrol it from the top of the disk's ESP.
     assert state["secure_boot"]["key_file"] == "ENROLL_THIS_KEY_IN_MOKMANAGER.cer"
     install = [c for c in machine.commands if "/usr/libexec/distro/secureboot" in c][0]
     assert "--removable" in install
+
+
+def test_an_isolated_disk_with_secure_boot_off_asks_nothing_of_the_firmware(tmp_path, monkeypatch):
+    machine, firmware, mokutil, state = _boot_loader_with(tmp_path, monkeypatch, secure_boot=False,
+                                                          scenario="isolated")
+    assert machine.ran("mokutil") == [] and machine.ran("efibootmgr", "--create") == []
+    assert not machine.ran("mount", "-o", "remount,rw", str(engine.EFIVARS))
+    assert state["secure_boot"]["enrolment"] == "from-disk" and "code" not in state["secure_boot"]
+
+
+def test_an_external_disk_gets_an_esp_label_of_its_own(tmp_path, monkeypatch):
+    # MokManager lists ESPs by label: an external Oboro OS beside an internal
+    # one must not show up under the same name.
+    machine = FakeMachine(tmp_path, monkeypatch)
+    engine.prepare(write_request(tmp_path))
+    mkfs, = [c for c in machine.commands if c[0] == "mkfs.vfat"]
+    assert mkfs[mkfs.index("-n") + 1] == engine.ESP_LABEL_EXTERNAL == "OBORO_EXT"
+    machine = FakeMachine(tmp_path, monkeypatch, machine=internal_disk_next_to_windows)
+    engine.prepare(write_request(tmp_path, scenario="whole-disk", confirmed_destroy_windows=True))
+    mkfs, = [c for c in machine.commands if c[0] == "mkfs.vfat"]
+    assert mkfs[mkfs.index("-n") + 1] == "OBORO_EFI"
 
 
 def test_a_refused_enrolment_request_leaves_the_key_to_be_enrolled_from_disk(tmp_path, monkeypatch):

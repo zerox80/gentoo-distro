@@ -958,6 +958,16 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String secureBootElsewhere(String file) {
+    return 'セキュアブートが有効な別のコンピューターでは、このディスクは初回起動時に一度だけ鍵の登録を求めます: 「Verification failed」のあと Enter キーを押し、「Enroll key from disk」とディスクの最上位にあるファイル $file を選びます。';
+  }
+
+  @override
+  String secureBootVolume(String volume) {
+    return 'MokManager の一覧では $volume という名前の項目です。';
+  }
+
+  @override
   String secureBootOff(String distro, String file) {
     return 'このコンピューターではセキュアブートがオフで、$distro はなくても起動します。将来オンにした場合、次回の起動時に一度だけ「Verification failed」と表示されます: Enter キーを押し、「Enroll key from disk」とファイル $file を選び、続けて「Continue」と「Yes」を選びます。';
   }

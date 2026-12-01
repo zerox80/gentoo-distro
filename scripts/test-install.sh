@@ -84,7 +84,7 @@ cd "$(dirname "$0")/.."
 . ./distro.conf
 . scripts/vm.sh
 
-scenario="" dev=0 extras="" system="" firmware=uefi passphrase="" tpm="" size=""
+scenario="" dev=0 extras="" system="" firmware=uefi passphrase="" tpm="" size="" target_boot=""
 while [ $# -gt 0 ]; do
     case "$1" in
         isolated|whole-disk|alongside|shrink-ntfs|shrink-ext4|external-free|external-replace) scenario=$1 ;;
@@ -151,7 +151,8 @@ add_windows() {
 add_target() {
     VM_ARGS+=(-drive "if=none,id=tgt,format=raw,file=$work/target.img")
     if [ "$external" = 1 ]; then
-        VM_ARGS+=(-device usb-storage,bus=xhci.0,drive=tgt,serial=OBOROTARGET)
+        # Once installed, the USB disk is picked in the firmware's boot menu.
+        VM_ARGS+=(-device "usb-storage,bus=xhci.0,drive=tgt,serial=OBOROTARGET${target_boot:+,bootindex=1}")
     else
         VM_ARGS+=(-device virtio-blk-pci,drive=tgt,serial=OBOROTARGET)
     fi
@@ -287,11 +288,14 @@ fi
 # --- 3. boot what was installed ---------------------------------------------
 echo ">>> [$scenario] booting the installed system"
 # An isolated installation must boot on a machine that has never seen it:
-# fresh firmware variables and no other disk.
-[ "$external" = 0 ] || rm -f "$work/OVMF_VARS.fd"
+# fresh firmware variables and no other disk, the key enrolled from the disk.
+# An external disk that keeps what is on it starts on the computer that
+# installed it, Windows disk beside it: the key waits there with the code.
+[ "$scenario" != isolated ] || rm -f "$work/OVMF_VARS.fd"
+target_boot=1
 vm_args "$work" "$firmware"
 VM_ARGS+=(-name "${DISTRO_ID}-installed-$scenario")
-[ "$external" = 1 ] || add_windows
+[ "$scenario" = isolated ] || add_windows
 case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
 vm_credential distro.selftest tester
 [ -z "$tpm" ] || vm_credential distro.greeter 1      # no automatic login with the TPM
@@ -310,9 +314,9 @@ if [ -n "$tpm" ]; then
 fi
 vm_start "$work"
 if [ "$firmware" = secure-boot ]; then
-    if [ "$external" = 1 ]; then
+    if [ "$scenario" = isolated ]; then
         echo "    a computer that has never seen the disk: its key is enrolled from the disk"
-        scripts/vm-mokmanager.py "$work" enroll-from-disk OBORO_EFI ENROLL_THIS_KEY_IN_MOKMANAGER.cer
+        scripts/vm-mokmanager.py "$work" enroll-from-disk OBORO_EXT ENROLL_THIS_KEY_IN_MOKMANAGER.cer
     else
         code=$(python3 -c 'import json, sys; print((json.loads(sys.argv[1] or "{}") or {}).get("code", ""))' "$secure_boot")
         [ -n "$code" ] || { echo "    the installer queued no key for enrolment: $secure_boot"; exit 1; }
@@ -334,7 +338,7 @@ if [ -n "$tpm" ]; then
     echo ">>> [$scenario] starting again without the password, to be opened by the TPM"
     vm_args "$work" "$firmware"
     VM_ARGS+=(-name "${DISTRO_ID}-installed-tpm-$scenario")
-    [ "$external" = 1 ] || add_windows
+    [ "$scenario" = isolated ] || add_windows
     case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
     vm_credential distro.selftest tester
     vm_credential distro.greeter 1
@@ -367,7 +371,7 @@ if [ -n "$tpm" ]; then
     in_tools python3 scripts/tamper-boot-menu.py "$work/$disk" | sed 's/^/    /'
     vm_args "$work" "$firmware"
     VM_ARGS+=(-name "${DISTRO_ID}-installed-attack-$scenario")
-    [ "$external" = 1 ] || add_windows
+    [ "$scenario" = isolated ] || add_windows
     case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
     vm_credential distro.selftest tester
     vm_credential distro.greeter 1
@@ -391,7 +395,7 @@ if [ -n "$tpm" ]; then
 fi
 
 # --- 4. the Windows disk after running next to it ---------------------------
-if [ "$external" = 0 ]; then
+if [ "$scenario" != isolated ]; then
     echo ">>> [$scenario] Windows disk after booting the installed system next to it"
     check_windows after-boot | sed 's/^/    /'
 fi

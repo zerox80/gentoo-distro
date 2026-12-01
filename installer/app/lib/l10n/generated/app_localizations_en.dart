@@ -989,6 +989,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String secureBootElsewhere(String file) {
+    return 'On any other computer with Secure Boot, this disk asks once at its first start to enrol its key: after “Verification failed”, press Enter, choose “Enroll key from disk” and the file $file at the top of the disk.';
+  }
+
+  @override
+  String secureBootVolume(String volume) {
+    return 'In MokManager\'s list it is the one called $volume.';
+  }
+
+  @override
   String secureBootOff(String distro, String file) {
     return 'Secure Boot is off on this computer, and $distro starts without it. Should you switch it on one day, the next start says “Verification failed” once: press Enter, choose “Enroll key from disk” and the file $file, then “Continue” and “Yes”.';
   }

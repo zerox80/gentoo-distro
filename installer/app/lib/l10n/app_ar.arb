@@ -265,6 +265,8 @@
   "secureBootStepFromDisk": "اختر «Enroll key from disk»، ثم القرص والملف {file}.",
   "secureBootStepConfirm": "اختر «Continue» و«Yes»، ثم «Reboot».",
   "secureBootIsolated": "على حاسوب يعمل فيه الإقلاع الآمن، يطلب هذا القرص عند أول تشغيل له مرة واحدة تسجيل مفتاحه: بعد «Verification failed» اضغط Enter، واختر «Enroll key from disk» والملف {file} في أعلى القرص.",
+  "secureBootElsewhere": "على أي حاسوب آخر يعمل فيه الإقلاع الآمن، يطلب هذا القرص عند أول تشغيل له مرة واحدة تسجيل مفتاحه: بعد «Verification failed» اضغط Enter، واختر «Enroll key from disk» والملف {file} في أعلى القرص.",
+  "secureBootVolume": "في قائمة MokManager هو الإدخال المسمّى {volume}.",
   "secureBootOff": "الإقلاع الآمن معطّل على هذا الحاسوب، ويعمل {distro} بدونه. إن فعّلته يومًا، يظهر عند التشغيل التالي مرة واحدة «Verification failed»: اضغط Enter، واختر «Enroll key from disk» والملف {file}، ثم «Continue» و«Yes».",
   "shutDownNow": "إيقاف التشغيل الآن",
   "keepExploring": "متابعة الاستكشاف",
