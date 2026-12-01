@@ -107,6 +107,16 @@ python3 -m compileall -q /usr/lib/oboro-updater
 python3 -m compileall -q /usr/lib/oboro-pkg
 python3 -m compileall -q /usr/lib/oboro-scroll
 
+# --- package information over HTTPS ------------------------------------------
+# Portage's default mirror is plain HTTP. The snapshots are signed, but
+# someone on the way could still hold the newest ones back unseen; the updater
+# also refuses one that is days old (oboro_updater.service).
+grep -q '^GENTOO_MIRRORS=' /etc/portage/make.conf ||
+    printf '\n# Package information and sources over HTTPS only.\nGENTOO_MIRRORS="https://distfiles.gentoo.org"\n' \
+        >> /etc/portage/make.conf
+[ "$(portageq envvar GENTOO_MIRRORS)" = https://distfiles.gentoo.org ] ||
+    { echo "GENTOO_MIRRORS is not the HTTPS mirror: $(portageq envvar GENTOO_MIRRORS)" >&2; exit 1; }
+
 # --- the installed system's initramfs ---------------------------------------
 # The kernel package made it before systemd could open an encrypted volume:
 # made again from what is installed now. Generic, like the first one; with

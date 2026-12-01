@@ -25,6 +25,13 @@ SECUREBOOT_TOOL = "/usr/libexec/distro/secureboot"
 SECUREBOOT_CONFIG = Path("/etc/oboro/secureboot/config")
 DOWNLOAD_ATTEMPTS = 6
 DOWNLOAD_RETRY_SECONDS = 30
+# The package information comes as Gentoo's daily snapshot. Its signature
+# covers what is in it, not when it was made: someone between this computer
+# and the server can keep the newest ones from it and hand over an older,
+# genuinely signed one, and the sync still ends without an error. So a
+# refresh only counts when the snapshot is younger than this.
+REPO_TIMESTAMP = Path("/var/db/repos/gentoo/metadata/timestamp.x")
+SNAPSHOT_MAX_AGE = 3 * 24 * 3600
 
 
 RESTORE_POINT_NOTE = ("This is a restore point. Updates are installed from the normal system, "
@@ -165,6 +172,7 @@ class Updater:
             if sync:
                 code, _ = self.run(["emerge", "--sync", "--quiet"])
                 synced = code == 0
+            stale = self._snapshot_too_old() if sync and synced else None
             # Before the list is worked out: a hold put in place here changes it.
             try:
                 driver_notes, _ = self._keep_driver_series(fetch=False)
@@ -180,6 +188,15 @@ class Updater:
                 self.publish(phase="failed", progress=None, message="",
                              error="The update servers could not be reached. "
                                    "Is this computer online?")
+                return self.status
+            if not error and stale:
+                # Saying "up to date" now would hide every security update
+                # published since; the last result is kept.
+                self.publish(phase="failed", progress=None, message="",
+                             error=f"The package information could not be brought up to date: the newest "
+                                   f"the update server handed over is from {stale}. Updates published since "
+                                   "then cannot be seen. If this does not go away, the network may be "
+                                   "keeping newer ones from this computer.")
                 return self.status
 
             notes = list(driver_notes)
@@ -358,6 +375,17 @@ class Updater:
         # A new kernel only starts once the boot menu knows about it.
         if Path("/boot/grub/grub.cfg").exists():
             self.run(["grub-mkconfig", "-o", "/boot/grub/grub.cfg"])
+
+    def _snapshot_too_old(self) -> str | None:
+        """The date of the package information, if it is older than it may be
+        right after a refresh (or cannot be read); None when it is recent."""
+        try:
+            stamp = int(REPO_TIMESTAMP.read_text().split()[0])
+        except (OSError, ValueError, IndexError):
+            return "an unknown day"
+        if time.time() - stamp > SNAPSHOT_MAX_AGE:
+            return time.strftime("%Y-%m-%d", time.gmtime(stamp))
+        return None
 
     # --- the NVIDIA driver's series -------------------------------------------
 

@@ -72,7 +72,9 @@
 #           must not bind the disk to that state. With --size, a swap
 #           partition is then put in the free space; the last start, with the
 #           system's own GRUB back, must be opened by the TPM again and must
-#           not use that swap.
+#           not use that swap. A last start runs a copy of the kernel image
+#           from the ESP, with a credential for the package test beside it
+#           (/loader/credentials): the test units must not take it.
 #   --dev   lay the working tree's installer and system files over the ones on
 #           the ISO, for the installation and again for the installed system's
 #           self-test, to try a change without rebuilding. A result with --dev says
@@ -511,6 +513,66 @@ print([p for p in parts if p["type"].upper() == "0657FD6D-A4AB-43C4-84E5-0933C84
         echo "    own GRUB back, opened by the TPM: $VM_RESULT after ${VM_ELAPSED}s"
         [ "$VM_RESULT" = pass ] ||
             { echo "    (a start that waits at the password prompt means the binding was changed in 3d)"; exit 1; }
+
+        # --- 3f. a credential on the ESP, for a copy of the kernel image there ---
+        # systemd-stub hands an image every credential in /loader/credentials of
+        # the partition it was started from, so someone with the computer can
+        # copy the signed image to the ESP and leave one beside it. The test
+        # harness's units must not take it: distro.pkgtest would install
+        # packages as root. The credential changes PCR 12, so the password is
+        # given, and tpm-seal refuses to bind that start.
+        echo ">>> [$scenario] a credential for the package test on the ESP, with a copy of the kernel image there"
+        read -r boot_start boot_size < <(in_tools sfdisk --json "$work/$disk" | python3 -I -c '
+import json, sys
+with open(sys.argv[1], "rb") as image:
+    for p in json.load(sys.stdin)["partitiontable"]["partitions"]:
+        image.seek(p["start"] * 512 + 1080)
+        if image.read(2) == b"\x53\xef":                     # ext2/3/4: /boot
+            print(p["start"], p["size"])
+            break' "$work/$disk")
+        dd if="$work/$disk" of="$work/boot-part.img" bs=512 skip="$boot_start" count="$boot_size" conv=sparse status=none
+        in_tools debugfs -R "dump -p ${uki#/boot} $work/esp-uki.efi" "$work/boot-part.img" >/dev/null 2>&1
+        rm -f "$work/boot-part.img"
+        [ -s "$work/esp-uki.efi" ] || { echo "    the kernel image could not be read from /boot"; exit 1; }
+        printf run > "$work/distro.pkgtest.cred"
+        # The copy is started by a GRUB signed with the other key (3d): the
+        # system's own GRUB has no way to start an image of the ESP.
+        other_key_grub /EFI/oboro/copy.efi "$work/other-key-copy-grubx64.efi" || exit 1
+        mcopy -o -i "$work/$disk@@$esp" "$work/esp-uki.efi" ::/EFI/oboro/copy.efi
+        mmd -i "$work/$disk@@$esp" ::/loader 2>/dev/null || true
+        mmd -i "$work/$disk@@$esp" ::/loader/credentials 2>/dev/null || true
+        mcopy -o -i "$work/$disk@@$esp" "$work/distro.pkgtest.cred" ::/loader/credentials/distro.pkgtest.cred
+        mcopy -o -i "$work/$disk@@$esp" "$work/other-key-copy-grubx64.efi" ::/EFI/oboro/grubx64.efi
+        vm_args "$work" "$firmware"
+        VM_ARGS+=(-name "${DISTRO_ID}-installed-esp-credential-$scenario")
+        add_windows
+        case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
+        vm_credential distro.selftest tester
+        vm_credential distro.greeter 1
+        vm_credential distro.expect "$system"
+        vm_credential cryptsetup.passphrase "$passphrase"
+        vm_credential distro.encrypted "${keymap:-us}"
+        vm_credential distro.secureboot "${firmware_keys:-on}"
+        vm_credential distro.tpm "refused:measured more than the signed kernel image"
+        vm_credential distro.attack esp-credential
+        if [ "$dev" = 1 ]; then vm_overlay "$work"; fi
+        vm_tpm "$work"
+        vm_start "$work"
+        vm_wait "$work" 600 DISTRO-SELFTEST
+        [ "$VM_RESULT" != pass ] || sleep 12
+        vm_screenshot "$work" installed-esp-credential
+        vm_report "$work" DISTRO-SELFTEST | sed 's/^/    /'
+        vm_stop
+        cp "$work/serial.log" "$work/serial-installed-esp-credential.log"
+        if grep -a -q 'DISTRO-PKGTEST: START' "$work/serial.log"; then
+            echo "    the package test started for the ESP's credential"
+            VM_RESULT=fail
+        fi
+        echo "    credential on the ESP: $VM_RESULT after ${VM_ELAPSED}s"
+        [ "$VM_RESULT" = pass ] || exit 1
+        mcopy -o -i "$work/$disk@@$esp" "$work/own-grubx64.efi" ::/EFI/oboro/grubx64.efi
+        mdeltree -i "$work/$disk@@$esp" ::/loader/credentials
+        mdel -i "$work/$disk@@$esp" ::/EFI/oboro/copy.efi
     fi
 fi
 

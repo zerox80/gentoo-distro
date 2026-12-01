@@ -2,7 +2,10 @@
 Description=Updater test driven by the VM harness
 # Started only when the harness asks for it through a systemd credential
 # (QEMU: -smbios type=11,value=io.systemd.credential:distro.updatetest=<mode>).
-ConditionCredential=distro.updatetest
+# Only a credential the harness passes in @system (SMBIOS in a VM, never a
+# physical machine): a credential file on the ESP, which systemd-stub hands
+# over too, lands in @encrypted and must not start it.
+ConditionPathExists=/run/credentials/@system/distro.updatetest
 ConditionKernelCommandLine=!rd.live.image
 After=multi-user.target oboro-updater-boot.service
 

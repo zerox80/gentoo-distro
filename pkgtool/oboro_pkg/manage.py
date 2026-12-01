@@ -8,11 +8,15 @@ can remove the package completely.
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import os
+import pwd
 import re
 import shutil
+import stat
 import subprocess
+import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -213,7 +217,10 @@ def _recover() -> None:
     # Only one installation runs at a time (the caller holds the lock), so a
     # staged copy that is still here belongs to one that is not running.
     for stale in DISTDIR.glob(".oboro-foreign-incoming-*"):
-        stale.unlink(missing_ok=True)
+        if stale.is_dir() and not stale.is_symlink():
+            shutil.rmtree(stale, ignore_errors=True)
+        else:
+            stale.unlink(missing_ok=True)
     root = REPO / ".undo"
     if root.is_dir():
         for undo in sorted(root.iterdir()):
@@ -230,17 +237,60 @@ def install(path: Path, report=lambda message: None, *, expected_sha256: str | N
         return _install(path, report, expected_sha256)
 
 
+def _source(path: Path):
+    """The file the user picked, as a stream. Started through pkexec, it is
+    read with the rights of the user who asked: the path is in a directory
+    that user (or another one) can change, and whatever it has become since
+    the window looked at it (a link to a file only root may read, say), root's
+    rights must not be what reads it. Run as root directly (the VM tests), a
+    link at its end is not followed."""
+    uid = os.environ.get("PKEXEC_UID", "")
+    if os.geteuid() == 0 and uid.isdigit():
+        user = pwd.getpwuid(int(uid))
+        process = subprocess.Popen(
+            ["cat", "--", str(path)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+            user=user.pw_uid, group=user.pw_gid, extra_groups=os.getgrouplist(user.pw_name, user.pw_gid),
+            env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"}, cwd="/")
+        return process.stdout, process
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise InstallError(f"{path} is not a file.")
+    return os.fdopen(fd, "rb"), None
+
+
+def _stage(path: Path, directory: Path) -> tuple[Path, str]:
+    """A copy of the package in a directory only root can open, and its
+    SHA-256, taken as it is copied."""
+    staged = directory / "package"
+    digest = hashlib.sha256()
+    try:
+        source, process = _source(path)
+    except OSError as exc:
+        raise InstallError(f"The file cannot be read: {exc.strerror or exc}") from exc
+    with source:
+        fd = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as out:
+            while chunk := source.read(4 * 1024 * 1024):
+                digest.update(chunk)
+                out.write(chunk)
+    if process is not None and process.wait() != 0:
+        raise InstallError("The file cannot be read.")
+    return staged, digest.hexdigest()
+
+
 def _install(path: Path, report, expected_sha256: str | None) -> dict:
     # Work on a copy only root can change, so that what is checked is what
-    # gets installed.
+    # gets installed: in a directory of its own with a name nobody knows
+    # before, readable by root alone until it has passed every check.
     DISTDIR.mkdir(parents=True, exist_ok=True)
-    staged = DISTDIR / f".oboro-foreign-incoming-{os.getpid()}"
+    stage = Path(tempfile.mkdtemp(prefix=".oboro-foreign-incoming-", dir=DISTDIR))
     undo = None
     try:
         # Inside the try: a copy that runs out of space leaves half a file, and
         # it must not stay on a disk that is already full.
-        shutil.copyfile(path, staged)
-        if expected_sha256 and provenance.digest(staged) != expected_sha256.lower():
+        staged, digest = _stage(Path(path), stage)
+        if expected_sha256 and digest != expected_sha256.lower():
             raise InstallError("The file changed after it was checked. Open it again.")
         found = analyze(staged)
         if not found.installable:
@@ -268,6 +318,8 @@ def _install(path: Path, report, expected_sha256: str | None) -> dict:
         directory = REPO / ebuild.CATEGORY / name
         undo = _undo_dir(name)
         record = _begin(name, version, distfile, any(p["name"] == name for p in installed()))
+        # Portage unpacks it as its own user.
+        os.chmod(staged, 0o644)
         staged.replace(distfile)
         directory.mkdir(parents=True)
         recipe = directory / f"{name}-{version}.ebuild"
@@ -297,7 +349,7 @@ def _install(path: Path, report, expected_sha256: str | None) -> dict:
             _rollback(undo)
         raise
     finally:
-        staged.unlink(missing_ok=True)
+        shutil.rmtree(stage, ignore_errors=True)
 
 
 def remove(name: str, report=lambda message: None) -> None:

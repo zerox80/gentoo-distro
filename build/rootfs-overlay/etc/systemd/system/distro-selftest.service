@@ -3,7 +3,9 @@ Description=Report the state of the live session to the test harness
 # Runs only when the test harness asks for it, either through a systemd
 # credential (QEMU: -smbios type=11,value=io.systemd.credential:distro.selftest=1)
 # or through the kernel command line. A normal boot never starts it.
-ConditionCredential=|distro.selftest
+# Only a credential in @system (SMBIOS in a VM): a credential file on the ESP,
+# which systemd-stub hands over too, lands in @encrypted and must not start it.
+ConditionPathExists=|/run/credentials/@system/distro.selftest
 ConditionKernelCommandLine=|distro.selftest
 After=distro-live-setup.service
 

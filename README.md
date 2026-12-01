@@ -100,6 +100,14 @@ another value rebuilds every package.
 The test VM only ever sees a disk image file under `out/test`. No script in
 this repository writes to a physical disk.
 
+The tests are driven by systemd units that are in every image
+(`distro-selftest`, `-installtest`, `-updatetest`, `-pkgtest`,
+`-test-overlay`). Each starts only for a credential in
+`/run/credentials/@system`, which QEMU's SMBIOS gives a VM; a physical
+computer gets none there (its kernel command line, the other way in, is
+signed into the kernel images of an encrypted system). Up to 0.7 a credential
+file on the ESP, which systemd-stub hands over too, started them.
+
 ## What is on the ISO
 
 - **Kernel:** Gentoo's ready-built distribution kernel (`gentoo-kernel-bin`).
@@ -837,6 +845,14 @@ closing the window, logging out or restarting does not lose an update.
   password; anyone else is asked for an administrator's.
 - **Offline is not "up to date".** If the servers cannot be reached the app
   says so and keeps the last result.
+- **Nor is an old snapshot.** The snapshot's signature covers what is in it,
+  not when it was made: someone between the computer and the server could
+  keep every newer one back, and the sync would still end without an error.
+  Since 0.8 the package information comes over HTTPS
+  (`GENTOO_MIRRORS="https://distfiles.gentoo.org"`; Portage's default is plain
+  HTTP), and a refresh that ends with a snapshot older than three days
+  (`metadata/timestamp.x`) counts as failed: the app says from when the
+  information is and keeps the last result.
 
 `scripts/test-update.sh` checks this on an installed system in a VM. It
 installs three test packages, offers an update for each, starts the update and
@@ -958,6 +974,14 @@ it would use more than 32 GiB or leave less than 1 GiB of the disk free, because
 a few MiB of compressed data can hold far more than a disk. Closing the window
 stops it, and whatever a killed analysis left in `/var/tmp` is removed at the
 next one.
+
+What is installed is a copy that only root can change, so that what was
+checked is what gets installed. Since 0.8 the file is read with the rights
+of the user who asked (pkexec says who), never root's: the folder it is in
+may belong to another user, who could swap the file for a link to a file
+only root may read after the window looked at it. The copy goes into a
+directory of its own that only root can open, its checksum is taken as it is
+copied, and it becomes readable for Portage only once it is installed.
 
 A package that fails a check is refused with the reason. It is not installed
 half-working. Two things this way cannot do: the package's setup scripts are

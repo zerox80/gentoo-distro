@@ -17,7 +17,14 @@ out=/dev/ttyS0
 say() { echo "DISTRO-PKGTEST: $*" > "$out"; }
 export PYTHONPATH=/usr/lib/oboro-pkg
 mode=$(cat /run/credentials/@system/distro.pkgtest 2>/dev/null)
-work=/var/tmp/oboro-pkgtest
+case "$mode" in
+    run|env|gui) ;;
+    *) echo "pkgtest: no mode from the test harness; nothing to do" >&2; exit 0 ;;
+esac
+# A directory of its own, made here: one with a known name in /var/tmp could
+# be made first by any user, who would then swap the packages installed from
+# it as root.
+work=$(mktemp -d /var/tmp/oboro-pkgtest.XXXXXX)
 failed=0
 
 DEB_URL="https://snapshot.debian.org/archive/debian/20240101T000000Z/pool/main/h/hello/hello_2.10-3_amd64.deb"
@@ -70,8 +77,6 @@ demo_tree() { # <directory> <version>: a self-contained program with a menu entr
         > "$1/usr/share/applications/oboro-demo.desktop"
 }
 
-rm -rf "$work"
-mkdir -p "$work"
 say "START mode ${mode:-missing}"
 for _ in $(seq 1 60); do getent hosts snapshot.debian.org >/dev/null 2>&1 && break; sleep 2; done
 
@@ -243,7 +248,7 @@ fi
 # --- 1. a real .deb -----------------------------------------------------------
 tool analyze "$work/hello.deb" > "$work/a.json"
 [ "$(field "$work/a.json" 'd["installable"]')" = True ]; check "Debian hello can be installed" $? "$(field "$work/a.json" '"%s %s, %d files, problems %s" % (d["name"], d["version"], d["files"], d["problems"])')"
-tool install "$work/hello.deb" > "$work/i.json" 2>&1; check "Debian hello installed" $? "$(tail -n1 "$work/i.json" | cut -c1-200)"
+tool install "$work/hello.deb" --sha256 "$DEB_SHA" > "$work/i.json" 2>&1; check "Debian hello installed" $? "$(tail -n1 "$work/i.json" | cut -c1-200)"
 [ "$(LC_ALL=C hello 2>&1)" = "Hello, world!" ]; check "it runs" $? "hello says: $(hello 2>&1 | head -c 60)"
 [ "$(owner /usr/bin/hello)" = "foreign-pkg/hello" ]; check "Portage knows whose file it is" $? "/usr/bin/hello belongs to $(owner /usr/bin/hello)"
 [ "$(tool list | field /dev/stdin '[p["name"] + "-" + p["version"] for p in d]')" = "['hello-2.10']" ]
@@ -252,7 +257,7 @@ check "listed as installed" $? "$(tool list | tr -d '\n ' | cut -c1-120)"
 # --- 2. a real .rpm, as a newer version of the same program -------------------
 tool analyze "$work/hello.rpm" > "$work/a.json"
 [ "$(field "$work/a.json" 'd["installable"]')" = True ]; check "Fedora hello can be installed over it" $? "$(field "$work/a.json" '"%s %s, %d files, installed %s, problems %s" % (d["name"], d["version"], d["files"], d["installed_version"], d["problems"])')"
-tool install "$work/hello.rpm" > "$work/i.json" 2>&1; check "Fedora hello installed" $? "$(tail -n1 "$work/i.json" | cut -c1-200)"
+tool install "$work/hello.rpm" --sha256 "$RPM_SHA" > "$work/i.json" 2>&1; check "Fedora hello installed" $? "$(tail -n1 "$work/i.json" | cut -c1-200)"
 hello --version 2>&1 | head -n1 | grep -q '2\.12\.1'; check "the newer version runs" $? "$(hello --version 2>&1 | head -n1)"
 [ "$(ls -d /var/db/pkg/foreign-pkg/hello-* | wc -l)" = 1 ]; check "the older version was replaced, not kept beside it" $? "$(ls /var/db/pkg/foreign-pkg/ | xargs)"
 tool remove hello > "$work/r.json" 2>&1; check "removed" $? "$(tail -n1 "$work/r.json" | cut -c1-160)"
