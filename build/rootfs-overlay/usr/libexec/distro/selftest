@@ -434,6 +434,25 @@ PY2
     fi
 fi
 
+# --- a credential from the ESP (distro.attack=esp-credential) ------------------
+# The harness left /loader/credentials/distro.pkgtest.cred on the ESP and
+# started a copy of the system's kernel image from there: systemd-stub hands
+# it over. The test units must take credentials from @system only, never
+# from the ESP: the package test would install packages as root.
+if [ "$(cat /run/credentials/@system/distro.attack 2>/dev/null)" = esp-credential ]; then
+    for _ in $(seq 1 60); do
+        [ "$(systemctl show -p ConditionTimestampMonotonic --value distro-pkgtest.service)" != 0 ] && break
+        sleep 1
+    done
+    cond=$(systemctl show -p ConditionResult --value distro-pkgtest.service)
+    started=$(systemctl show -p ExecMainStartTimestampMonotonic --value distro-pkgtest.service)
+    where=$(ls -d /run/credentials/@system/distro.pkgtest /run/credentials/@encrypted/distro.pkgtest \
+        /run/credentials/*/distro.pkgtest 2>/dev/null | sort -u | xargs)
+    check "credential from the ESP" "$([ -n "$where" ] && [ ! -e /run/credentials/@system/distro.pkgtest ] &&
+        [ "$cond" = no ] && [ "${started:-0}" = 0 ] && echo ok || echo fail)" \
+        "the ESP's distro.pkgtest arrived in ${where:-no credential directory}; the package test's condition: ${cond:-unknown}, started: $([ "${started:-0}" = 0 ] && echo no || echo YES)"
+fi
+
 # --- Secure Boot --------------------------------------------------------------
 # For the tests that start the VM the way PCs are sold, with Secure Boot on
 # (credential distro.secureboot): it is still on, Microsoft's keys in the

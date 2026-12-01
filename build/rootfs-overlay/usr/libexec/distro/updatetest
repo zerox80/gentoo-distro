@@ -24,6 +24,7 @@ say() { echo "DISTRO-UPDATETEST: $*" > "$out"; }
 export PYTHONPATH=/usr/lib/oboro-updater
 
 mode=$(cat /run/credentials/@system/distro.updatetest 2>/dev/null)
+[ -n "$mode" ] || { echo "updatetest: no mode from the test harness; nothing to do" >&2; exit 0; }
 stage_file=/home/.oboro-updatetest-stage
 cut_marker=/home/.oboro-updatetest-cut
 repo=/var/db/repos/oboro

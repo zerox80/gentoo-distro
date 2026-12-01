@@ -2,7 +2,10 @@
 Description=Apply the test harness's development overlay
 # Only when the harness asks for it through a systemd credential
 # (QEMU: -smbios type=11,value=io.systemd.credential:distro.overlay=1).
-ConditionCredential=distro.overlay
+# Only a credential the harness passes in @system (SMBIOS in a VM, never a
+# physical machine): a credential file on the ESP, which systemd-stub hands
+# over too, lands in @encrypted and must not start it.
+ConditionPathExists=/run/credentials/@system/distro.overlay
 After=local-fs.target
 Before=distro-live-setup.service distro-selftest.service distro-installtest.service display-manager.service distro-updatetest.service oboro-updater-boot.service oboro-updater-resume.service
 

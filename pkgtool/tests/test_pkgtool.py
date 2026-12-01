@@ -2,6 +2,7 @@ import fcntl
 import gzip
 import lzma
 import os
+import pwd
 import re
 import shutil
 import signal
@@ -1411,3 +1412,76 @@ def test_a_staged_copy_left_by_a_killed_installation_goes_at_the_next_one(portag
     with pytest.raises(manage.InstallError):
         manage.remove("demo")                               # not installed; the start-up work runs first
     assert not stale.exists()
+
+
+# --- the file the user picked is read with that user's rights --------------------
+
+@needs_bsdtar
+def test_a_link_in_place_of_the_package_is_not_followed(portage, tmp_path):
+    # Swapped for a link to a file only root may read, after the window looked at it.
+    secret = tmp_path / "root-only"
+    secret.write_bytes(b"the disk's key")
+    picked = tmp_path / "picked.deb"
+    picked.symlink_to(secret)
+    with pytest.raises(manage.InstallError):
+        manage.install(picked)
+    assert [p.name for p in portage.distdir.iterdir()] == []
+
+
+@needs_bsdtar
+def test_the_copy_is_staged_where_only_root_can_look_and_installed_readable(portage, tmp_path, monkeypatch):
+    seen = {}
+    real_stage = manage._stage
+
+    def stage(path, directory):
+        seen["mode"] = directory.stat().st_mode & 0o777
+        seen["name"] = directory.name
+        staged, digest = real_stage(path, directory)
+        seen["file"] = staged.stat().st_mode & 0o777
+        return staged, digest
+    monkeypatch.setattr(manage, "_stage", stage)
+    manage.install(_demo(tmp_path, "1.0"))
+    assert seen["mode"] == 0o700 and seen["file"] == 0o600
+    assert seen["name"].startswith(".oboro-foreign-incoming-") and seen["name"] != ".oboro-foreign-incoming-"
+    assert (portage.distdir / "oboro-foreign-demo-1.0.deb").stat().st_mode & 0o777 == 0o644
+    assert [p.name for p in portage.distdir.iterdir()] == ["oboro-foreign-demo-1.0.deb"]
+
+
+@needs_bsdtar
+def test_the_checksum_is_of_what_was_copied(portage, tmp_path):
+    package = _demo(tmp_path, "1.0")
+    with pytest.raises(manage.InstallError, match="changed after it was checked"):
+        manage.install(package, expected_sha256="0" * 64)
+    assert [p.name for p in portage.distdir.iterdir()] == []
+    import hashlib
+    good = hashlib.sha256(package.read_bytes()).hexdigest()
+    assert manage.install(package, expected_sha256=good)["version"] == "1.0"
+
+
+def test_through_pkexec_the_file_is_read_as_the_user_who_asked(tmp_path, monkeypatch):
+    started = {}
+
+    class Process:
+        def __init__(self, argv, **options):
+            started.update(options, argv=argv)
+            self.stdout = open(tmp_path / "content", "rb")
+
+        def wait(self):
+            return 0
+    (tmp_path / "content").write_bytes(b"package")
+    monkeypatch.setattr(manage.os, "geteuid", lambda: 0)
+    monkeypatch.setenv("PKEXEC_UID", str(os.getuid()))
+    monkeypatch.setattr(manage.subprocess, "Popen", Process)
+    staged, digest = manage._stage(tmp_path / "picked.deb", tmp_path)
+    assert started["argv"] == ["cat", "--", str(tmp_path / "picked.deb")]
+    assert started["user"] == os.getuid() and started["group"] == pwd.getpwuid(os.getuid()).pw_gid
+    assert staged.read_bytes() == b"package"
+
+
+@needs_bsdtar
+def test_staged_copies_left_by_a_cut_are_cleared(portage, tmp_path):
+    left = portage.distdir / ".oboro-foreign-incoming-abc123"
+    left.mkdir(parents=True)
+    (left / "package").write_bytes(b"half")
+    manage.install(_demo(tmp_path, "1.0"))
+    assert not left.exists()

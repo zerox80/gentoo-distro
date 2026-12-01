@@ -1,5 +1,6 @@
 """The updater's phases against a pretend Portage."""
 import json
+import time
 
 import pytest
 
@@ -93,6 +94,34 @@ def test_offline_is_not_reported_as_up_to_date(machine):
     # The earlier result is still there, with its date.
     assert status["updates"]["system"] == [{"name": "old/result"}]
     assert status["checked_at"] == "2026-11-27T10:00:00+0000"
+
+
+def test_an_old_snapshot_after_a_refresh_is_not_reported_as_up_to_date(machine, paths):
+    """emerge-webrsync ends without an error when it finds nothing newer
+    than what is here, so a network that keeps the newest snapshots away
+    would freeze every update while the updater said "up to date"."""
+    machine.pretend = NOTHING
+    up = updater(machine)
+    up.publish(updates={"system": [{"name": "old/result"}], "flatpak": [], "firmware": []},
+               checked_at="2026-11-27T10:00:00+0000")
+    service.REPO_TIMESTAMP.write_text("1795998900 Mon 30 Nov 2026 12:35:00 AM UTC\n")
+    real_time = time.time
+    try:
+        time.time = lambda: 1795998900 + 5 * 24 * 3600
+        status = up.check()
+    finally:
+        time.time = real_time
+    assert status["phase"] == "failed" and "2026-11-30" in status["error"]
+    assert status["updates"]["system"] == [{"name": "old/result"}]
+
+
+def test_a_recent_snapshot_counts_and_one_without_a_date_does_not(machine, paths):
+    machine.pretend = NOTHING
+    assert updater(machine).check()["phase"] == "idle"
+    service.REPO_TIMESTAMP.unlink()
+    assert updater(machine).check()["phase"] == "failed"
+    # Without refreshing, the age of what is here is no news.
+    assert updater(machine).check(sync=False)["phase"] == "idle"
 
 
 def test_a_check_without_refreshing_does_not_need_the_servers(machine):
