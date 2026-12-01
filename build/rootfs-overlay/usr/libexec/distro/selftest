@@ -27,6 +27,14 @@ wait_for() { # <seconds> <command...>
     return 1
 }
 finish() {
+    # The harness switches the VM off without shutting it down once it has
+    # the result, and may then edit /boot offline (scripts/tamper-boot-menu.py):
+    # what this start wrote there must be in the file system itself, not only
+    # in its journal, or the next start replays the journal over that edit.
+    sync
+    if mountpoint -q /boot; then
+        fsfreeze --freeze /boot 2>/dev/null && fsfreeze --unfreeze /boot
+    fi
     if [ "$failed" = 0 ]; then
         say "PASS all checks"
     else
@@ -139,6 +147,11 @@ fi
 if [ -n "$expect_crypt" ] && [ -n "$uki_conf" ]; then
     # Started from a signed unified kernel image, with its own command line.
     stub=/sys/firmware/efi/efivars/StubPcrKernelImage-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+    # systemd-stub always leaves StubInfo; StubPcrKernelImage only when it
+    # measured the image into a TPM, which a computer without one has not.
+    stub_info=/sys/firmware/efi/efivars/StubInfo-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+    stub_ran=""
+    if [ -e "$stub" ] || { [ -e "$stub_info" ] && [ ! -e /dev/tpmrm0 ]; }; then stub_ran=yes; fi
     words() { tr -s '[:space:]' ' ' | tr -d '\0' | sed 's/^ //; s/ $//'; }
     running=$(words < /proc/cmdline)
     image=/boot/oboro-uki/oboro-$(uname -r).efi
@@ -160,10 +173,10 @@ PY2
         *" console="*) ;;
         *) running=$(sed -E 's/( console=[^ ]+)+$//' <<<"$running") ;;
     esac
-    if [ -e "$stub" ] && [ -n "$inside" ] && [ "$running" = "$inside" ]; then
+    if [ -n "$stub_ran" ] && [ -n "$inside" ] && [ "$running" = "$inside" ]; then
         check "kernel image" ok "started from $image, with the command line signed into it"
     else
-        check "kernel image" fail "stub measured: $([ -e "$stub" ] && echo yes || echo no); running \"$running\"; image ${image:-none} says \"$inside\""
+        check "kernel image" fail "stub measured: $([ -e "$stub" ] && echo yes || echo no), stub info: $([ -e "$stub_info" ] && echo yes || echo no), TPM: $([ -e /dev/tpmrm0 ] && echo yes || echo no); running \"$running\"; image ${image:-none} says \"$inside\""
     fi
     for option in rd.shell=0 rd.emergency=reboot root=/dev/mapper/oboro-root; do
         case " $running " in
@@ -669,15 +682,6 @@ if [ -n "$bootnext" ]; then
     else
         check "next start" fail "no firmware entry \"$bootnext\" to start next"
     fi
-fi
-
-# The harness switches the VM off without shutting it down, and may then edit
-# /boot offline (scripts/tamper-boot-menu.py): what this start wrote there
-# must be in the file system itself, not only in its journal, or the next
-# start replays the journal over that edit.
-sync
-if mountpoint -q /boot; then
-    fsfreeze --freeze /boot 2>/dev/null && fsfreeze --unfreeze /boot
 fi
 
 finish
