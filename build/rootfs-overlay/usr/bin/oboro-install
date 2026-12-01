@@ -4,4 +4,15 @@
 # (/usr/libexec/oboro-installer/helper, through sudo). A second start raises
 # the window that is open already.
 log=/run/user/$(id -u)/oboro-installer.log
-exec /usr/lib/oboro-installer/app/oboro-installer "$@" 2>>"$log"
+dock=gdx-dock@zerox80.github.io
+
+# The window switches the dock off while it is shown, and on again when it is
+# minimised or closes. Should it crash instead, the dock is switched on here,
+# if it was on before.
+before=$(LC_ALL=C gnome-extensions info "$dock" 2>/dev/null | sed -n 's/^ *State: *//p')
+/usr/lib/oboro-installer/app/oboro-installer "$@" 2>>"$log"
+status=$?
+if [ "$status" -gt 128 ] && [ "$before" = ACTIVE ]; then
+    gnome-extensions enable "$dock" 2>>"$log"
+fi
+exit "$status"

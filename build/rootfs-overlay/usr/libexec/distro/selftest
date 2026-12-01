@@ -440,6 +440,27 @@ fullscreen=$(as_user gsettings get org.gnome.shell.extensions.gdx-dock show-in-f
 check "dock in full screen" "$([ "$fullscreen" = false ] && echo ok || echo fail)" \
     "show-in-fullscreen is ${fullscreen:-unreadable}"
 
+# The installer's window switches the dock off while it is shown, and on again
+# when it goes; here it is ended from outside, as when the session closes.
+# Started without oboro-install, which would switch the dock on after the
+# window ended through a signal, so that this is the window's own doing.
+# Only the live session has the installer.
+if [ "$user" = live ] && [ -e /usr/local/share/applications/org.oboro.Installer.desktop ]; then
+    wayland=$(cd "/run/user/$uid" 2>/dev/null && ls -d wayland-? 2>/dev/null | head -n1)
+    as_user env WAYLAND_DISPLAY="${wayland:-wayland-0}" \
+        /usr/lib/oboro-installer/app/oboro-installer >/dev/null 2>&1 &
+    dock_off() { state=$(dock_state); [ -n "$state" ] && [ "$state" != ACTIVE ]; }
+    wait_for 60 dock_off
+    state=$(dock_state)
+    check "dock off for the installer" "$([ -n "$state" ] && [ "$state" != ACTIVE ] && echo ok || echo fail)" \
+        "state ${state:-not found} with the installer's window open"
+    pkill -TERM -u "$user" -x oboro-installer
+    wait_for 30 dock_active
+    state=$(dock_state)
+    check "dock back after the installer" "$([ "$state" = ACTIVE ] && echo ok || echo fail)" \
+        "state ${state:-not found} once the window has gone"
+fi
+
 # --- language and keyboard layout ---------------------------------------------
 # The desktop session has to run in the language of /etc/locale.conf. It is
 # started through a login shell, which takes LANG from /etc/profile.env, and

@@ -106,8 +106,8 @@ this repository writes to a physical disk.
   is written to `/etc/portage`, so an installed system's updates keep to it.
 - **Desktop:** GNOME on Wayland with [GDX Dock](https://github.com/zerox80/gdx-dock)
   enabled for every user by default. It stays out of the way of a window in
-  full screen (its settings can show it there), and it can be turned off in
-  Extensions. The
+  full screen (its settings can show it there) and, in the live session, of
+  the installer's window, and it can be turned off in Extensions. The
   power mode (balanced, performance, power saver) is in the quick settings:
   power-profiles-daemon runs, which GNOME needs for it and Gentoo's GNOME
   does not bring along.
@@ -158,7 +158,8 @@ the same bound, so a GNOME upgrade is held back until the dock supports it.
 ## The installer
 
 "Install Oboro OS" in the live session's dock opens the installer: one
-window, always filling the screen between the top bar and the dock, from the
+window, always filling the screen below the top bar, with the dock out of
+the way while it is shown, from the
 language to the restart, in English, German, French,
 Spanish, Italian, Portuguese (Portugal and Brazil), Dutch, Polish, Turkish,
 Russian, Ukrainian, Japanese, Chinese (simplified and traditional), Korean
@@ -196,13 +197,18 @@ and `@home`, zstd compression) with GRUB as boot loader.
 
 - **The window** ([`installer/app`](installer/app)) runs as the live
   session's user, always maximised: it goes back to that whenever something
-  takes it out of it. Not full screen, because the dock stays on top of
-  full-screen windows and would cover the page's buttons. Flutter draws all
+  takes it out of it. Not full screen, so that the top bar's network, sound
+  and power menus stay at hand. While it is shown, the window switches GDX
+  Dock off through GNOME Shell's extension interface, and GNOME's own top bar
+  takes its place; other windows keep the dock. Flutter draws all
   of it, the close button in the top corner too: next to Flutter's view
   nothing GTK draws reaches the screen, so the window has no title bar.
   "Try the live system", at the bottom of the list of steps and also while it
-  installs, gets it out of the way without losing anything; the installer's
-  launcher in the dock brings it back. It starts its privileged half through
+  installs, gets it out of the way without losing anything and gives the
+  dock back; the installer's launcher in the dock brings it back, and the dock
+  goes again. When the window closes, or is ended from outside, it switches
+  the dock on again, and `oboro-install` does so should the window crash. It
+  starts its privileged half through
   `sudo` and talks to it in JSON lines. A second start raises the window that
   is open; while it installs, the window cannot be closed.
 - **The helper** ([`oboro_installer/helper.py`](installer/oboro_installer/helper.py))
