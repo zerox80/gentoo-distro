@@ -2,7 +2,7 @@
 """Prove that an installation left the simulated Windows disk alone.
 
     verify-windows-disk.py snapshot <image> <snapshot.json>
-    verify-windows-disk.py compare <before.json> <after.json> identical|alongside
+    verify-windows-disk.py compare <before.json> <after.json> identical|alongside|alongside-encrypted
 
 "identical"  every byte of the disk is what it was (isolated installation,
              or installation to a different disk).
@@ -10,6 +10,8 @@
              its own directory on the EFI system partition, and nothing else:
              every existing partition table entry, every byte of the other
              partitions, and every existing file on the ESP is unchanged.
+"alongside-encrypted"  the same with two new partitions: /boot and the
+             encrypted system.
 
 Needs sfdisk and mtools. Exit status 0 means the disk passed.
 """
@@ -127,12 +129,13 @@ def compare(before: dict, after: dict, mode: str) -> list[str]:
         elif old["sha256"] != new["sha256"]:
             problems.append(f"partition {old['index']} ({old['name']}) has different contents")
     added = [p for k, p in new_by_key.items() if k not in old_by_key]
-    if len(added) != 1:
-        problems.append(f"expected exactly one new partition, found {len(added)}")
-    for new in added:
-        for old in before["partitions"]:
+    expected = 2 if mode == "alongside-encrypted" else 1
+    if len(added) != expected:
+        problems.append(f"expected exactly {expected} new partition(s), found {len(added)}")
+    for i, new in enumerate(added):
+        for old in before["partitions"] + added[:i]:
             if new["start"] < old["start"] + old["size"] and old["start"] < new["start"] + new["size"]:
-                problems.append(f"the new partition overlaps partition {old['index']}")
+                problems.append(f"the new partition {new['index']} overlaps partition {old['index']}")
     return problems
 
 
