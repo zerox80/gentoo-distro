@@ -1,0 +1,52 @@
+# Oboro OS: the boot menu, on the picture the start screen shows afterwards
+# (background.png is copied here from the start screen's theme when the image
+# is built, with GRUB's fonts: build/configure-rootfs.sh). GRUB cannot fit a
+# picture to the screen any other way than by stretching it; the start screen
+# does the same where the screen is close to 16:9.
+title-text: ""
+desktop-image: "background.png"
+desktop-image-scale-method: "stretch"
+desktop-color: "#06060f"
+
+# GRUB's terminal over the whole screen and without a frame: what an entry
+# prints when it starts ("Loading Linux ...") stands on the picture, which
+# the terminal has as its background (starting.png, with the start screen's
+# line and light at rest: etc/grub.d/05_oboro_screen), and the menu is gone.
+# An entry that prints nothing clears the screen to that picture.
+terminal-font: "Unifont Regular 16"
+terminal-left: "0"
+terminal-top: "0"
+terminal-width: "100%"
+terminal-height: "100%"
+terminal-border: "0"
+
+# The countdown: a thin line where the start screen's light runs later
+# (74.28 % down; the bar itself is 28 pixels high and empty but for the line).
++ progress_bar {
+  id = "__timeout__"
+  left = 50%-347
+  top = 74%-11
+  width = 694
+  height = 28
+  text = ""
+  bar_style = "track_*.png"
+  highlight_style = "fill_*.png"
+}
+
++ boot_menu {
+  left = 50%-260
+  top = 79%
+  width = 520
+  height = 17%
+  item_font = "DejaVu Sans Regular 16"
+  item_color = "#9d97c4"
+  selected_item_color = "#ffffff"
+  item_height = 30
+  item_padding = 0
+  item_spacing = 4
+  icon_width = 0
+  icon_height = 0
+  item_icon_space = 12
+  selected_item_pixmap_style = "select_*.png"
+  scrollbar = false
+}

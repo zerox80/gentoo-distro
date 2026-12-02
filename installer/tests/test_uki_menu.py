@@ -76,6 +76,14 @@ def test_every_image_gets_an_entry_the_newest_first(boot):
     assert "menuentry 'Oboro OS (Linux 6.18.9-gentoo-dist)'" in menu
 
 
+def test_an_entry_clears_the_menu_before_it_starts_its_image(boot):
+    """Reading and checking an image takes seconds: the menu goes first, and
+    the picture behind it stays (05_oboro_screen), not a menu that looks stuck."""
+    boot.image("6.18.9-gentoo-dist")
+    entry = [l.strip() for l in boot.menu().splitlines()]
+    assert entry.index("clear") + 1 == entry.index("chainloader /oboro-uki/oboro-6.18.9-gentoo-dist.efi")
+
+
 def test_without_images_or_without_the_setting_nothing_is_printed(boot):
     assert boot.menu() == ""
     boot.image("6.18.9-gentoo-dist")

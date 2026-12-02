@@ -1,0 +1,32 @@
+#! /bin/sh
+set -e
+# Oboro OS: the picture of the boot menu (GRUB_THEME, the "oboro" theme) is
+# the background of GRUB's terminal as well, there with the start screen's
+# line under the name and its light at rest (starting.png). When an entry
+# starts, the menu goes and that picture stays, with whatever the entry
+# prints on it; the kernel leaves the screen as it is (video=efifb:nobgrt)
+# until the start screen shows the same and moves the light on. Without this
+# the terminal is a black box.
+#
+# After 00_header, which has switched to the graphical terminal and named the
+# theme. Only for our own theme, and only for a regular file where the theme
+# is: /boot is not encrypted, and nothing else there is given to GRUB to read
+# as a picture.
+prefix="/usr"
+exec_prefix="/usr"
+datarootdir="/usr/share"
+. "$pkgdatadir/grub-mkconfig_lib"
+
+picture=/boot/grub/themes/oboro/starting.png
+[ "${GRUB_THEME:-}" = /boot/grub/themes/oboro/theme.txt ] || exit 0
+[ -f "$GRUB_THEME" ] && [ ! -L "$GRUB_THEME" ] || exit 0
+[ -f "$picture" ] && [ ! -L "$picture" ] || exit 0
+is_path_readable_by_grub "$picture" || exit 0
+
+prepare_grub_to_access_device "$(${grub_probe} --target=device "$picture")"
+cat << SCREEN
+if [ "\$theme" != "" ]; then
+	insmod png
+	background_image -m stretch "$(make_system_path_relative_to_its_root "$picture")"
+fi
+SCREEN

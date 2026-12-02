@@ -64,6 +64,22 @@ done
 # The installer grants the first user sudo rights through a file in here.
 install -d -m 0750 /etc/sudoers.d
 
+# --- boot menu and start screen ------------------------------------------------
+# One picture from the boot menu to the login screen. GRUB's menu gets its
+# theme where GRUB reads it, /boot/grub/themes (which goes to an installed
+# system's /boot with the rest of the image): our files, the start screen's
+# picture, and the two fonts of GRUB's own that the theme names.
+menu_theme=/boot/grub/themes/oboro
+install -d "$menu_theme"
+install -m 0644 /usr/share/grub/themes/oboro/* "$menu_theme/"
+install -m 0644 /usr/share/plymouth/themes/oboro/background.png /usr/share/grub/unicode.pf2 \
+    /usr/share/grub/themes/starfield/dejavu_16.pf2 "$menu_theme/"
+sed -i 's|^GRUB_THEME=.*|GRUB_THEME="/boot/grub/themes/oboro/theme.txt"|' /etc/default/grub
+grep -qx 'GRUB_THEME="/boot/grub/themes/oboro/theme.txt"' /etc/default/grub ||
+    { echo "/etc/default/grub does not name the boot menu's theme" >&2; exit 1; }
+[ "$(plymouth-set-default-theme)" = oboro ] ||
+    { echo "the start screen is not Plymouth's theme (/etc/plymouth/plymouthd.conf)" >&2; exit 1; }
+
 # --- desktop defaults --------------------------------------------------------
 # Enabled for every user by default; anyone can still turn it off in Extensions.
 eselect gnome-shell-extensions enable gdx-dock@zerox80.github.io
@@ -146,6 +162,10 @@ grep -q 'systemd-pcrphase-initrd.service' <<<"$contents" ||
 # Nothing in it may resume from hibernation (usr/lib/dracut/dracut.conf.d).
 ! grep -q 'systemd-hibernate-resume' <<<"$contents" ||
     { echo "$initramfs can resume from hibernation" >&2; exit 1; }
+# Nor does it carry the start screen, which would bring every graphics driver
+# with it (usr/lib/dracut/dracut.conf.d).
+! grep -q 'plymouthd' <<<"$contents" ||
+    { echo "$initramfs carries the start screen" >&2; exit 1; }
 
 # --- live initramfs --------------------------------------------------------
 # A second initramfs that can find and mount the squashfs on the ISO. The
@@ -153,5 +173,8 @@ grep -q 'systemd-pcrphase-initrd.service' <<<"$contents" ||
 kver=$(basename "$(find /lib/modules -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)")
 [ -n "$kver" ] || { echo "no kernel modules found under /lib/modules" >&2; exit 1; }
 dracut --force --no-hostonly --add "dmsquash-live" --kver "$kver" /boot/initramfs-live.img
+contents=$(lsinitrd /boot/initramfs-live.img)
+! grep -q 'plymouthd' <<<"$contents" ||
+    { echo "/boot/initramfs-live.img carries the start screen" >&2; exit 1; }
 
 echo "configured rootfs for kernel $kver"

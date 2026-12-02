@@ -11,6 +11,10 @@ set -e
 # GRUB starts a UKI with "chainloader": shim checks its signature, and
 # systemd-stub inside it ignores a command line given from outside while
 # Secure Boot is on. The newest kernel comes first and is the default.
+#
+# "clear" first: the menu goes and the picture behind it stays (see
+# 05_oboro_screen) while the image is read and checked, which takes seconds
+# and used to leave the menu standing as if nothing had happened.
 grep -qx 'UKI=yes' /etc/oboro/secureboot/config 2>/dev/null || exit 0
 
 prefix="/usr"
@@ -55,6 +59,7 @@ for uki in $ukis; do
     cat << ENTRY
 menuentry '$(echo "$title" | grub_quote)' --class oboro --class gnu-linux --class os --unrestricted \$menuentry_id_option '$id' {
 $access
+	clear
 	chainloader $path/$file
 }
 ENTRY

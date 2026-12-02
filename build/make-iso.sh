@@ -63,14 +63,48 @@ if [ -d /extras/var/cache/oboro-extras ]; then
 fi
 
 # --- boot menu -------------------------------------------------------------
-live_args="root=live:CDLABEL=$ISO_LABEL rd.live.image rd.live.overlay.overlayfs=1"
+live_args="root=live:CDLABEL=$ISO_LABEL rd.live.image rd.overlay=1"
+# The menu is on the picture the start screen shows later, as on an installed
+# system (the theme the image carries under /boot/grub/themes). When the live
+# system is chosen the menu goes and the picture stays ("clear"), the kernel
+# keeps the screen as GRUB set it up (gfxpayload) and leaves the picture on
+# it, and the start screen takes over once a graphics driver is loaded. The
+# other two entries are for when that goes wrong: they show what the kernel
+# says. A GRUB that cannot load the font keeps its text menu.
+theme=$root/boot/grub/themes/oboro
+[ -f "$theme/theme.txt" ] && [ -f "$theme/background.png" ] && [ -f "$theme/starting.png" ] &&
+    [ -f "$theme/unicode.pf2" ] ||
+    { echo "the boot menu's theme is not in the rootfs ($theme)" >&2; exit 1; }
+start_screen="splash loglevel=3 video=efifb:nobgrt"
+menu_screen() { # <the theme's directory as GRUB names it>: the lines that put the menu on the picture
+    cat <<SCREEN
+if loadfont $1/unicode.pf2; then
+    loadfont $1/dejavu_16.pf2
+    insmod gfxterm
+    insmod gfxterm_background
+    insmod gfxmenu
+    insmod png
+    set gfxmode=auto
+    terminal_output gfxterm
+    background_image -m stretch $1/starting.png
+    clear
+    set theme=$1/theme.txt
+    export theme
+fi
+SCREEN
+}
+mkdir -p "$iso/boot/grub/themes"
+cp -r "$theme" "$iso/boot/grub/themes/oboro"
 cat > "$iso/boot/grub/grub.cfg" <<EOF
 set default=0
 set timeout=5
 insmod all_video
+$(menu_screen /boot/grub/themes/oboro)
 
 menuentry "$DISTRO_NAME $DISTRO_VERSION (Live)" {
-    linux /boot/vmlinuz $live_args quiet
+    clear
+    set gfxpayload=keep
+    linux /boot/vmlinuz $live_args quiet $start_screen
     initrd /boot/initramfs.img
 }
 menuentry "$DISTRO_NAME $DISTRO_VERSION (Live, safe graphics)" {
@@ -121,12 +155,18 @@ mv "$work/vmlinuz.signed" "$iso/boot/vmlinuz"
 # with a menu that started the signed kernel with someone else's initramfs.
 id_file=boot/grub/${DISTRO_ID}-$(date -u +%Y%m%d%H%M%S)-$(od -An -N4 -tx4 /dev/urandom | tr -d ' ').id
 : > "$iso/$id_file"
-mkdir -p "$work/memdisk/boot/grub"
+mkdir -p "$work/memdisk/boot/grub/themes"
 (cd "$iso" && sha256sum boot/vmlinuz boot/initramfs.img) > "$work/memdisk/boot/grub/files.sha256"
+# The theme is inside the signed GRUB as well: the picture it reads is the
+# one it was built with. It is on the screen before the kernel and the
+# initramfs are read through for their checksums, which takes a while from a
+# USB stick and used to be a black screen.
+cp -r "$theme" "$work/memdisk/boot/grub/themes/oboro"
 cat > "$work/memdisk/boot/grub/grub.cfg" <<EOF
 set default=0
 set timeout=5
 insmod all_video
+$(menu_screen "(memdisk)/boot/grub/themes/oboro")
 
 regexp --set 1:bootdisk '^\\(([^,)]+)' "\$cmdpath"
 set root=
@@ -149,7 +189,9 @@ fi
 
 if [ "\$verified" = yes ]; then
     menuentry "$DISTRO_NAME $DISTRO_VERSION (Live)" {
-        linux /boot/vmlinuz $live_args quiet
+        clear
+        set gfxpayload=keep
+        linux /boot/vmlinuz $live_args quiet $start_screen
         initrd /boot/initramfs.img
     }
     menuentry "$DISTRO_NAME $DISTRO_VERSION (Live, safe graphics)" {
@@ -161,6 +203,8 @@ if [ "\$verified" = yes ]; then
         initrd /boot/initramfs.img
     }
 else
+    # In text, on the firmware's own console (and its serial port), not on the picture.
+    terminal_output console
     echo "The kernel and initramfs on (\$root) are not the ones this GRUB was built with, or there is no $DISTRO_NAME medium."
     menuentry "Not the $DISTRO_NAME medium this GRUB belongs to: switch off" {
         halt
