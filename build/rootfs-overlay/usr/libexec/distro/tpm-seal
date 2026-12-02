@@ -64,7 +64,13 @@
 # anew, and the other computer's lists are its own: a shorter dbx there (a
 # firmware that never got the updates) has lost nothing. Which computer this
 # is: its TPM, and its mainboard as the firmware names it, so that clearing
-# the TPM does not make a computer another one.
+# the TPM does not make a computer another one. Another computer is only one
+# whose mainboard has a number of its own that is not the one of the last
+# binding. Where the mainboard has none (some firmware gives every board the
+# same, or none), or none was recorded, another TPM may as well be this
+# computer's own after someone cleared it, to have an older list taken for
+# another computer's: there the lists are compared as on the same computer,
+# and a disk that really was carried there is bound with the command above.
 set -euo pipefail
 
 accept_firmware=no
@@ -225,16 +231,28 @@ case "$board_uuid" in
     03000200-0400-0500-0006-000700080009) ;;
     *) board_id=$(cat "$dmi/sys_vendor" "$dmi/product_name" "$dmi/product_uuid" 2>/dev/null | sha256sum | cut -d' ' -f1) ;;
 esac
-# Another TPM than the one of the last binding: another computer, unless the
-# mainboard is the same one (its TPM was cleared, or the firmware's replaced
-# by a chip's). Without a record of the TPM there is nothing to tell by.
-other_computer=no
+# Another TPM than the one of the last binding. That alone says nothing: the
+# TPM of this very computer is another one once it was cleared (or the
+# firmware's replaced by a chip's), and clearing it takes a moment in the
+# firmware's setup. Another computer is one whose mainboard says so: a number
+# of its own, and another one than the last binding recorded. Without a
+# number on either side it cannot be told, and is taken for the same
+# computer: its lists are compared. Taking it for another one would switch
+# the comparison off for whoever clears the TPM and puts an older dbx back.
+other_computer=no other_tpm=no
 if [ -n "$tpm_id" ] && [ -s "$srk_record" ] && [ "$(cat "$srk_record")" != "$tpm_id" ]; then
-    other_computer=yes
-    if [ -n "$board_id" ] && [ -s "$board_record" ] && [ "$(cat "$board_record")" = "$board_id" ]; then
-        other_computer=no
+    other_tpm=yes
+    if [ -n "$board_id" ] && [ -s "$board_record" ] && [ "$(cat "$board_record")" != "$board_id" ]; then
+        other_computer=yes
     fi
 fi
+# Said with a refusal where the TPM is another one and the mainboard cannot
+# tell whether the computer is.
+carried_hint() {
+    [ "$other_tpm" = yes ] && [ "$other_computer" = no ] || return 0
+    if [ -n "$board_id" ] && [ -s "$board_record" ]; then return 0; fi     # the same mainboard: its TPM was cleared
+    echo "The TPM is not the one of the last binding, and the mainboard does not say whether this is another computer (it has no number of its own, or none was recorded). A disk that was carried here from another computer is bound with the same command." >&2
+}
 
 # The record of what PCR 7 is made of now, and whether it may be bound
 # (tpm-pcr7): 0 yes, 3 changed since the last binding, else never. A first
@@ -283,6 +301,8 @@ case "$state:$have" in
     *)
         if [ "$other_computer" = yes ]; then
             reason="this is another computer than the one it was bound to last"
+        elif [ "$other_tpm" = yes ]; then
+            reason="the TPM is another one than at the last binding (cleared, or a disk carried here), so the password was needed at this start"
         else
             reason="the firmware's Secure Boot state changed (PCR 7), so the password was needed at this start"
         fi ;;
@@ -293,6 +313,7 @@ if [ -n "$lost" ] && [ "$accept_firmware" != yes ]; then
     echo "WARNING: the firmware's list of revoked boot loaders (dbx) has lost $(wc -l <<<"$lost") entries since the disk was bound to the TPM." >&2
     echo "Someone may have put an older list there, so that a revoked boot loader starts again. The disk is NOT bound to this state: the password stays needed at every start." >&2
     echo "If the firmware was updated or reset on purpose, bind it with: /usr/libexec/distro/tpm-seal --accept-firmware-change" >&2
+    carried_hint
     exit 1
 fi
 
@@ -309,6 +330,7 @@ case "$code" in
     3)
         echo "WARNING: the firmware's Secure Boot keys changed in a way they should not by themselves (see above). The disk is NOT bound to this state: the password stays needed at every start." >&2
         echo "If the firmware was updated or reset on purpose, bind it with: /usr/libexec/distro/tpm-seal --accept-firmware-change" >&2
+        carried_hint
         exit 1 ;;
     1)
         echo "WARNING: this start is not one the disk may be bound to (see above). The password stays needed at every start." >&2
@@ -330,5 +352,6 @@ keep_dbx
 keep_profile
 case "$reason" in
     "the firmware's"*) echo "WARNING: the disk was bound to the TPM anew because the firmware's Secure Boot state changed; the password was needed at this start" >&2 ;;
+    "the TPM is another one"*) echo "WARNING: the disk was bound to another TPM than at the last binding; the password was needed at this start. Whoever did not clear the TPM or carry the disk here: someone may have had the computer." >&2 ;;
 esac
 echo "bound $device to the TPM ($reason): the next start opens it without the password"

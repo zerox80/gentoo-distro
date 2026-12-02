@@ -226,16 +226,77 @@ def test_clearing_the_tpm_does_not_make_a_computer_another_one(disk):
     assert bound(result) and "another computer" not in result.stdout, result.stderr
 
 
-@pytest.mark.parametrize("number", ["00000000-0000-0000-0000-000000000000", "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF",
-                                    "03000200-0400-0500-0006-000700080009", ""])
-def test_a_mainboard_without_a_number_of_its_own_is_told_by_its_tpm(disk, number):
+NO_NUMBER = ["00000000-0000-0000-0000-000000000000", "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF",
+             "03000200-0400-0500-0006-000700080009", ""]
+
+
+@pytest.mark.parametrize("number", NO_NUMBER)
+def test_a_mainboard_without_a_number_of_its_own_is_not_another_computer_by_its_tpm(disk, number):
+    """Someone clears the TPM and puts an older list back, on a mainboard
+    whose firmware gives it no number of its own. Up to 0.8.3 another TPM alone
+    made that another computer, whose list was not compared: the disk was
+    bound to the state with the older list, without a word."""
     disk.start_on(Computer("one tpm", number))
     assert bound(disk.seal())
     assert not (disk.luks / "tpm-board").exists()
-    # Two such computers are two computers.
-    disk.start_on(Computer("another tpm", number, revoked=40, extra="elsewhere"))
+    disk.start_on(Computer("the tpm, cleared", number, revoked=40, extra="an older list"))
     result = disk.seal()
-    assert bound(result) and "another computer" in result.stdout, result.stderr
+    assert result.returncode == 1 and "(dbx) has lost 360 entries" in result.stderr
+    assert "another computer" not in result.stdout
+    assert disk.enrolments() == 1
+    assert len((disk.luks / "tpm-dbx").read_text().split()) == 400
+    assert (disk.luks / "tpm-srk").read_text().strip() == hashlib.sha256(b"one tpm").hexdigest()
+    # A disk that really was carried to such a computer: the journal says how it is bound there.
+    assert "carried here from another computer is bound with the same command" in result.stderr
+    result = disk.seal("--accept-firmware-change")
+    assert bound(result), result.stderr
+    assert disk.enrolments() == 2 and len((disk.luks / "tpm-dbx").read_text().split()) == 40
+    assert "is current" in disk.seal().stdout
+
+
+@pytest.mark.parametrize("number", NO_NUMBER)
+def test_a_cleared_tpm_on_such_a_mainboard_is_bound_again_when_nothing_was_lost(disk, number):
+    disk.start_on(Computer("one tpm", number))
+    assert bound(disk.seal())
+    disk.start_on(Computer("the tpm, cleared", number, revoked=420, extra="a newer list"))
+    result = disk.seal()
+    assert bound(result) and "another computer" not in result.stdout, result.stderr
+    # Said aloud: the owner may not be the one who cleared it.
+    assert "WARNING: the disk was bound to another TPM than at the last binding" in result.stderr
+
+
+@pytest.mark.parametrize("first, second", [
+    (THINKPAD.board, NO_NUMBER[0]),      # the number is gone: not known to be another mainboard
+    (NO_NUMBER[2], ACER.board),          # none was recorded: nothing to tell it from
+])
+def test_only_two_numbers_that_differ_make_another_computer(disk, first, second):
+    disk.start_on(Computer("one tpm", first))
+    assert bound(disk.seal())
+    disk.start_on(Computer("another tpm", second, revoked=40, extra="elsewhere"))
+    result = disk.seal()
+    assert result.returncode == 1 and "(dbx) has lost" in result.stderr
+    assert "another computer" not in result.stdout and disk.enrolments() == 1
+
+
+def test_the_same_mainboard_with_its_tpm_cleared_gets_no_hint_about_a_carried_disk(disk):
+    disk.start_on(THINKPAD)
+    assert bound(disk.seal())
+    disk.start_on(Computer("a cleared tpm", THINKPAD.board, revoked=40, extra="an older list"))
+    result = disk.seal()
+    assert result.returncode == 1 and "(dbx) has lost" in result.stderr
+    assert "carried here" not in result.stderr
+
+
+def test_a_binding_made_by_0_8_is_compared_when_its_tpm_is_another_one(disk):
+    """0.8 recorded the TPM only. With another TPM and no mainboard on record
+    there is nothing that says another computer."""
+    disk.start_on(THINKPAD)
+    assert bound(disk.seal())
+    (disk.luks / "tpm-board").unlink()
+    disk.start_on(Computer("a cleared tpm", THINKPAD.board, revoked=40, extra="an older list"))
+    result = disk.seal()
+    assert result.returncode == 1 and "(dbx) has lost" in result.stderr
+    assert disk.enrolments() == 1
 
 
 def test_a_binding_made_by_0_8_gets_its_mainboard_recorded(disk):

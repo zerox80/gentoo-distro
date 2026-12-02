@@ -485,8 +485,21 @@ anything else.
     Microsoft's third-party CAs may have let something start unless that is
     accepted, and what is never bound is not bound there either. Another TPM
     on the same mainboard (a cleared one) is the same computer, and is
-    compared. A disk carried between two computers asks for the password
-    once at every change: it is bound to one TPM at a time.
+    compared. Another computer is only one whose mainboard has a number of
+    its own that differs from the recorded one. Some firmware gives none
+    (all zeros, all F, or the same default for every board); there, and for
+    a binding made before the mainboard was recorded, another TPM is taken
+    for this computer's own after it was cleared, and the lists are compared
+    (since 0.8.4). Up to 0.8.3 another TPM alone made such a computer another
+    one: whoever cleared the TPM in the firmware's setup and put the factory
+    keys back got the disk bound to the older dbx without a word, once the
+    owner had typed the password. A disk that really was carried to such a
+    computer and finds a shorter list there is bound with
+    `tpm-seal --accept-firmware-change`; the journal says so. A disk carried
+    between two computers asks for the password once at every change: it is
+    bound to one TPM at a time. The mainboard's number is what the firmware
+    says it is: someone who can rewrite it with the maker's tools and clear
+    the TPM is taken for another computer.
   - **What it means.** Whoever has the computer gets as far as the login
     screen, so the account's password matters: with the TPM the installer
     wants at least 8 characters for it, and three wrong passwords lock the

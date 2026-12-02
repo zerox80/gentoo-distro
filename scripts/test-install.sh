@@ -657,11 +657,22 @@ with open(sys.argv[1], "rb") as image:
     [ -s "$work/OVMF_VARS.short-dbx.fd" ] || { echo "    no variables with a shorter list"; exit 1; }
     mv "$work/OVMF_VARS.fd" "$work/OVMF_VARS.first.fd"
     cp "$work/OVMF_VARS.short-dbx.fd" "$work/OVMF_VARS.fd"
-    rm -rf "$work/tpm-cleared" "$work/other-computer"
+    rm -rf "$work/tpm-cleared" "$work/no-number" "$work/other-computer"
     start_installed dbx-lost "refused:(dbx) has lost" "$work/tpm-cleared" on "$passphrase"
     echo "    list with entries lost on this computer: $VM_RESULT after ${VM_ELAPSED}s"
     [ "$VM_RESULT" = pass ] ||
         { echo "    (tpm-seal must not bind the disk to a list that lost entries on the computer it was bound on)"; exit 1; }
+
+    # A mainboard that names no number of its own (QEMU's is all zeros, as
+    # some firmware's): another TPM there may be this computer's, cleared. Up
+    # to 0.8.3 the TPM alone made it another computer, whose shorter list was
+    # not compared, and the disk was bound to it.
+    echo ">>> [$scenario] the same with a mainboard that has no number of its own: starting with the password"
+    VM_UUID=""
+    start_installed dbx-lost-no-number "refused:(dbx) has lost" "$work/no-number" on "$passphrase"
+    echo "    list with entries lost, mainboard without a number: $VM_RESULT after ${VM_ELAPSED}s"
+    [ "$VM_RESULT" = pass ] ||
+        { echo "    (another TPM alone must not make another computer, whose list is not compared)"; exit 1; }
 
     echo ">>> [$scenario] the disk on another computer, whose list is the shorter one: starting with the password"
     VM_UUID=$other_computer
