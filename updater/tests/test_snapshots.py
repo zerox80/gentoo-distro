@@ -1,5 +1,6 @@
 import shutil
 import time
+from pathlib import Path
 
 from oboro_updater import snapshots
 
@@ -94,6 +95,9 @@ def test_the_note_about_a_running_update_is_not_part_of_a_restore_point():
 
 # --- an encrypted system: the kernels are on a /boot partition of its own ----------
 
+import os  # noqa: E402
+import stat  # noqa: E402
+
 import pytest  # noqa: E402
 
 KERNEL = "6.18.9-gentoo-dist-bin"     # the kernel the fixtures in conftest.py install
@@ -163,7 +167,7 @@ def test_keeping_a_restore_point_puts_its_kernel_back_and_drops_the_newer_one(bt
     names = {p.name for p in encrypted.iterdir()}
     assert f"kernel-{KERNEL}" in names and f"initramfs-{KERNEL}.img" in names
     assert f"kernel-{newer}" not in names and f"initramfs-{newer}.img" not in names
-    assert btrfs.ran(f"grub-mkconfig -o {encrypted}/grub/grub.cfg")
+    assert (encrypted / "grub/grub.cfg").read_text() == btrfs.MENU
 
 
 def test_without_a_boot_partition_nothing_is_copied(btrfs, paths, monkeypatch):
@@ -234,7 +238,8 @@ def test_keeping_a_restore_point_unpacks_its_image_and_makes_the_system_images_a
     assert btrfs.ran(f"{snapshots.SECUREBOOT_TOOL} unpack-uki {image}")
     # Every image anew, from the kept system's own kernels and initramfs.
     refresh = btrfs.calls.index(f"{snapshots.SECUREBOOT_TOOL} refresh --all")
-    assert refresh < btrfs.calls.index(f"grub-mkconfig -o {ukis}/grub/grub.cfg")
+    assert refresh < btrfs.calls.index(btrfs.ran("grub-mkconfig -o ")[0])
+    assert (ukis / "grub/grub.cfg").read_text() == btrfs.MENU
 
 
 def test_with_kernel_images_a_restore_point_is_kept_only_from_itself(btrfs, ukis):
@@ -350,4 +355,71 @@ def test_a_directory_with_a_kernels_name_does_not_stop_keeping(btrfs, encrypted)
     snaps.create("update-20261201-100000")
     (encrypted / "initramfs-0.0.1-planted.img").mkdir()
     snaps.keep("update-20261201-100000")
-    assert btrfs.ran(f"grub-mkconfig -o {encrypted}/grub/grub.cfg")
+    assert (encrypted / "grub/grub.cfg").read_text() == btrfs.MENU
+
+
+# --- GRUB's own menu: made inside the system, put on /boot as a new file -----------
+
+def test_grub_mkconfig_is_never_given_the_file_on_boot(btrfs, encrypted, paths):
+    assert snapshots.make_boot_menu(btrfs)
+    (call,) = btrfs.ran("grub-mkconfig")
+    written = Path(call.split()[-1])
+    assert written.name == "grub.cfg" and paths / "run/menu" in written.parents
+    assert encrypted not in written.parents
+    # ... and nothing is left of where it wrote.
+    assert list((paths / "run/menu").iterdir()) == []
+    menu = encrypted / "grub/grub.cfg"
+    assert menu.read_text() == btrfs.MENU and stat.S_IMODE(menu.stat().st_mode) == 0o600
+
+
+def test_a_link_in_place_of_the_boot_menu_is_replaced_and_not_written_through(btrfs, encrypted, paths):
+    """Someone with the switched-off computer leaves grub.cfg as a link to a
+    script root runs later (grub-mkconfig runs everything in /etc/grub.d)."""
+    script = paths / "etc/grub.d/41_custom"
+    script.parent.mkdir(parents=True)
+    script.write_text("#!/bin/sh\nexec tail -n +3 $0\n")
+    script.chmod(0o755)
+    (encrypted / "grub/grub.cfg").symlink_to(script)
+    assert snapshots.make_boot_menu(btrfs, existing_only=True)
+    assert script.read_text() == "#!/bin/sh\nexec tail -n +3 $0\n"
+    menu = encrypted / "grub/grub.cfg"
+    assert not menu.is_symlink() and menu.read_text() == btrfs.MENU
+
+
+def test_a_boot_menu_directory_that_is_a_link_is_refused(btrfs, encrypted, paths):
+    elsewhere = paths / "etc/grub.d"
+    elsewhere.mkdir(parents=True)
+    shutil.rmtree(encrypted / "grub")
+    (encrypted / "grub").symlink_to(elsewhere)
+    with pytest.raises(snapshots.SnapshotError, match="not a directory of its own"):
+        snapshots.make_boot_menu(btrfs)
+    assert list(elsewhere.iterdir()) == [] and not btrfs.ran("grub-mkconfig")
+
+
+def test_a_menu_that_could_not_be_made_leaves_the_one_that_is_there(btrfs, encrypted):
+    (encrypted / "grub/grub.cfg").write_text("the menu the system starts from\n")
+    btrfs.fail["grub-mkconfig"] = "Generating grub configuration file ...\nerror: syntax error.\n"
+    with pytest.raises(snapshots.SnapshotError) as refused:
+        snapshots.make_boot_menu(btrfs)
+    assert str(refused.value) == "grub-mkconfig failed: error: syntax error."
+    assert (encrypted / "grub/grub.cfg").read_text() == "the menu the system starts from\n"
+    # An empty one is no menu either.
+    btrfs.fail.clear()
+
+    def empty(argv, on_line=None):
+        Path(argv[2]).write_text("")
+        return 0, ""
+    with pytest.raises(snapshots.SnapshotError, match="empty"):
+        snapshots.make_boot_menu(empty)
+    assert (encrypted / "grub/grub.cfg").read_text() == "the menu the system starts from\n"
+    assert [n for n in os.listdir(encrypted / "grub") if n.endswith(".new")] == []
+
+
+def test_no_menu_is_made_where_there_is_none(btrfs, encrypted, paths, monkeypatch):
+    # A system without a menu of GRUB's yet: the updater's finishing step leaves it.
+    assert snapshots.make_boot_menu(btrfs, existing_only=True) is False
+    assert not (encrypted / "grub/grub.cfg").exists()
+    # No /boot/grub at all.
+    monkeypatch.setattr(snapshots, "BOOT", paths / "no-such-boot")
+    assert snapshots.make_boot_menu(btrfs) is False
+    assert not btrfs.ran("grub-mkconfig")

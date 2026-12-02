@@ -93,6 +93,16 @@ def running_kernel() -> str:
     return os.uname().release
 
 
+def log_note(text: str) -> None:
+    """A line of the updater's own in the log, next to the commands' output."""
+    try:
+        state.LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with open(state.LOG_FILE, "a") as log:
+            log.write(f"\n[{state.now()}] {text}\n")
+    except OSError:
+        pass
+
+
 class Updater:
     def __init__(self, run=run_logged, sleep=time.sleep):
         self.run = run
@@ -360,10 +370,12 @@ class Updater:
         self.publish(phase="finishing", message="Finishing", progress=None)
         self.run(["emerge", "--ask=n", "--getbinpkg", "--quiet-build=y", "--color=n",
                   "@preserved-rebuild"])
+        failed = list(work.get("failed_packages", []))
         code, _ = self.run(flatpak.update_argv())
         self.flatpak_updated = code == 0
         if not self.flatpak_updated:
-            self.publish(failed_packages=[*work.get("failed_packages", []), "Flatpak applications"])
+            failed.append("Flatpak applications")
+            self.publish(failed_packages=failed)
         # With Secure Boot on, a kernel or GRUB that is not signed with this
         # computer's key does not start. Kernels are signed as they are
         # installed; this signs any that slipped through, and renews GRUB and
@@ -371,10 +383,17 @@ class Updater:
         if SECUREBOOT_CONFIG.exists():
             code, output = self.run([SECUREBOOT_TOOL, "refresh"])
             if code != 0:
-                self.publish(failed_packages=[*work.get("failed_packages", []), "Secure Boot signatures"])
-        # A new kernel only starts once the boot menu knows about it.
-        if Path("/boot/grub/grub.cfg").exists():
-            self.run(["grub-mkconfig", "-o", "/boot/grub/grub.cfg"])
+                failed.append("Secure Boot signatures")
+                self.publish(failed_packages=failed)
+        # A new kernel only starts once the boot menu knows about it. Made
+        # inside the system and put on /boot as a new file: grub-mkconfig
+        # itself would write through a link left on the unencrypted /boot.
+        try:
+            snapshots.make_boot_menu(self.run, existing_only=True)
+        except snapshots.SnapshotError as exc:
+            log_note(f"The boot menu was not made anew: {exc}")
+            failed.append("Boot menu")
+            self.publish(failed_packages=failed)
 
     def _snapshot_too_old(self) -> str | None:
         """The date of the package information, if it is older than it may be

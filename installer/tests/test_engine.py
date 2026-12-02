@@ -659,7 +659,9 @@ def test_the_encrypted_system_is_opened_at_every_start_with_its_keyboard(tmp_pat
     uuid = "3F2A-91C4"                                   # what the fake blkid says
     assert f"oboro-root  UUID={uuid}  none  luks,discard" in (target / "etc/crypttab").read_text()
     fstab = (target / "etc/fstab").read_text()
-    assert f"UUID={uuid}  /boot  ext4" in fstab
+    # /boot is not encrypted: nothing there is setuid, a device or run.
+    assert f"UUID={uuid}  /boot  ext4  nosuid,nodev,noexec  0 2\n" in fstab
+    assert engine.boot_mount_problem(fstab) is None
     assert fstab.index("/boot ") < fstab.index("/boot/efi")
     grub = (target / "etc/default/grub").read_text()
     assert (f'GRUB_CMDLINE_LINUX="rd.luks.name={uuid}=oboro-root rd.luks.options=discard '
@@ -907,3 +909,19 @@ def test_an_esp_that_an_external_oboro_os_set_up_may_be_used_again(tmp_path, mon
     assert state["root_device"] == "/dev/sdb2" and state["esp_device"] == "/dev/sdb1"
     assert machine.ran("mkfs.vfat") == []                    # the ESP is kept, not formatted
     assert "/dev/sdb3" in state["readonly_devices"] and "/dev/sdb2" not in state["readonly_devices"]
+
+
+def test_a_boot_partition_mounted_with_setuid_or_devices_is_a_problem():
+    """Whoever has the switched-off computer writes the unencrypted /boot: a
+    setuid program or a device node there must not work once the system runs."""
+    line = "UUID=3F2A-91C4  /boot  ext4  {}  0 2\n"
+    efi = "UUID=1234-ABCD  /boot/efi  vfat  umask=0077  0 2\n"
+    assert engine.boot_mount_problem(line.format("nosuid,nodev,noexec") + efi) is None
+    assert engine.boot_mount_problem(line.format("defaults,noexec,nodev,nosuid,noatime")) is None
+    assert engine.boot_mount_problem(line.format("defaults") + efi) == \
+        "/etc/fstab mounts /boot without nosuid, nodev, noexec"
+    assert engine.boot_mount_problem(line.format("nosuid,noexec")) == "/etc/fstab mounts /boot without nodev"
+    # "nosuidx" is not nosuid, and a comment is not a line.
+    assert "nosuid" in engine.boot_mount_problem(line.format("nosuidx,nodev,noexec"))
+    assert engine.boot_mount_problem("# " + line.format("nosuid,nodev,noexec") + efi) == \
+        "/etc/fstab does not mount /boot"

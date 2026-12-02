@@ -698,3 +698,71 @@ def test_signatures_that_cannot_be_renewed_are_named(machine, paths):
     machine.pretend = NOTHING
     status = updater(machine).apply()
     assert "Secure Boot signatures" in status["failed_packages"]
+
+
+# --- the boot menu after an update -------------------------------------------
+
+@pytest.fixture
+def boot(paths, machine):
+    """A /boot with GRUB's menu on it, on a machine with an update to install."""
+    grub = paths / "boot/grub"
+    grub.mkdir(parents=True)
+    (grub / "grub.cfg").write_text("the menu before the update\n")
+    return paths / "boot"
+
+
+class MenuMachine(Machine):
+    menu = "the menu after the update\n"
+
+    def __call__(self, argv, on_line=None):
+        code, output = super().__call__(argv, on_line)
+        if argv[0] == "grub-mkconfig" and code == 0:
+            open(argv[2], "w").write(self.menu)
+        return code, output
+
+
+def test_the_boot_menu_is_made_anew_after_installing(paths, boot):
+    machine = MenuMachine()
+    updater(machine).apply()
+    assert (boot / "grub/grub.cfg").read_text() == MenuMachine.menu
+    # Never told to write on /boot itself.
+    (call,) = machine.ran("grub-mkconfig")
+    assert str(boot) not in call
+
+
+def test_a_link_left_as_the_boot_menu_is_not_written_through(paths, boot):
+    target = paths / "etc/profile.d/planted.sh"
+    target.parent.mkdir(parents=True)
+    target.write_text("# a file of the system\n")
+    (boot / "grub/grub.cfg").unlink()
+    (boot / "grub/grub.cfg").symlink_to(target)
+    updater(MenuMachine()).apply()
+    assert target.read_text() == "# a file of the system\n"
+    assert not (boot / "grub/grub.cfg").is_symlink()
+    assert (boot / "grub/grub.cfg").read_text() == MenuMachine.menu
+
+
+def test_a_boot_menu_that_could_not_be_made_is_named_and_the_old_one_stays(paths, boot):
+    machine = MenuMachine()
+    machine.results["grub-mkconfig"] = (1, "error: out of disk space\n")
+    updater(machine).apply()
+    status = state.load_status()
+    assert status["phase"] == "done" and status["failed_packages"] == ["Boot menu"]
+    assert (boot / "grub/grub.cfg").read_text() == "the menu before the update\n"
+    assert "The boot menu was not made anew" in state.LOG_FILE.read_text()
+
+
+def test_everything_that_failed_while_finishing_is_named_together(paths, boot):
+    (paths / "etc/secureboot").mkdir(parents=True)
+    service.SECUREBOOT_CONFIG.write_text("ESP=/boot/efi\n")
+    machine = MenuMachine()
+    machine.results["flatpak update"] = (1, "error: no network\n")
+    machine.results[f"{service.SECUREBOOT_TOOL} refresh"] = (1, "secureboot: no key\n")
+    machine.results["grub-mkconfig"] = (1, "error\n")
+    updater(machine).apply()
+    assert state.load_status()["failed_packages"] == ["Flatpak applications", "Secure Boot signatures", "Boot menu"]
+
+
+def test_without_a_boot_menu_none_is_made(machine, paths):
+    updater(machine).apply()
+    assert not machine.ran("grub-mkconfig")

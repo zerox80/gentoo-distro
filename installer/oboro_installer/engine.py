@@ -59,6 +59,13 @@ TARGET = Path("/mnt/oboro-target")
 EXTRAS_SOURCE = Path("/run/initramfs/live/oboro-extras")
 BOOTLOADER_ID = "oboro"
 BTRFS_OPTIONS = "noatime,compress=zstd:1"
+# The /boot partition of an encrypted system is not encrypted: whoever has the
+# switched-off computer can write a file system of their own making there,
+# with a program that is setuid root in it, or a device node everyone may open
+# for the opened volume. Mounted with these, neither is one: nothing on /boot
+# gives an account rights, and nothing is run from there (GRUB and the
+# firmware read it; the system only keeps files on it).
+BOOT_OPTIONS = ("nosuid", "nodev", "noexec")
 # The opened LUKS volume of an encrypted system: /dev/mapper/oboro-root, at
 # installation and at every start (rd.luks.name, /etc/crypttab).
 CRYPT_NAME = "oboro-root"
@@ -997,6 +1004,19 @@ def fstab_lines(root_uuid: str, encrypted: bool) -> list[str]:
     ]
 
 
+def boot_mount_problem(fstab: str) -> str | None:
+    """What is wrong with how /etc/fstab mounts the unencrypted /boot
+    partition; None when it is mounted with every one of BOOT_OPTIONS."""
+    for line in fstab.splitlines():
+        fields = line.split()
+        if len(fields) >= 4 and not fields[0].startswith("#") and fields[1] == "/boot":
+            missing = [o for o in BOOT_OPTIONS if o not in fields[3].split(",")]
+            if missing:
+                return f"/etc/fstab mounts /boot without {', '.join(missing)}"
+            return None
+    return "/etc/fstab does not mount /boot"
+
+
 def _keep_initramfs_for_images() -> None:
     """The initramfs that was just unpacked into /boot goes into the encrypted
     system as well, for the secureboot tool to make the kernel images with:
@@ -1062,7 +1082,7 @@ def bootloader(distributor: str = "Oboro OS", console_keymap: str = "us") -> dic
 
     fstab = ["# Written by the installer.", *fstab_lines(state["root_uuid"], bool(state.get("luks_uuid")))]
     if state.get("boot_uuid"):
-        fstab.append(f"UUID={state['boot_uuid']}  /boot  ext4  defaults  0 2")
+        fstab.append(f"UUID={state['boot_uuid']}  /boot  ext4  {','.join(BOOT_OPTIONS)}  0 2")
     if state["esp_uuid"]:
         fstab.append(f"UUID={state['esp_uuid']}  /boot/efi  vfat  umask=0077  0 2")
     (TARGET / "etc/fstab").write_text("\n".join(fstab) + "\n")
@@ -1214,6 +1234,10 @@ def verify_encryption() -> list[str]:
     for mountpoint in ("/", "/home"):
         if not re.search(rf"^{re.escape(CRYPT_ROOT)}\s+{re.escape(mountpoint)}\s", fstab, re.M):
             problems.append(f"/etc/fstab does not mount {mountpoint} from the opened volume")
+    if state.get("boot_uuid"):
+        problem = boot_mount_problem(fstab)
+        if problem:
+            problems.append(problem)
     initramfs = sorted((TARGET / "boot").glob("initramfs-*.img"))
     if not initramfs:
         problems.append("there is no initramfs in /boot")

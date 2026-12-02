@@ -19,7 +19,19 @@ datarootdir="/usr/share"
 . "$pkgdatadir/grub-mkconfig_lib"
 
 dir=/boot/oboro-uki
-ukis=$(ls "$dir"/oboro-*.efi 2>/dev/null | version_sort -r) || true
+# /boot is not encrypted: whoever has the switched-off computer can leave a
+# file of any kind and any name there, and what is printed here becomes GRUB's
+# menu, written by root. Only regular files are listed, no links, and only
+# with the names the tool gives its images: letters, digits and "._+-", so
+# nothing in a name is more than a name to GRUB or to a shell.
+[ -d "$dir" ] && [ ! -L "$dir" ] || exit 0
+ukis=$(for uki in "$dir"/oboro-*.efi; do
+        [ -f "$uki" ] && [ ! -L "$uki" ] || continue
+        version=${uki##*/oboro-}
+        version=${version%.efi}
+        case "$version" in ""|[!A-Za-z0-9]*|*[!A-Za-z0-9._+-]*) continue ;; esac
+        echo "$uki"
+    done | version_sort -r) || true
 [ -n "$ukis" ] || exit 0
 
 device=$(${grub_probe} --target=device "$dir")

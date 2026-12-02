@@ -317,7 +317,22 @@ anything else.
   link left as `/boot/grub/custom.cfg` made the updater write the boot menu
   into the secureboot tool's configuration, which the tool then ran as
   shell, file names from `/boot` included. The tool now reads that
-  configuration as `key=value` lines.
+  configuration as `key=value` lines. One file was left out until 0.8.1:
+  GRUB's own menu. After every update the updater had `grub-mkconfig` write
+  `/boot/grub/grub.cfg`, and `grub-mkconfig` writes through a link. With a
+  link left there to a script in `/etc/grub.d`, and a pipe in
+  `/boot/oboro-uki` whose name was a shell command, the first update wrote
+  the menu into that script and the second ran the name as root, on the
+  opened system. Since 0.8.2 `grub-mkconfig` writes inside the system and
+  the menu is put on `/boot` as a new file like the others; the menu's
+  entries are made only from regular files with the names the tool gives its
+  images, and the tool removes whatever else carries such a name.
+- **Nothing on `/boot` gives rights.** The partition is mounted `nosuid`,
+  `nodev` and `noexec` (since 0.8.2, checked before success is reported).
+  Until then a program that is setuid root, or a device node for the opened
+  volume, written there by someone with the switched-off computer, made any
+  account of the started system root. A system installed before keeps its
+  line in `/etc/fstab` until its options are set there by hand.
 - **Started from signed kernel images.** On UEFI an encrypted system starts
   from unified kernel images (kernel, initramfs and command line in one file,
   signed with the computer's key; see below), with the password as with the
@@ -678,6 +693,15 @@ anyone with the switched-off computer could: it must be the ordinary start,
 with nothing of that in the kernel's command line. On the whole second disk
 all of it passes with 0.21; with 0.2 (the key bound to PCR 7 alone) the third
 start ends in a root shell on the opened disk, without the password. Since
+0.8.2 a start follows for which `tamper-boot-menu.py --link` has made
+`grub.cfg` a link to a script of the system's that `grub-mkconfig` runs, and
+has left a pipe whose name is a shell command where the kernel images are.
+GRUB follows the link on `/boot` to a copy of the menu, so the TPM opens the
+disk as before; the self-test then does twice what the updater does to
+`/boot` at the end of an update, and the menu must be a file of its own
+again, the script untouched, the pipe gone and nothing run. Every start of an
+encrypted system also plants a setuid program and a device node on `/boot`
+and finds that neither works for the test's account. Since
 0.6 two more starts follow, unless the installation is isolated: a GRUB
 signed with the ISO's key (the other one in shim's list), which starts the
 system's signed image, is put in place of the system's own on the ESP.

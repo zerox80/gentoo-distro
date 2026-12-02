@@ -29,6 +29,8 @@ inside the opened system. So nothing under /boot is followed through a
 symbolic link, only regular files are read or copied, a file is written as a
 new one and renamed into place, and a file name is used only when it is one
 of the few this code knows (``KERNEL_FILE``, ``INITRD_FILE``, ``UKI_PATTERN``).
+That holds for GRUB's own menu too: grub-mkconfig is never handed the file on
+/boot, which it would write through a link (``make_boot_menu``).
 """
 from __future__ import annotations
 
@@ -37,6 +39,7 @@ import re
 import secrets
 import shutil
 import stat
+import tempfile
 import time
 from pathlib import Path
 
@@ -50,6 +53,9 @@ SUBMENU_ID = "oboro-restore"
 # The running system's /boot; on a partition of its own when encrypted.
 BOOT = Path("/boot")
 RESTORE_DIR = "oboro-restore"
+# Where grub-mkconfig writes the boot menu before it is put on /boot: a
+# directory of root's own, inside the system.
+MENU_WORK = Path("/run/oboro-updater")
 # The tool that signs the boot chain and makes unified kernel images, and
 # what it was set up with.
 SECUREBOOT_TOOL = "/usr/libexec/distro/secureboot"
@@ -272,17 +278,71 @@ def _write_all(fd: int, data: bytes) -> None:
         view = view[os.write(fd, view):]
 
 
-def write_text_file(path: Path, text: str, base: Path) -> None:
-    """Write ``path`` (under ``base``) as a new file, mode 0644."""
+def write_file(path: Path, data: bytes, base: Path, mode: int = 0o644) -> None:
+    """Write ``path`` (under ``base``) as a new file."""
     fd = _open_dir(base, path.parent.relative_to(base))
 
     def write(out: int) -> None:
-        os.fchmod(out, 0o644)
-        _write_all(out, text.encode())
+        os.fchmod(out, mode)
+        _write_all(out, data)
     try:
         _put(fd, path.name, write)
     finally:
         os.close(fd)
+
+
+def write_text_file(path: Path, text: str, base: Path) -> None:
+    """Write ``path`` (under ``base``) as a new file, mode 0644."""
+    write_file(path, text.encode(), base)
+
+
+def make_boot_menu(run, existing_only: bool = False) -> bool:
+    """GRUB's menu (/boot/grub/grub.cfg) made anew by grub-mkconfig. True when
+    it was written; False where there is none to make: no /boot/grub, or with
+    ``existing_only`` no grub.cfg in it. ``run(argv) -> (returncode, output)``.
+
+    grub-mkconfig is never given the file on /boot. It writes its result with
+    ``cat > grub.cfg``, which goes through a symbolic link: with a link left
+    in that place on the unencrypted /boot, root would write the menu into
+    whatever file of the opened system the link names. It writes into a
+    directory of root's own instead, and what it made is put on /boot as a
+    new file renamed into place, which replaces a link and never follows one.
+    A menu that could not be made leaves the one that is there."""
+    try:
+        directory = _open_dir(BOOT, "grub")
+    except FileNotFoundError:
+        return False
+    except OSError as exc:
+        raise SnapshotError(f"{BOOT / 'grub'} is not a directory of its own, the boot menu is not "
+                            f"written there: {exc}") from exc
+    try:
+        if existing_only:
+            try:
+                os.stat("grub.cfg", dir_fd=directory, follow_symlinks=False)
+            except FileNotFoundError:
+                return False
+    finally:
+        os.close(directory)
+    work = None
+    try:
+        MENU_WORK.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix="grub-", dir=MENU_WORK))      # mode 0700
+        made = work / "grub.cfg"
+        code, output = run(["grub-mkconfig", "-o", str(made)])
+        if code != 0:
+            last = (output.strip().splitlines() or ["no output"])[-1]
+            raise SnapshotError(f"grub-mkconfig failed: {last}")
+        menu = made.read_bytes()
+        if not menu.strip():
+            raise SnapshotError("grub-mkconfig made an empty boot menu")
+        # Mode 0600, as grub-mkconfig leaves it: it can hold a password's hash.
+        write_file(BOOT / "grub/grub.cfg", menu, BOOT, mode=0o600)
+    except OSError as exc:
+        raise SnapshotError(f"the boot menu could not be written: {exc}") from exc
+    finally:
+        if work is not None:
+            shutil.rmtree(work, ignore_errors=True)
+    return True
 
 
 def copy_regular_file(source: Path, target: Path, base: Path) -> None:
@@ -428,7 +488,7 @@ class Snapshots:
             # All of them anew: an image newer than what the kept system has
             # may come from the system it replaces.
             self._do([SECUREBOOT_TOOL, "refresh", "--all"])
-        self._do(["grub-mkconfig", "-o", str(BOOT / "grub/grub.cfg")])
+        make_boot_menu(self.run)
 
     def _names(self, top: Path) -> list[str]:
         directory = top / SNAPSHOTS
