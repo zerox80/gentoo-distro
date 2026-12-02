@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Oboro OS
+Description=The picture of the boot menu, with a light that runs along its line.
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/oboro
+ScriptFile=/usr/share/plymouth/themes/oboro/oboro.script

@@ -1,0 +1,158 @@
+# Oboro OS: the start screen, from the moment the graphics driver is there
+# until the login screen takes over (and again while the system shuts down).
+#
+# It shows the picture GRUB's menu left on the screen (background.png, the
+# same file), so nothing jumps when one hands over to the other, and lets a
+# light run along the line under the name: the sign that the start goes on.
+# The pictures are made by scripts/make-boot-art.py, which names the same
+# place for the line (LINE_Y, LINE_WIDTH).
+
+screen.width = Window.GetWidth ();
+screen.height = Window.GetHeight ();
+
+art.image = Image ("background.png");
+art.width = art.image.GetWidth ();
+art.height = art.image.GetHeight ();
+
+# GRUB can only stretch a picture to the screen. On a screen close to the
+# picture's own 16:9 (16:10, say) this does the same, and the hand-over is
+# exact; on any other (4:3, 21:9) the picture keeps its shape and fills the
+# screen, cut at the sides or at top and bottom.
+shape = (screen.width / screen.height) / (art.width / art.height);
+if (shape > 0.88 && shape < 1.14)
+  {
+    scale.x = screen.width / art.width;
+    scale.y = screen.height / art.height;
+  }
+else
+  {
+    scale.x = Math.Max (screen.width / art.width, screen.height / art.height);
+    scale.y = scale.x;
+  }
+picture.width = Math.Int (art.width * scale.x + 0.5);
+picture.height = Math.Int (art.height * scale.y + 0.5);
+picture.x = Window.GetX () + (screen.width - picture.width) / 2;
+picture.y = Window.GetY () + (screen.height - picture.height) / 2;
+
+if (picture.width == art.width && picture.height == art.height)
+  picture.image = art.image;
+else
+  picture.image = art.image.Scale (picture.width, picture.height);
+picture.sprite = Sprite (picture.image);
+picture.sprite.SetPosition (picture.x, picture.y, -100);
+# Around the picture, if a second, larger screen shows more than it covers.
+Window.SetBackgroundTopColor (0.02, 0.02, 0.05);
+Window.SetBackgroundBottomColor (0.02, 0.02, 0.05);
+
+# --- the line and its light --------------------------------------------------
+line.width = Math.Int (694 * scale.x + 0.5);
+line.x = picture.x + (picture.width - line.width) / 2;
+line.y = picture.y + Math.Int (picture.height * 0.7428 + 0.5);
+
+track.image = Image ("track.png").Scale (line.width, Math.Max (3, Math.Int (3 * scale.y + 0.5)));
+track.sprite = Sprite (track.image);
+track.sprite.SetPosition (line.x, line.y - Math.Int (track.image.GetHeight () / 2), 1);
+
+glow.source = Image ("glow.png");
+glow.image = glow.source.Scale (Math.Int (glow.source.GetWidth () * scale.x + 0.5),
+                                Math.Int (glow.source.GetHeight () * scale.y + 0.5));
+# The light's core is at 68 % of the picture's width, with its tail behind it.
+glow.core = Math.Int (glow.image.GetWidth () * 0.68);
+glow.sprite = Sprite (glow.image);
+glow.sprite.SetPosition (line.x - glow.core, line.y - Math.Int (glow.image.GetHeight () / 2), 2);
+
+# GRUB leaves the picture on the screen with the line and the light at rest
+# a fifth of the way along it (starting.png, REST in make-boot-art.py), which
+# is where the run below is after 26 of its 90 steps. The first run starts
+# from there, so the light that stood still begins to move.
+tick = 25;
+
+# Called fifty times a second. One run of the light takes 1.8 seconds, slow at
+# both ends; then the line rests for 0.4 seconds.
+fun refresh ()
+{
+  global.tick = tick + 1;
+
+  local.t = (tick % 110) / 90;
+  if (t > 1)
+    {
+      glow.sprite.SetOpacity (0);
+      return;
+    }
+  local.eased = t * t * (3 - 2 * t);
+  glow.sprite.SetX (line.x - glow.core + eased * line.width);
+  glow.sprite.SetOpacity (Math.Min (1, Math.Min (t, 1 - t) / 0.12));
+}
+
+Plymouth.SetRefreshFunction (refresh);
+
+# --- a password ---------------------------------------------------------------
+# The system's own disk is opened before this screen exists (by the TPM, or
+# with the password the initramfs asks for on the console). Another encrypted
+# disk that someone adds to /etc/crypttab is asked for here: a padlock, a
+# field, and a dot for every character typed.
+dialog.shown = 0;
+dialog.dots = 16;
+
+fun dialog_make ()
+{
+  local.lock = Image ("lock.png");
+  local.entry = Image ("entry.png");
+  local.bullet = Image ("bullet.png");
+  local.middle = picture.x + picture.width / 2;
+  local.top = line.y + Math.Int (36 * scale.y);
+
+  global.dialog.lock = Sprite (lock);
+  dialog.lock.SetPosition (middle - lock.GetWidth () / 2, top, 10);
+  global.dialog.entry = Sprite (entry);
+  local.entry_y = top + lock.GetHeight () + 14;
+  dialog.entry.SetPosition (middle - entry.GetWidth () / 2, entry_y, 10);
+  local.pitch = bullet.GetWidth () + 8;
+  for (local.i = 0; i < dialog.dots; i++)
+    {
+      global.dialog.bullet[i] = Sprite (bullet);
+      dialog.bullet[i].SetOpacity (0);
+      dialog.bullet[i].SetZ (11);
+      dialog.bullet[i].SetY (entry_y + (entry.GetHeight () - bullet.GetHeight ()) / 2);
+    }
+  global.dialog.pitch = pitch;
+  global.dialog.middle = middle;
+  global.dialog.made = 1;
+}
+
+fun dialog_opacity (opacity)
+{
+  dialog.lock.SetOpacity (opacity);
+  dialog.entry.SetOpacity (opacity);
+  if (opacity == 0)
+    for (local.i = 0; i < dialog.dots; i++)
+      dialog.bullet[i].SetOpacity (0);
+}
+
+fun display_password (prompt, bullets)
+{
+  if (!dialog.made)
+    dialog_make ();
+  dialog_opacity (1);
+  local.count = Math.Min (bullets, dialog.dots);
+  local.left = dialog.middle - (count * dialog.pitch - 8) / 2;
+  for (local.i = 0; i < dialog.dots; i++)
+    {
+      if (i < count)
+        {
+          dialog.bullet[i].SetX (left + i * dialog.pitch);
+          dialog.bullet[i].SetOpacity (1);
+        }
+      else
+        dialog.bullet[i].SetOpacity (0);
+    }
+}
+
+fun display_normal ()
+{
+  if (dialog.made)
+    dialog_opacity (0);
+}
+
+Plymouth.SetDisplayPasswordFunction (display_password);
+Plymouth.SetDisplayNormalFunction (display_normal);

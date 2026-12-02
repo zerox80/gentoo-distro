@@ -52,6 +52,9 @@ def test_the_kernel_images_start_the_system_and_never_a_shell():
     assert not any(w.startswith("root=UUID=") for w in words)
     assert "rd.luks.name=L=oboro-root" in words and "rd.vconsole.keymap=fr" in words
     assert "nvidia-drm.modeset=1" in words and "quiet" in words
+    # The start screen is shown, and until it is there the kernel leaves the
+    # boot menu's picture on the screen: no firmware logo, no error line.
+    assert {"splash", "loglevel=3", "video=efifb:nobgrt"} <= set(words)
     # With a console= of its own, systemd-stub adds none (a serial one, with a login).
     assert "console=tty0" in words
     # A shell in the initramfs would run while the TPM still gives the key out.
