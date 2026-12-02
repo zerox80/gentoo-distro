@@ -133,6 +133,10 @@ class HelperBackend implements Backend {
   }
 
   @override
+  Future<GeneratedPassphrase> generatePassphrase() async =>
+      GeneratedPassphrase.fromJson(await _call('generate-passphrase'));
+
+  @override
   Future<void> setLiveTimezone(String zone) => _call('set-live-timezone', {'timezone': zone});
 
   @override

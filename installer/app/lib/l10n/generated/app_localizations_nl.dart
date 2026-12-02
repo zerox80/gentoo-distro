@@ -312,6 +312,36 @@ class AppLocalizationsNl extends AppLocalizations {
       'Zonder dit wachtwoord kan niemand de bestanden ooit nog lezen, ook jij niet. Schrijf het op en bewaar het op een veilige plek.';
 
   @override
+  String get passphraseGenerate =>
+      'Wachtwoord van vijf willekeurige woorden maken';
+
+  @override
+  String get passphraseGenerateAgain => 'Vijf andere woorden maken';
+
+  @override
+  String get passphraseGenerateFailed =>
+      'Hier kon geen wachtwoord worden gemaakt. Typ er zelf een.';
+
+  @override
+  String get passphraseGeneratedTitle => 'Vijf willekeurig gekozen woorden';
+
+  @override
+  String get passphraseGeneratedBody =>
+      'Ze zijn nu het wachtwoord voor de schijf, precies zoals getoond: elk woord begint met een hoofdletter, met koppeltekens ertussen en één cijfer. Schrijf ze op en bewaar ze op een veilige plek.';
+
+  @override
+  String get passphraseQrBody =>
+      'Of scan deze code met een telefoon en bewaar de woorden daar, bijvoorbeeld in een wachtwoordmanager. Biedt de scanner aan om ze op internet te zoeken, kopieer ze dan in plaats daarvan.';
+
+  @override
+  String passphraseQrApps(String android) {
+    return 'Een opensourcescanner die geen internet nodig heeft: $android voor Android. De camera van een iPhone leest de code ook.';
+  }
+
+  @override
+  String get passphraseQrLabel => 'QR-code van de vijf woorden';
+
+  @override
   String get tpmUnlockTitle => 'Ontgrendelen met de TPM van deze computer';
 
   @override

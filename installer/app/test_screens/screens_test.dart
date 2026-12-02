@@ -95,6 +95,11 @@ void main() {
         s.setEncryptionMode('tpm');
         s.updatePassphrase(value: 'Mond-Licht-42', repeat: 'Mond-Licht-42');
       }, tpm2: true),
+      _Shot('$tag-4c-encryption-made', locale, (s, b, c) async {
+        await toStep(s, c, WizardStep.encryption);
+        s.setEncryptionMode('password');
+        await s.generatePassphrase();
+      }),
       _Shot('$tag-5-software', locale, (s, b, c) => toStep(s, c, WizardStep.software)),
       _Shot('$tag-6-account', locale, (s, b, c) => toStep(s, c, WizardStep.account)),
       _Shot('$tag-7-summary', locale, (s, b, c) async {

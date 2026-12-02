@@ -311,6 +311,35 @@ class AppLocalizationsEn extends AppLocalizations {
       'Without this password nobody can read the files again, not even you. Write it down and keep it in a safe place.';
 
   @override
+  String get passphraseGenerate => 'Make a password of five random words';
+
+  @override
+  String get passphraseGenerateAgain => 'Make five other words';
+
+  @override
+  String get passphraseGenerateFailed =>
+      'No password could be made here. Type one of your own.';
+
+  @override
+  String get passphraseGeneratedTitle => 'Five words, picked at random';
+
+  @override
+  String get passphraseGeneratedBody =>
+      'They are the password for the disk now, exactly as shown: each word begins with a capital letter, with hyphens between them and one digit. Write them down and keep them in a safe place.';
+
+  @override
+  String get passphraseQrBody =>
+      'Or scan this code with a phone and keep the words there, in a password manager for example. If the scanner offers to search the web for them, copy them instead.';
+
+  @override
+  String passphraseQrApps(String android) {
+    return 'A scanner that is open source and needs no internet: $android for Android. An iPhone’s Camera reads the code as well.';
+  }
+
+  @override
+  String get passphraseQrLabel => 'QR code of the five words';
+
+  @override
   String get tpmUnlockTitle => 'Open with this computer’s TPM';
 
   @override

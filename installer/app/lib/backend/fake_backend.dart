@@ -18,7 +18,57 @@ class FakeBackend implements Backend {
     this.secureBoot = true,
     this.tpm2 = false,
     this.scanFile = 'scan_laptop.json',
+    this.passphraseGenerator = true,
   });
+
+  /// Whether the made-up helper can make a password for the disk.
+  final bool passphraseGenerator;
+
+  /// What it makes, one after the other.
+  static const passphrases = [
+    'Amber-Canyon-Drift7-Lantern-Mosaic',
+    'Velvet-Harbor-Pixel-Orchard2-Summit',
+    'Copper4-Meadow-Signal-Tundra-Willow',
+  ];
+
+  /// How many it was asked for.
+  int generated = 0;
+
+  /// Something that looks like the QR code of a text: the three corner
+  /// squares, and dark and light in between that follow from the text. No
+  /// phone reads it; the real one comes from the helper.
+  static List<String> pictureOf(String text, {int side = 29}) {
+    bool corner(int x, int y) {
+      for (final (cx, cy) in [(0, 0), (side - 7, 0), (0, side - 7)]) {
+        final dx = x - cx, dy = y - cy;
+        if (dx >= -1 && dx <= 7 && dy >= -1 && dy <= 7) return true;
+      }
+      return false;
+    }
+
+    bool dark(int x, int y) {
+      for (final (cx, cy) in [(0, 0), (side - 7, 0), (0, side - 7)]) {
+        final dx = x - cx, dy = y - cy;
+        if (dx >= 0 && dx <= 6 && dy >= 0 && dy <= 6) {
+          return dx == 0 || dx == 6 || dy == 0 || dy == 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4);
+        }
+      }
+      if (corner(x, y)) return false;
+      var hash = 17;
+      for (final unit in text.codeUnits) {
+        hash = (hash * 31 + unit) & 0xffffff;
+      }
+      // Mixed well enough to look like a code and not like a pattern.
+      var mixed = (hash + x * 73856093 + y * 19349663) & 0x7fffffff;
+      mixed = ((mixed ^ (mixed >> 15)) * 0x2c1b3c6d) & 0x7fffffff;
+      mixed = ((mixed ^ (mixed >> 12)) * 0x297a2d39) & 0x7fffffff;
+      return ((mixed ^ (mixed >> 15)) & 1) == 0;
+    }
+
+    return [
+      for (var y = 0; y < side; y++) [for (var x = 0; x < side; x++) dark(x, y) ? '1' : '0'].join(),
+    ];
+  }
 
   /// The machine's disks, as the helper describes them (a file in [fixtures]).
   final String scanFile;
@@ -66,7 +116,15 @@ class FakeBackend implements Backend {
         'tpm2': tpm2,
         'ram_bytes': 8 << 30,
         'taken_names': taken.toList(),
+        'passphrase_generator': passphraseGenerator,
       });
+
+  @override
+  Future<GeneratedPassphrase> generatePassphrase() async {
+    if (!passphraseGenerator) throw BackendError('no-passphrase-generator');
+    final words = passphrases[generated++ % passphrases.length];
+    return GeneratedPassphrase.fromJson({'passphrase': words, 'words': 5, 'qr': pictureOf(words)});
+  }
 
   @override
   Future<Catalog> catalog(String uiLocale) async {

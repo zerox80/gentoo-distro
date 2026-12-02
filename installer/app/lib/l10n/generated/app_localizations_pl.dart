@@ -310,6 +310,35 @@ class AppLocalizationsPl extends AppLocalizations {
       'Bez tego hasła nikt już nie odczyta plików, nawet Ty. Zapisz je i przechowuj w bezpiecznym miejscu.';
 
   @override
+  String get passphraseGenerate => 'Utwórz hasło z pięciu losowych słów';
+
+  @override
+  String get passphraseGenerateAgain => 'Utwórz pięć innych słów';
+
+  @override
+  String get passphraseGenerateFailed =>
+      'Nie udało się tu utworzyć hasła. Wpisz własne.';
+
+  @override
+  String get passphraseGeneratedTitle => 'Pięć losowo wybranych słów';
+
+  @override
+  String get passphraseGeneratedBody =>
+      'Są teraz hasłem do dysku, dokładnie tak, jak je widać: każde słowo zaczyna się wielką literą, między słowami są łączniki, a po jednym z nich stoi cyfra. Zapisz je i przechowuj w bezpiecznym miejscu.';
+
+  @override
+  String get passphraseQrBody =>
+      'Możesz też zeskanować ten kod telefonem i przechować słowa tam, na przykład w menedżerze haseł. Jeśli skaner zaproponuje wyszukanie ich w internecie, zamiast tego je skopiuj.';
+
+  @override
+  String passphraseQrApps(String android) {
+    return 'Skaner o otwartym kodzie, który nie potrzebuje internetu: $android dla Androida. Aparat iPhone’a również odczyta kod.';
+  }
+
+  @override
+  String get passphraseQrLabel => 'Kod QR pięciu słów';
+
+  @override
   String get tpmUnlockTitle => 'Odblokowuj za pomocą modułu TPM tego komputera';
 
   @override

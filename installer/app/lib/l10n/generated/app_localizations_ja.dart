@@ -300,6 +300,34 @@ class AppLocalizationsJa extends AppLocalizations {
       'このパスワードがないと、あなたも含めて誰もファイルを読めなくなります。書き留めて安全な場所に保管してください。';
 
   @override
+  String get passphraseGenerate => 'ランダムな5つの単語でパスワードを作成';
+
+  @override
+  String get passphraseGenerateAgain => '別の5つの単語を作成';
+
+  @override
+  String get passphraseGenerateFailed => 'ここではパスワードを作成できませんでした。ご自身で入力してください。';
+
+  @override
+  String get passphraseGeneratedTitle => 'ランダムに選ばれた5つの単語';
+
+  @override
+  String get passphraseGeneratedBody =>
+      'これがディスクのパスワードになりました。表示されているとおりに入力します。各単語の先頭は大文字で、単語の間はハイフン、数字が1つ入っています。書き留めて安全な場所に保管してください。';
+
+  @override
+  String get passphraseQrBody =>
+      'または、このコードをスマートフォンで読み取り、パスワードマネージャーなどに保存してください。読み取りアプリがウェブ検索を提案しても検索せず、コピーしてください。';
+
+  @override
+  String passphraseQrApps(String android) {
+    return 'インターネット接続を必要としないオープンソースの読み取りアプリ：Android では $android。iPhone のカメラでも読み取れます。';
+  }
+
+  @override
+  String get passphraseQrLabel => '5つの単語の QR コード';
+
+  @override
   String get tpmUnlockTitle => 'このコンピューターの TPM でロックを解除';
 
   @override

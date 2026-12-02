@@ -104,6 +104,13 @@ class InstallerState extends ChangeNotifier {
   String passphrase = '';
   String passphraseRepeat = '';
 
+  /// The password the installer made for the disk, and its QR code, for as
+  /// long as it is the one in the field: typed over, the code on the page
+  /// would be that of other words.
+  GeneratedPassphrase? generated;
+  bool generating = false;
+  bool generateFailed = false;
+
   /// The same rule as the helper's (system.MIN_PASSPHRASE).
   static const minPassphrase = 8;
   List<String> settingsProblems = const [];
@@ -524,7 +531,33 @@ class InstallerState extends ChangeNotifier {
   void updatePassphrase({String? value, String? repeat}) {
     if (value != null) passphrase = value;
     if (repeat != null) passphraseRepeat = repeat;
+    if (generated != null && passphrase != generated!.passphrase) generated = null;
     notifyListeners();
+  }
+
+  /// Whether a password for the disk can be made here (the helper says).
+  bool get canGeneratePassphrase => hello?.passphraseGenerator == true;
+
+  /// For whoever has no password in mind: the helper picks five words, and
+  /// they become the disk's password, typed and repeated. What was in the
+  /// fields before is replaced. A helper that cannot leaves them as they are.
+  Future<void> generatePassphrase() async {
+    if (generating) return;
+    generating = true;
+    generateFailed = false;
+    notifyListeners();
+    try {
+      final made = await backend.generatePassphrase();
+      if (!made.valid) throw BackendError('no-passphrase-generator');
+      generated = made;
+      passphrase = made.passphrase;
+      passphraseRepeat = made.passphrase;
+    } on BackendError {
+      generateFailed = true;
+    } finally {
+      generating = false;
+      notifyListeners();
+    }
   }
 
   // --- account ---
@@ -642,6 +675,7 @@ class InstallerState extends ChangeNotifier {
       account.forgetPassword();
       passphrase = '';
       passphraseRepeat = '';
+      generated = null;
     }
   }
 

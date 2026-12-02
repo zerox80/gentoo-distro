@@ -7,3 +7,8 @@ x11-libs/gtk+:3
 media-libs/libepoxy
 # Making room next to Windows: ntfsresize (with ntfsprogs, Gentoo's default).
 sys-fs/ntfs3g
+# A password for the disk made by the installer, for whoever has none in
+# mind: the EFF's long word list (xkcdpass carries it) and the QR code of the
+# five words (segno).
+app-admin/xkcdpass
+dev-python/segno

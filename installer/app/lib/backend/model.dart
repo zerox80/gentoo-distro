@@ -23,6 +23,7 @@ class Hello {
         tpm2 = _b(j['tpm2']),
         ramBytes = _i(j['ram_bytes']),
         takenNames = _strings(j['taken_names']).toSet(),
+        passphraseGenerator = _b(j['passphrase_generator']),
         installing = _b(j['installing']);
 
   final bool alreadyRunning;
@@ -38,7 +39,29 @@ class Hello {
   final bool tpm2;
   final int ramBytes;
   final Set<String> takenNames;
+
+  /// Whether the helper can make a password for the disk (five words and
+  /// their QR code): the live system has the word list for it.
+  final bool passphraseGenerator;
   final bool installing;
+}
+
+/// A password the helper made for the disk: five words, each with a capital
+/// first letter, hyphens between them and a digit after one of them; and its
+/// QR code, one string of '1' (dark) and '0' per row.
+class GeneratedPassphrase {
+  GeneratedPassphrase.fromJson(Json j)
+      : passphrase = _s(j['passphrase']),
+        qr = _strings(j['qr']);
+
+  final String passphrase;
+  final List<String> qr;
+
+  /// Words, and a code that is a square of dark and light.
+  bool get valid =>
+      passphrase.trim().isNotEmpty &&
+      qr.length >= 21 &&
+      qr.every((row) => row.length == qr.length && RegExp(r'^[01]+$').hasMatch(row));
 }
 
 class LanguageEntry {

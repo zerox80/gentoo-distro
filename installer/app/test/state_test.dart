@@ -375,6 +375,105 @@ void main() {
       expect(state.request['encrypt'], isTrue);
     });
 
+    test('a password of five words can be made, and is then the one typed and repeated', () async {
+      final (state, backend, clock) = await started();
+      while (state.step != WizardStep.disk) {
+        clock.pass();
+        state.next();
+      }
+      state.selectDisk('/dev/sdb');
+      clock.pass();
+      state.next();
+      state.setEncrypt(true);
+      expect(state.canGeneratePassphrase, isTrue);
+      expect(state.canLeave(WizardStep.encryption), isFalse);
+      state.updatePassphrase(value: 'something typed before', repeat: 'something else');
+      await state.generatePassphrase();
+      expect(backend.generated, 1);
+      expect(state.generated, isNotNull);
+      expect(state.passphrase, FakeBackend.passphrases[0]);
+      expect(state.passphrase.split('-'), hasLength(5));
+      expect(RegExp(r'^[A-Z][a-z]+\d?(-[A-Z][a-z]+\d?){4}$').hasMatch(state.passphrase), isTrue);
+      expect(state.passphraseRepeat, state.passphrase);
+      expect(state.passphraseProblem, isNull);
+      expect(state.canLeave(WizardStep.encryption), isTrue);
+      // Its code is a square of dark and light.
+      final code = state.generated!.qr;
+      expect(code, hasLength(29));
+      expect(code.every((row) => row.length == 29 && RegExp(r'^[01]+$').hasMatch(row)), isTrue);
+      // Another one replaces it.
+      await state.generatePassphrase();
+      expect(state.passphrase, FakeBackend.passphrases[1]);
+      expect(state.generated!.passphrase, state.passphrase);
+    });
+
+    test('typed over, the code of the words that were made is gone', () async {
+      final (state, _, _) = await started();
+      await state.generatePassphrase();
+      expect(state.generated, isNotNull);
+      // The repetition alone is not another password.
+      state.updatePassphrase(repeat: 'Amber-Canyon');
+      expect(state.generated, isNotNull);
+      state.updatePassphrase(value: '${state.passphrase}!');
+      expect(state.generated, isNull);
+      // The words stay what was typed; only the picture of other words goes.
+      expect(state.passphrase, endsWith('!'));
+    });
+
+    test('a layout without Latin letters can type the words that are made', () async {
+      final (state, _, _) = await started();
+      state.selectKeyboard('ru');
+      await state.generatePassphrase();
+      expect(state.passphraseProblem, isNull);
+    });
+
+    test('where the helper cannot make a password nothing is offered and nothing changes', () async {
+      final (state, backend, _) = await started(passphraseGenerator: false);
+      expect(state.canGeneratePassphrase, isFalse);
+      state.updatePassphrase(value: 'my own password', repeat: 'my own password');
+      await state.generatePassphrase();
+      expect(state.generateFailed, isTrue);
+      expect(state.generated, isNull);
+      expect(state.passphrase, 'my own password');
+      expect(backend.generated, 0);
+    });
+
+    test('an answer that is no password and code is not taken', () {
+      expect(GeneratedPassphrase.fromJson({'passphrase': 'a b c d e', 'qr': FakeBackend.pictureOf('x')}).valid, isTrue);
+      expect(GeneratedPassphrase.fromJson({'passphrase': '', 'qr': FakeBackend.pictureOf('x')}).valid, isFalse);
+      expect(GeneratedPassphrase.fromJson({'passphrase': 'a b c d e'}).valid, isFalse);
+      expect(GeneratedPassphrase.fromJson({'passphrase': 'a b c d e', 'qr': ['101', '010', '101']}).valid, isFalse);
+      final lopsided = FakeBackend.pictureOf('x')..[3] = '1010';
+      expect(GeneratedPassphrase.fromJson({'passphrase': 'a b c d e', 'qr': lopsided}).valid, isFalse);
+      final scribbled = FakeBackend.pictureOf('x')..[3] = 'x' * 29;
+      expect(GeneratedPassphrase.fromJson({'passphrase': 'a b c d e', 'qr': scribbled}).valid, isFalse);
+    });
+
+    test('the password that was made is forgotten with the others once the helper has it', () async {
+      final (state, backend, clock) = await started();
+      await toSummary(state, clock);
+      clock.pass();
+      state.back();
+      while (state.step != WizardStep.encryption) {
+        clock.pass();
+        state.back();
+      }
+      state.setEncrypt(true);
+      await state.generatePassphrase();
+      final made = state.passphrase;
+      while (state.step != WizardStep.summary) {
+        clock.pass();
+        state.next();
+      }
+      await settle();
+      clock.pass();
+      state.next();
+      await settle();
+      expect(backend.installedPassphrase, made);
+      expect(state.passphrase, isEmpty);
+      expect(state.generated, isNull);
+    });
+
     test('a layout without Latin letters takes a plain ASCII password only', () async {
       final (state, _, _) = await started();
       state.selectKeyboard('ru');

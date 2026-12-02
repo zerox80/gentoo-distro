@@ -34,7 +34,7 @@ from pathlib import Path
 from diskguard import Disk, Firmware, Inventory, evaluate, scan
 from diskguard.inventory import Partition
 
-from . import catalog, choices, engine, hardware, install, shrink, system
+from . import catalog, choices, engine, hardware, install, passphrase, shrink, system
 from .layout import BOOT_SIZE_MIB, ESP_SIZE_MIB, MIN_ROOT_BYTES
 
 LOCK_FILE = engine.STATE_DIR / "session.lock"
@@ -361,8 +361,21 @@ class Helper:
             "tpm2": self.firmware is Firmware.UEFI and engine.has_tpm2(),
             "ram_bytes": ram,
             "taken_names": sorted(system.names_in_use(Path("/"))),
+            # Whether a password for the disk can be made here: five words
+            # and their QR code (generate-passphrase).
+            "passphrase_generator": passphrase.available(),
             "installing": self.install_thread is not None and self.install_thread.is_alive(),
         }
+
+    def do_generate_passphrase(self, _params) -> dict:
+        """A password for the disk, for whoever has none in mind, and its QR
+        code. It goes to the window in this answer only: handle_line logs the
+        method's name, never an answer."""
+        try:
+            words = passphrase.generate()
+            return {"passphrase": words, "words": passphrase.WORDS, "qr": passphrase.qr(words)}
+        except passphrase.Unavailable as exc:
+            raise HelperError("no-passphrase-generator", str(exc)) from exc
 
     def do_catalog(self, params) -> dict:
         return catalog.catalog(str(params.get("locale") or catalog.DEFAULT_LOCALE))

@@ -75,6 +75,11 @@ glib-compile-schemas /usr/share/glib-2.0/schemas
 test -x /usr/lib/oboro-installer/app/oboro-installer ||
     { echo "the installer's window is missing" >&2; exit 1; }
 python3 -m compileall -q /usr/lib/oboro-installer
+# The installer makes a password for the disk on request (passphrase.py): its
+# word list and the QR encoder are packages of @distro-installer.
+PYTHONPATH=/usr/lib/oboro-installer python3 -c \
+    'import sys; from oboro_installer import passphrase; sys.exit(0 if passphrase.available() else 1)' ||
+    { echo "the installer cannot make a password: the word list or the QR encoder is missing" >&2; exit 1; }
 # The window's lists sort the way its language does (catalog.py, "sorting"):
 # glibc's collation for each of its languages, compiled here only for this,
 # puts every name in order once; the installer keeps only the order.

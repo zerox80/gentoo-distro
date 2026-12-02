@@ -15,7 +15,8 @@ FakeBackend fakeBackend(
         String scanFile = 'scan_laptop.json',
         bool instant = true,
         bool secureBoot = true,
-        bool tpm2 = false}) =>
+        bool tpm2 = false,
+        bool passphraseGenerator = true}) =>
     FakeBackend(
         fixtures: fixtures,
         alreadyRunning: alreadyRunning,
@@ -23,7 +24,8 @@ FakeBackend fakeBackend(
         scanFile: scanFile,
         instant: instant,
         secureBoot: secureBoot,
-        tpm2: tpm2);
+        tpm2: tpm2,
+        passphraseGenerator: passphraseGenerator);
 
 /// A clock the tests move by hand, so that the double-click guard can be
 /// tested without waiting.
@@ -42,9 +44,15 @@ Future<(InstallerState, FakeBackend, FakeClock)> started({
   String scanFile = 'scan_laptop.json',
   bool secureBoot = true,
   bool tpm2 = false,
+  bool passphraseGenerator = true,
 }) async {
   final backend = fakeBackend(
-      alreadyRunning: alreadyRunning, failAt: failAt, scanFile: scanFile, secureBoot: secureBoot, tpm2: tpm2);
+      alreadyRunning: alreadyRunning,
+      failAt: failAt,
+      scanFile: scanFile,
+      secureBoot: secureBoot,
+      tpm2: tpm2,
+      passphraseGenerator: passphraseGenerator);
   final clock = FakeClock();
   final state = InstallerState(backend, initialLocale: locale, clock: clock.call);
   await state.start();

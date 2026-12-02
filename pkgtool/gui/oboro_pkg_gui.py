@@ -10,6 +10,7 @@ administrator's password; an environment belongs to the user and needs none.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -52,6 +53,29 @@ def read_line(line: str):
 
 def tool(*arguments: str) -> list[str]:
     return [sys.executable, "-m", "oboro_pkg", *arguments]
+
+
+# Length of a checksum in hexadecimal digits -> how it was computed.
+CHECKSUM_LENGTHS = {32: "md5", 40: "sha1", 64: "sha256", 128: "sha512"}
+
+
+def compare_checksum(pasted: str, checksums: dict | None) -> dict:
+    """A checksum copied from the publisher's site against the checksums of
+    the file as it was looked at (``checksums`` of the analysis).
+
+    Never against the file read again: it may lie in a folder of another
+    user's, who could show the publisher's file to this comparison and
+    another one to the analysis and to the installation. The installation is
+    tied to the same reading by the analysis's SHA-256. Without that kind of
+    checksum in the analysis there is no answer, and no installing."""
+    for candidate in re.findall(r"[0-9a-fA-F]+", pasted):
+        algorithm = CHECKSUM_LENGTHS.get(len(candidate))
+        if algorithm:
+            known = (checksums or {}).get(algorithm)
+            if not isinstance(known, str) or len(known) != len(candidate):
+                return {"error": "The file's checksum of that kind is not known."}
+            return {"algorithm": algorithm, "matches": known.lower() == candidate.lower()}
+    return {"algorithm": None, "matches": None}
 
 
 class ChecksumGate:
@@ -469,7 +493,9 @@ class Window(Adw.ApplicationWindow):
             text = gate.apply()
             render()
             if text is not None:
-                self.run(tool("checksum", self.path, text), lambda answer: answered(text, answer))
+                # With the checksums of the file as it was looked at; the
+                # file itself is not read again (see compare_checksum).
+                answered(text, compare_checksum(text, self.analysis.get("checksums")))
 
         def edited(row) -> None:
             gate.edited(row.get_text())
@@ -493,14 +519,30 @@ class Window(Adw.ApplicationWindow):
         self.set_buttons_sensitive(False)
         self.message(text, busy=True)
 
+    def looked_at(self) -> str | None:
+        """The SHA-256 of the file as it was looked at. What is installed is
+        tied to it, and with it to what the window showed and to a checksum
+        that was compared; without it nothing is installed."""
+        checksum = self.analysis.get("sha256")
+        if isinstance(checksum, str) and re.fullmatch(r"[0-9a-fA-F]{64}", checksum):
+            return checksum
+        self.message("The file's checksum is not known. Open it again.", error=True)
+        return None
+
     def on_install(self, _button) -> None:
+        checksum = self.looked_at()
+        if checksum is None:
+            return
         self.busy("Installing…")
-        self.run(["pkexec", HELPER, "install", self.path, "--sha256", self.analysis.get("sha256", "")],
+        self.run(["pkexec", HELPER, "install", self.path, "--sha256", checksum],
                  self.on_installed, changes=True)
 
     def on_install_in_environment(self, _button) -> None:
+        checksum = self.looked_at()
+        if checksum is None:
+            return
         self.busy("Installing…")
-        self.run(tool("env-install", self.path, "--sha256", self.analysis.get("sha256", "")),
+        self.run(tool("env-install", self.path, "--sha256", checksum),
                  self.on_installed, changes=True)
 
     def on_installed(self, data: dict) -> None:

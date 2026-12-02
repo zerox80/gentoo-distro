@@ -304,6 +304,31 @@ anything else.
 - **The password** goes to `cryptsetup` on its standard input, and is in no
   file, no log and no command line. Without it the files cannot be read
   again; the page says so.
+- **A password can be made** (since 0.8.5), for whoever has none in mind:
+  "Make a password of five random words" under the two fields. The helper
+  picks five words, each on its own, with the kernel's random numbers from
+  the EFF's long word list: 7772 plain words of its 7776 (the four with a
+  hyphen are left out), 64 bits, more than anyone tries through against
+  LUKS2's Argon2id. They are written the way password managers write such a
+  password, `Fanning-Reassign-Singular-Handed0-Headphone`: each word with a
+  capital first letter, a hyphen between them, and one digit after one of
+  the words (which digit and which word add five bits; the capitals add
+  none). It is plain ASCII, which every layout the installer offers can
+  type; where the hyphen and the digits are differs between layouts, and the
+  prompt before the system starts asks with the layout chosen in the
+  installer, as for a password typed by hand.
+  They are put into both fields and shown in the clear, since they have to
+  be read to be kept, together with their QR code, for a phone to carry them
+  into a password manager. The page says what to watch for: a scanner that
+  offers to search the web for what it reads would hand the password to a
+  search engine, so the words are to be copied instead. It names one scanner
+  that is open source and has no right to use the internet, Binary Eye for
+  Android; for an iPhone no such application is established, and its own
+  Camera reads the code. Typing over the words takes their code off the
+  page. The list comes with the package `xkcdpass`, the code is made by
+  `segno`; both are in the live system, and where one is missing the button
+  is not there. The words go to the window in the helper's answer and
+  nowhere else, like the password typed by hand.
 - **Checked before success is reported:** the volume is LUKS, `/etc/crypttab`
   and the boot menu open it, and the initramfs can (systemd-cryptsetup, which
   Gentoo's binary systemd does not have, so the ISO build compiles systemd).
@@ -317,7 +342,22 @@ anything else.
   link left as `/boot/grub/custom.cfg` made the updater write the boot menu
   into the secureboot tool's configuration, which the tool then ran as
   shell, file names from `/boot` included. The tool now reads that
-  configuration as `key=value` lines.
+  configuration as `key=value` lines. One file was left out until 0.8.1:
+  GRUB's own menu. After every update the updater had `grub-mkconfig` write
+  `/boot/grub/grub.cfg`, and `grub-mkconfig` writes through a link. With a
+  link left there to a script in `/etc/grub.d`, and a pipe in
+  `/boot/oboro-uki` whose name was a shell command, the first update wrote
+  the menu into that script and the second ran the name as root, on the
+  opened system. Since 0.8.2 `grub-mkconfig` writes inside the system and
+  the menu is put on `/boot` as a new file like the others; the menu's
+  entries are made only from regular files with the names the tool gives its
+  images, and the tool removes whatever else carries such a name.
+- **Nothing on `/boot` gives rights.** The partition is mounted `nosuid`,
+  `nodev` and `noexec` (since 0.8.2, checked before success is reported).
+  Until then a program that is setuid root, or a device node for the opened
+  volume, written there by someone with the switched-off computer, made any
+  account of the started system root. A system installed before keeps its
+  line in `/etc/fstab` until its options are set there by hand.
 - **Started from signed kernel images.** On UEFI an encrypted system starts
   from unified kernel images (kernel, initramfs and command line in one file,
   signed with the computer's key; see below), with the password as with the
@@ -470,8 +510,21 @@ anything else.
     Microsoft's third-party CAs may have let something start unless that is
     accepted, and what is never bound is not bound there either. Another TPM
     on the same mainboard (a cleared one) is the same computer, and is
-    compared. A disk carried between two computers asks for the password
-    once at every change: it is bound to one TPM at a time.
+    compared. Another computer is only one whose mainboard has a number of
+    its own that differs from the recorded one. Some firmware gives none
+    (all zeros, all F, or the same default for every board); there, and for
+    a binding made before the mainboard was recorded, another TPM is taken
+    for this computer's own after it was cleared, and the lists are compared
+    (since 0.8.4). Up to 0.8.3 another TPM alone made such a computer another
+    one: whoever cleared the TPM in the firmware's setup and put the factory
+    keys back got the disk bound to the older dbx without a word, once the
+    owner had typed the password. A disk that really was carried to such a
+    computer and finds a shorter list there is bound with
+    `tpm-seal --accept-firmware-change`; the journal says so. A disk carried
+    between two computers asks for the password once at every change: it is
+    bound to one TPM at a time. The mainboard's number is what the firmware
+    says it is: someone who can rewrite it with the maker's tools and clear
+    the TPM is taken for another computer.
   - **What it means.** Whoever has the computer gets as far as the login
     screen, so the account's password matters: with the TPM the installer
     wants at least 8 characters for it, and three wrong passwords lock the
@@ -678,6 +731,15 @@ anyone with the switched-off computer could: it must be the ordinary start,
 with nothing of that in the kernel's command line. On the whole second disk
 all of it passes with 0.21; with 0.2 (the key bound to PCR 7 alone) the third
 start ends in a root shell on the opened disk, without the password. Since
+0.8.2 a start follows for which `tamper-boot-menu.py --link` has made
+`grub.cfg` a link to a script of the system's that `grub-mkconfig` runs, and
+has left a pipe whose name is a shell command where the kernel images are.
+GRUB follows the link on `/boot` to a copy of the menu, so the TPM opens the
+disk as before; the self-test then does twice what the updater does to
+`/boot` at the end of an update, and the menu must be a file of its own
+again, the script untouched, the pipe gone and nothing run. Every start of an
+encrypted system also plants a setuid program and a device node on `/boot`
+and finds that neither works for the test's account. Since
 0.6 two more starts follow, unless the installation is isolated: a GRUB
 signed with the ISO's key (the other one in shim's list), which starts the
 system's signed image, is put in place of the system's own on the ESP.
@@ -1051,7 +1113,17 @@ rest:
   typed until the comparison says they match, the install buttons are
   switched off, and they stay off if they differ;
 - the file that gets installed is the one whose checksum was shown. Both ways
-  refuse a file that changed in between.
+  refuse a file that changed in between;
+- the file is read once. It may lie in a folder of another user's, or on a
+  network share, and be another file at every reading. The window's tool
+  copies it into a folder of the user's own, looks at that copy and takes
+  every checksum of it; the publisher's checksum is compared with those, and
+  the installation is tied to the copy's SHA-256. Up to 0.8.2 the file was
+  read anew for what the window showed, for the SHA-256, for the comparison
+  and for the installation, and only the comparison's reading decided
+  whether installing was allowed: whoever could swap the file between the
+  readings showed the publisher's file to the comparison and had another
+  one installed, as root.
 
 What an environment adds to that: everything the package needs comes from
 Ubuntu's or Fedora's signed package sources, not from the file.

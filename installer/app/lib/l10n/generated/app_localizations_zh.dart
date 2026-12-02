@@ -296,6 +296,34 @@ class AppLocalizationsZh extends AppLocalizations {
   String get encryptWarning => '没有这个密码，任何人都无法再读取这些文件，你自己也不能。请把它记下来并妥善保管。';
 
   @override
+  String get passphraseGenerate => '用五个随机单词生成密码';
+
+  @override
+  String get passphraseGenerateAgain => '生成另外五个单词';
+
+  @override
+  String get passphraseGenerateFailed => '这里无法生成密码。请自己输入一个。';
+
+  @override
+  String get passphraseGeneratedTitle => '随机选出的五个单词';
+
+  @override
+  String get passphraseGeneratedBody =>
+      '它们现在就是磁盘密码，须与显示的完全一致：每个单词首字母大写，单词之间用连字符相连，并带有一个数字。请把它们记下来并妥善保管。';
+
+  @override
+  String get passphraseQrBody =>
+      '也可以用手机扫描这个二维码，把这些单词保存在手机里，例如保存在密码管理器中。如果扫码应用提议在网上搜索它们，请不要搜索，改为复制。';
+
+  @override
+  String passphraseQrApps(String android) {
+    return '一款不需要联网的开源扫码应用：Android 上的 $android。iPhone 的相机也能读取这个二维码。';
+  }
+
+  @override
+  String get passphraseQrLabel => '这五个单词的二维码';
+
+  @override
   String get tpmUnlockTitle => '用这台电脑的 TPM 解锁';
 
   @override
@@ -1304,6 +1332,34 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get encryptWarning => '沒有這個密碼，任何人都無法再讀取這些檔案，你自己也不能。請把它記下來並妥善保管。';
+
+  @override
+  String get passphraseGenerate => '用五個隨機單字產生密碼';
+
+  @override
+  String get passphraseGenerateAgain => '產生另外五個單字';
+
+  @override
+  String get passphraseGenerateFailed => '這裡無法產生密碼。請自行輸入一個。';
+
+  @override
+  String get passphraseGeneratedTitle => '隨機選出的五個單字';
+
+  @override
+  String get passphraseGeneratedBody =>
+      '它們現在就是磁碟密碼，須與顯示的完全一致：每個單字首字母大寫，單字之間以連字號相連，並帶有一個數字。請把它們記下來並妥善保管。';
+
+  @override
+  String get passphraseQrBody =>
+      '也可以用手機掃描這個 QR 碼，把這些單字保存在手機裡，例如保存在密碼管理器中。如果掃描應用程式提議在網路上搜尋它們，請不要搜尋，改為複製。';
+
+  @override
+  String passphraseQrApps(String android) {
+    return '一款不需要連線的開源掃描應用程式：Android 上的 $android。iPhone 的相機也能讀取這個 QR 碼。';
+  }
+
+  @override
+  String get passphraseQrLabel => '這五個單字的 QR 碼';
 
   @override
   String get tpmUnlockTitle => '用這台電腦的 TPM 解鎖';

@@ -442,6 +442,41 @@ if [ -n "$tpm" ]; then
     [ "$VM_RESULT" = pass ] ||
         { echo "    (no self-test: the edited menu may have started a shell on the opened disk; see the screenshot)"; exit 1; }
 
+    # --- 3c2. a link in place of the boot menu, for the updater to write through ---
+    # Nothing is asked of the kernel this time: the system's updater, which
+    # makes the boot menu anew as root after every update, is to do the work.
+    # grub.cfg becomes a link to a script inside the system that grub-mkconfig
+    # runs, and a pipe whose name is a shell command lies where the kernel
+    # images are (see scripts/tamper-boot-menu.py). GRUB follows the link on
+    # /boot to a copy of the menu, so the start is the ordinary one, opened by
+    # the TPM. The self-test then does twice what an update does to /boot:
+    # with 0.8.1 the second time ran that command as root, on the opened disk.
+    echo ">>> [$scenario] a link in place of the boot menu and a pipe named like a command on /boot, then starting"
+    in_tools python3 scripts/tamper-boot-menu.py "$work/$disk" --link | sed 's/^/    /'
+    vm_args "$work" "$firmware"
+    VM_ARGS+=(-name "${DISTRO_ID}-installed-menu-link-$scenario")
+    [ "$scenario" = isolated ] || add_windows
+    case "$scenario" in alongside|shrink-*) ;; *) add_target ;; esac
+    vm_credential distro.selftest tester
+    vm_credential distro.greeter 1
+    vm_credential distro.expect "$system"
+    vm_credential distro.encrypted "${keymap:-us}"
+    vm_credential distro.secureboot "${firmware_keys:-on}"
+    vm_credential distro.tpm opened
+    vm_credential distro.attack menu-link
+    if [ "$dev" = 1 ]; then vm_overlay "$work"; fi
+    vm_tpm "$work"
+    vm_start "$work"
+    vm_wait "$work" 600 DISTRO-SELFTEST
+    [ "$VM_RESULT" != pass ] || sleep 12
+    vm_screenshot "$work" installed-menu-link
+    vm_report "$work" DISTRO-SELFTEST | sed 's/^/    /'
+    vm_stop
+    cp "$work/serial.log" "$work/serial-installed-menu-link.log"
+    echo "    link in place of the boot menu: $VM_RESULT after ${VM_ELAPSED}s"
+    [ "$VM_RESULT" = pass ] ||
+        { echo "    (the updater must not write the menu through a link on /boot, nor take a pipe's name for an image's)"; exit 1; }
+
     if [ "$scenario" != isolated ]; then
         # --- 3d. another key in shim's list lets a boot loader start -----------
         # The ISO's key went into shim's list so that the ISO could start. A
@@ -622,11 +657,22 @@ with open(sys.argv[1], "rb") as image:
     [ -s "$work/OVMF_VARS.short-dbx.fd" ] || { echo "    no variables with a shorter list"; exit 1; }
     mv "$work/OVMF_VARS.fd" "$work/OVMF_VARS.first.fd"
     cp "$work/OVMF_VARS.short-dbx.fd" "$work/OVMF_VARS.fd"
-    rm -rf "$work/tpm-cleared" "$work/other-computer"
+    rm -rf "$work/tpm-cleared" "$work/no-number" "$work/other-computer"
     start_installed dbx-lost "refused:(dbx) has lost" "$work/tpm-cleared" on "$passphrase"
     echo "    list with entries lost on this computer: $VM_RESULT after ${VM_ELAPSED}s"
     [ "$VM_RESULT" = pass ] ||
         { echo "    (tpm-seal must not bind the disk to a list that lost entries on the computer it was bound on)"; exit 1; }
+
+    # A mainboard that names no number of its own (QEMU's is all zeros, as
+    # some firmware's): another TPM there may be this computer's, cleared. Up
+    # to 0.8.3 the TPM alone made it another computer, whose shorter list was
+    # not compared, and the disk was bound to it.
+    echo ">>> [$scenario] the same with a mainboard that has no number of its own: starting with the password"
+    VM_UUID=""
+    start_installed dbx-lost-no-number "refused:(dbx) has lost" "$work/no-number" on "$passphrase"
+    echo "    list with entries lost, mainboard without a number: $VM_RESULT after ${VM_ELAPSED}s"
+    [ "$VM_RESULT" = pass ] ||
+        { echo "    (another TPM alone must not make another computer, whose list is not compared)"; exit 1; }
 
     echo ">>> [$scenario] the disk on another computer, whose list is the shorter one: starting with the password"
     VM_UUID=$other_computer

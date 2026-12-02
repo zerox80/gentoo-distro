@@ -11,6 +11,8 @@ from oboro_updater import nvidia, service, snapshots, state  # noqa: E402
 
 UUID = "99038f15-f694-4156-b8ea-bfe17924531d"
 KERNEL = "6.18.9-gentoo-dist-bin"
+# What the stand-in for grub-mkconfig writes.
+MENU = "menuentry 'Oboro OS' {\n\tchainloader /oboro-uki/oboro-6.18.9-gentoo-dist-bin.efi\n}\n"
 
 
 @pytest.fixture
@@ -38,6 +40,9 @@ def paths(tmp_path, monkeypatch):
     monkeypatch.setattr(nvidia, "SYSFS", tmp_path / "sys")
     monkeypatch.setattr(nvidia, "DOC_DIR", tmp_path / "usr/share/doc")
     monkeypatch.setattr(nvidia, "MASK_FILE", tmp_path / "etc/portage/package.mask/oboro-nvidia-series")
+    # Never the /boot of the machine the tests run on, nor its /run.
+    monkeypatch.setattr(snapshots, "BOOT", tmp_path / "boot")
+    monkeypatch.setattr(snapshots, "MENU_WORK", tmp_path / "run/menu")
     return tmp_path
 
 
@@ -45,6 +50,8 @@ class FakeBtrfs:
     """A btrfs volume in a temporary directory and the commands the updater
     runs against it: findmnt, mount, ``btrfs subvolume ...``. Subvolumes are
     plain directories; a snapshot is a copy."""
+
+    MENU = MENU                             # what its grub-mkconfig writes
 
     def __init__(self, top: Path):
         self.top = top
@@ -109,6 +116,9 @@ class FakeBtrfs:
             shutil.copytree(source, target, symlinks=True)
         elif argv[:3] == ["btrfs", "subvolume", "delete"]:
             shutil.rmtree(argv[-1], ignore_errors=True)
+        elif command == "grub-mkconfig":
+            # Into the file it is told, as the real one does.
+            Path(argv[2]).write_text(MENU)
         elif command == snapshots.SECUREBOOT_TOOL and argv[1] == "restore-uki":
             # The newest kernel, as an image of its own for the restore point.
             image = snapshots.BOOT / snapshots.RESTORE_DIR / argv[2] / f"oboro-{KERNEL}.efi"

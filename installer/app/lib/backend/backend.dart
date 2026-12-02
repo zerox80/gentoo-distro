@@ -25,6 +25,11 @@ abstract class Backend {
   /// judged too.
   Future<List<String>> checkSettings(Json settings, String password, {String? passphrase});
 
+  /// A password for the disk, for whoever has none in mind: five words
+  /// picked at random by the helper, and their QR code. Only where
+  /// [Hello.passphraseGenerator] says so.
+  Future<GeneratedPassphrase> generatePassphrase();
+
   /// The live session's clock follows the zone that was picked.
   Future<void> setLiveTimezone(String zone);
 

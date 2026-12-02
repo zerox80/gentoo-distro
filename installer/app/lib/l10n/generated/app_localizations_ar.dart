@@ -307,6 +307,35 @@ class AppLocalizationsAr extends AppLocalizations {
       'بدون كلمة المرور هذه لن يتمكن أحد من قراءة الملفات مرة أخرى، ولا حتى أنت. دوّنها واحفظها في مكان آمن.';
 
   @override
+  String get passphraseGenerate => 'إنشاء كلمة مرور من خمس كلمات عشوائية';
+
+  @override
+  String get passphraseGenerateAgain => 'إنشاء خمس كلمات أخرى';
+
+  @override
+  String get passphraseGenerateFailed =>
+      'تعذّر إنشاء كلمة مرور هنا. اكتب كلمة مرور من عندك.';
+
+  @override
+  String get passphraseGeneratedTitle => 'خمس كلمات مختارة عشوائيًا';
+
+  @override
+  String get passphraseGeneratedBody =>
+      'هي الآن كلمة مرور القرص، تمامًا كما تظهر: كل كلمة تبدأ بحرف كبير، وبين الكلمات شرطات، ومعها رقم واحد. دوّنها واحفظها في مكان آمن.';
+
+  @override
+  String get passphraseQrBody =>
+      'أو امسح هذا الرمز بهاتف واحفظ الكلمات هناك، في مدير كلمات مرور مثلًا. إذا عرض الماسح البحث عنها في الإنترنت فلا تفعل، بل انسخها.';
+
+  @override
+  String passphraseQrApps(String android) {
+    return 'ماسح مفتوح المصدر لا يحتاج إلى الإنترنت: $android لنظام Android. وكاميرا iPhone تقرأ الرمز أيضًا.';
+  }
+
+  @override
+  String get passphraseQrLabel => 'رمز QR للكلمات الخمس';
+
+  @override
   String get tpmUnlockTitle => 'فتح القفل بشريحة TPM في هذا الحاسوب';
 
   @override

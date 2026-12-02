@@ -377,8 +377,10 @@ check_uki() { # <uki> <command line> <work dir>: what it must be before GRUB may
     fi
 }
 
-valid_version() { # <kernel version>: a name that is safe in a path
-    case "$1" in ''|.*|*/*|*[[:space:]]*) return 1 ;; esac
+valid_version() { # <kernel version>: a name that is safe in a path and in GRUB's menu
+    # Letters, digits and "._+-", as every kernel names itself; the same the
+    # boot menu (09_oboro_uki) and the restore points take an image's name by.
+    case "$1" in ''|[!A-Za-z0-9]*|*[!A-Za-z0-9._+-]*) return 1 ;; esac
 }
 
 kernel_image() { # <kernel version>: the kernel its package installed, inside the system
@@ -477,7 +479,8 @@ build_uki() { # <kernel version> <command line> <output> [restore]
 
 uki_current() { # <uki> <kernel version> <command line>: made from what is there now
     local uki=$1 file
-    [ -f "$uki" ] || return 1
+    # A link in its place is not the image made here: made anew, as a file.
+    plain_file "$uki" || return 1
     [ -s "$store/initramfs-$2.img" ] || return 1
     for file in "$(kernel_image "$2")" "$store/initramfs-$2.img" \
                 /etc/os-release "$crt" "$pcr_pub" "$pcr_sys_pub" "$stub"; do
@@ -501,12 +504,19 @@ refresh_ukis() { # [all]: every image anew, whatever its age
             build_uki "$kver" "$cmdline" "$uki"
         fi
     done
-    # Images and kept initramfs of kernels that are no longer installed.
+    # Images and kept initramfs of kernels that are no longer installed, and
+    # whatever else has an image's name without being one: a link, a pipe, a
+    # directory. Nothing here makes those; someone left them on /boot.
     for uki in "$uki_dir"/oboro-*.efi; do
-        [ -f "$uki" ] || [ -L "$uki" ] || continue
+        [ -e "$uki" ] || [ -L "$uki" ] || continue
+        if ! plain_file "$uki"; then
+            echo "secureboot: $uki is not a file made here; removed" >&2
+            rm -rf -- "$uki"
+            continue
+        fi
         kver=${uki##*/oboro-}
         kver=${kver%.efi}
-        kernel_image "$kver" >/dev/null || rm -f "$uki"
+        kernel_image "$kver" >/dev/null || rm -f -- "$uki"
     done
     for file in "$store"/initramfs-*.img; do
         [ -f "$file" ] || continue

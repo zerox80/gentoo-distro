@@ -636,6 +636,54 @@ abstract class AppLocalizations {
   /// **'Without this password nobody can read the files again, not even you. Write it down and keep it in a safe place.'**
   String get encryptWarning;
 
+  /// Button under the disk password's fields: the installer makes a password of five random English words and fills it in.
+  ///
+  /// In en, this message translates to:
+  /// **'Make a password of five random words'**
+  String get passphraseGenerate;
+
+  /// The same button once a password was made: make another one.
+  ///
+  /// In en, this message translates to:
+  /// **'Make five other words'**
+  String get passphraseGenerateAgain;
+
+  /// Shown when the installer could not make a password.
+  ///
+  /// In en, this message translates to:
+  /// **'No password could be made here. Type one of your own.'**
+  String get passphraseGenerateFailed;
+
+  /// Heading of the panel that shows the five words that were made.
+  ///
+  /// In en, this message translates to:
+  /// **'Five words, picked at random'**
+  String get passphraseGeneratedTitle;
+
+  /// Under the five words: they are the disk's password now, typed exactly as shown (capital first letters, hyphens, one digit); keep them.
+  ///
+  /// In en, this message translates to:
+  /// **'They are the password for the disk now, exactly as shown: each word begins with a capital letter, with hyphens between them and one digit. Write them down and keep them in a safe place.'**
+  String get passphraseGeneratedBody;
+
+  /// Beside the QR code of the five words. Some phone scanners offer a web search for text they read, which would send the password to a search engine.
+  ///
+  /// In en, this message translates to:
+  /// **'Or scan this code with a phone and keep the words there, in a password manager for example. If the scanner offers to search the web for them, copy them instead.'**
+  String get passphraseQrBody;
+
+  /// Names a scanner app for the QR code. {android} is the app's name, never translated.
+  ///
+  /// In en, this message translates to:
+  /// **'A scanner that is open source and needs no internet: {android} for Android. An iPhone’s Camera reads the code as well.'**
+  String passphraseQrApps(String android);
+
+  /// What a screen reader says for the QR code picture.
+  ///
+  /// In en, this message translates to:
+  /// **'QR code of the five words'**
+  String get passphraseQrLabel;
+
   /// Switch under the disk encryption: open the encrypted system with the computer's TPM chip instead of typing the password at every start.
   ///
   /// In en, this message translates to:

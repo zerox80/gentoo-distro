@@ -313,6 +313,35 @@ class AppLocalizationsUk extends AppLocalizations {
       'Без цього пароля ніхто більше не зможе прочитати файли, навіть ви. Запишіть його й зберігайте в надійному місці.';
 
   @override
+  String get passphraseGenerate => 'Створити пароль із п’яти випадкових слів';
+
+  @override
+  String get passphraseGenerateAgain => 'Створити п’ять інших слів';
+
+  @override
+  String get passphraseGenerateFailed =>
+      'Тут не вдалося створити пароль. Введіть власний.';
+
+  @override
+  String get passphraseGeneratedTitle => 'П’ять випадково вибраних слів';
+
+  @override
+  String get passphraseGeneratedBody =>
+      'Тепер вони — пароль диска, саме так, як показано: кожне слово з великої літери, між словами дефіси й одна цифра. Запишіть їх і зберігайте в надійному місці.';
+
+  @override
+  String get passphraseQrBody =>
+      'Або відскануйте цей код телефоном і збережіть слова там, наприклад у менеджері паролів. Якщо сканер запропонує шукати їх в інтернеті, не шукайте, а скопіюйте.';
+
+  @override
+  String passphraseQrApps(String android) {
+    return 'Сканер із відкритим кодом, якому не потрібен інтернет: $android для Android. Камера iPhone теж читає цей код.';
+  }
+
+  @override
+  String get passphraseQrLabel => 'QR-код п’яти слів';
+
+  @override
   String get tpmUnlockTitle =>
       'Розблоковувати за допомогою TPM цього комп’ютера';
 

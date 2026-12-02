@@ -26,6 +26,17 @@ void main() {
     await backend.close();
   });
 
+  test('a password that the helper made arrives with its code', () async {
+    final backend = await HelperBackend.start(command: fakeHelper);
+    final made = await backend.generatePassphrase();
+    // Whatever the helper answers arrives as it is: plain words here, not the
+    // shape of a password that was really made (test/state_test.dart has that).
+    expect(made.passphrase, 'one two three four five');
+    expect(made.qr, hasLength(21));
+    expect(made.valid, isTrue);
+    await backend.close();
+  });
+
   test('an error answer reaches the caller with its code', () async {
     final backend = await HelperBackend.start(command: fakeHelper);
     await expectLater(
