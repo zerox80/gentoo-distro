@@ -569,38 +569,33 @@ if [ -n "$expect_sb" ]; then
     fi
 fi
 
-# --- start screen ---------------------------------------------------------------
-# From the boot menu to the login screen there is a picture on the screen, not
-# a black one. The kernel was started to leave GRUB's picture where it is and
-# with the start screen; that is Plymouth with our theme, which started in
-# this start and is gone again now that the login screen or the desktop is up
-# (GDM ends it: one that stayed would keep the screen). On an installed
-# system the boot menu has its theme, with the same picture, on /boot. (What
+# --- the start shows what it starts ----------------------------------------------
+# From the kernel's start to the login screen the screen shows systemd's lines,
+# one for every service: the kernel was started to show them, without its own
+# chatter, with the console on the screen from its first moment; systemd says
+# that it shows them; and there is no start screen (Plymouth) that would put a
+# picture in front of them. On an installed system the boot menu has its
+# theme with our picture on /boot, and its entries say what they load. (What
 # the screen really showed, the test harness sees from outside.)
-splash_gone() { ! plymouth --ping 2>/dev/null; }
 words=" $(cat /proc/cmdline) "
 missing=""
-for option in splash loglevel=3 video=efifb:nobgrt; do
+for option in loglevel=3 fbcon=nodefer systemd.show_status=true; do
     case "$words" in *" $option "*) ;; *) missing="$missing $option" ;; esac
 done
-theme=$(plymouth-set-default-theme 2>/dev/null)
-shown=$(systemctl show -p ActiveEnterTimestampMonotonic --value plymouth-start.service 2>/dev/null)
-handover=$(grep -c '^Conflicts=plymouth-quit.service' /usr/lib/systemd/system/gdm.service 2>/dev/null)
-wait_for 60 splash_gone
-if [ -z "$missing" ] && [ "$theme" = oboro ] && [ -s /usr/share/plymouth/themes/oboro/oboro.script ] &&
-   [ "${shown:-0}" -gt 0 ] && [ "$handover" = 1 ] && splash_gone; then
-    check "start screen" ok "the kernel was started with it, Plymouth showed the theme \"$theme\" and has ended"
+case "$words" in *" splash "*) missing="$missing (and \"splash\" is there)" ;; esac
+status=$(systemctl show -p ShowStatus --value 2>/dev/null)
+if [ -z "$missing" ] && [ "$status" = yes ] && ! command -v plymouthd >/dev/null 2>&1; then
+    check "start shows its services" ok "the kernel was started to show them, systemd shows its status, no start screen is installed"
 else
-    check "start screen" fail "missing on the command line:${missing:- nothing}; theme ${theme:-none}; started at ${shown:-never} us; GDM takes over: ${handover:-0}; still running: $(splash_gone && echo no || echo yes)"
+    check "start shows its services" fail "missing on the command line:${missing:- nothing}; systemd shows its status: ${status:-unknown}; Plymouth installed: $(command -v plymouthd >/dev/null 2>&1 && echo yes || echo no)"
 fi
 if [ -f /boot/grub/grub.cfg ] && [ ! -L /boot/grub/grub.cfg ]; then
     picture=/boot/grub/themes/oboro/background.png
-    if grep -q 'themes/oboro/theme.txt' /boot/grub/grub.cfg && grep -q 'background_image -m stretch' /boot/grub/grub.cfg &&
-       [ -f "$picture" ] && cmp -s "$picture" /usr/share/plymouth/themes/oboro/background.png &&
-       [ -f /boot/grub/themes/oboro/starting.png ]; then
-        check "boot menu's picture" ok "the menu has the theme, and its picture is the start screen's"
+    if grep -q 'themes/oboro/theme.txt' /boot/grub/grub.cfg && grep -q "echo.*'Loading " /boot/grub/grub.cfg &&
+       [ -f "$picture" ] && cmp -s "$picture" /usr/share/grub/themes/oboro/background.png; then
+        check "boot menu's picture" ok "the menu has the theme with our picture, and its entries say what they load"
     else
-        check "boot menu's picture" fail "theme named in the menu: $(grep -c 'themes/oboro/theme.txt' /boot/grub/grub.cfg), terminal's picture: $(grep -c 'background_image -m stretch' /boot/grub/grub.cfg), $picture: $([ -f "$picture" ] && echo there || echo missing)"
+        check "boot menu's picture" fail "theme named in the menu: $(grep -c 'themes/oboro/theme.txt' /boot/grub/grub.cfg), entries that say what they load: $(grep -c "echo.*'Loading " /boot/grub/grub.cfg), $picture: $([ -f "$picture" ] && echo there || echo missing)"
     fi
 fi
 

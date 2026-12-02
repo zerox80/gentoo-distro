@@ -1,4 +1,0 @@
-# The login screen takes the start screen over and ends it itself, so the
-# picture stays until the login screen has drawn. Built without this, GDM
-# leaves the ending to plymouth-quit.service, which clears the screen first.
-gnome-base/gdm plymouth

@@ -189,9 +189,10 @@ def custom_cfg(uuid: str, entries: list[dict], args: list[str], boot_uuid: str |
             f'menuentry "Before the update of {label(entry["name"])}" --unrestricted --id oboro-{entry["name"]} {{',
             *(f"    insmod {m}" for m in modules),
             f"    search --no-floppy --fs-uuid --set=root {search}",
-            # The menu goes and its picture stays while the kernel is read,
-            # as for the system's own entries (/etc/grub.d/09_oboro_uki).
+            # The menu goes and a line says what is being done while the
+            # kernel is read, as for the system's own entries (09_oboro_uki).
             "    clear",
+            "    echo 'Loading the restore point ...'",
         ]
         if entry.get("uki"):
             # The image knows its subvolume; nothing is passed to it.

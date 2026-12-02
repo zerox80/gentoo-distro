@@ -77,9 +77,10 @@ def test_boot_menu_lists_restore_points_with_their_own_kernels():
     assert "initrd /@snapshots/update-20261128-140355/boot/initramfs-6.18.65.img" in cfg
     assert cfg.count("menuentry ") == 2 and cfg.count("initrd ") == 1
     assert cfg.count("{") == cfg.count("}")
-    # Each clears the menu to its picture before it reads its kernel.
+    # Each clears the menu and says what it does before it reads its kernel.
     lines = cfg.splitlines()
-    assert cfg.count("    clear\n") == 2 and lines[lines.index("    clear") + 1].startswith("    linux ")
+    assert cfg.count("    clear\n    echo 'Loading the restore point ...'\n") == 2
+    assert lines[lines.index("    clear") + 2].startswith("    linux ")
 
 
 def test_no_restore_points_no_submenu():
@@ -205,7 +206,8 @@ def test_the_tool_says_whether_the_system_starts_from_kernel_images(tmp_path):
 def test_a_kernel_image_entry_is_chainloaded_with_nothing_passed_to_it():
     entries = [{"name": "update-20261128-140355", "uki": "oboro-6.18.65.efi"}]
     cfg = snapshots.custom_cfg(UUID, entries, ["quiet", "init=/bin/sh"], boot_uuid=BOOT_UUID)
-    assert "    clear\n    chainloader /oboro-restore/update-20261128-140355/oboro-6.18.65.efi\n" in cfg
+    assert ("    clear\n    echo 'Loading the restore point ...'\n"
+            "    chainloader /oboro-restore/update-20261128-140355/oboro-6.18.65.efi\n") in cfg
     # The image carries its own command line, the subvolume included.
     assert "linux " not in cfg and "initrd " not in cfg and "init=/bin/sh" not in cfg
     assert cfg.count("{") == cfg.count("}")
