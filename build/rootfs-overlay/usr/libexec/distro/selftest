@@ -604,6 +604,27 @@ if [ -f /boot/grub/grub.cfg ] && [ ! -L /boot/grub/grub.cfg ]; then
     fi
 fi
 
+# --- the time of the start --------------------------------------------------------
+# For whoever reads the test's log: where systemd says the time of this start
+# went (the boot loader's part, before the kernel, is not in it).
+started() { systemd-analyze time >/dev/null 2>&1; }
+if wait_for 60 started; then
+    say "INFO start: $(systemd-analyze time 2>/dev/null | head -n1 | xargs)"
+fi
+# Started from a kernel image on a computer with a TPM, the initramfs has set
+# the TPM up for the measurements of the start (systemd's NvPCRs among them).
+# The service that would afterwards seal their anchor for a next start that
+# never gets it is masked (build/configure-rootfs.sh): sysinit.target used to
+# wait two seconds for three unseals the TPM refused.
+if [ -e /run/systemd/tpm2-srk-public-key.pem ]; then
+    late=$(systemctl is-enabled systemd-tpm2-setup.service 2>/dev/null)
+    log=$(journalctl -b -o cat --no-pager -t systemd-tpm2-setup 2>/dev/null)
+    refused=$(grep -c 'Esys_Unseal' <<<"$log")
+    anchored=$(grep -c 'NvPCRs.*initialized' <<<"$log")
+    check "TPM setup" "$([ "$late" = masked ] && [ "$refused" = 0 ] && [ "$anchored" -ge 1 ] && echo ok || echo fail)" \
+        "the late service is ${late:-missing}, unseals refused in this start: $refused, the initramfs set the NvPCRs up: $([ "$anchored" -ge 1 ] && echo yes || echo no)"
+fi
+
 # What follows looks into the user's session; at the login screen there is none.
 [ -z "$greeter" ] || finish
 

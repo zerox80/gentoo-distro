@@ -171,6 +171,42 @@ file on the ESP, which systemd-stub hands over too, started them.
     of a second where the login screen takes over from a start screen that
     had begun to draw. All of this has only been looked at in VMs (QEMU's
     screen, recorded five times a second), never on a real screen.
+- **A shorter start** (since 0.8.7). Measured in a VM, on a disk the TPM
+  opens, from the end of the boot menu's countdown to the login screen: 13.9
+  seconds with 0.8.5 (nine starts, 12.4 to 14.5), 12.2 now (eight starts,
+  11.6 to 12.8). Half of that time passes before the kernel runs, and that
+  half is by the megabyte:
+  - **A smaller initramfs.** GRUB reads the kernel image, and for a system
+    the TPM opens the firmware then hashes it three times (for shim, for
+    systemd-stub, and the initramfs once more for the kernel), in every hash
+    the TPM keeps: with 0.8.5 that took 6.8 seconds in the VM, and 2.6 in one
+    without a TPM. The initramfs
+    in it was 119 MB, and a quarter of that was the network: NetworkManager
+    and D-Bus, every network card's driver and firmware, CIFS. A system on a
+    disk of its own computer needs none of it there. Without it, and packed
+    with `zstd -19`, it is 85 MB, and the kernel image 110 MB in place of
+    144 (`/usr/lib/dracut/dracut.conf.d/40-oboro-local-root.conf`; the live
+    medium's shrinks the same way). What stays: every storage driver, so that
+    a disk can be moved to another computer, every keymap, and the microcode
+    of every processor (38 MB of it Intel's, which cannot be packed).
+  - **No wait for a service that had nothing to do.** Late in the start
+    `systemd-tpm2-setup.service` seals the secret that anchors systemd's
+    NvPCRs and writes it to `/var` and to the ESP, for systemd-stub to hand
+    to the next start. In this boot chain it never arrives: GRUB starts the
+    image from `/boot`, where the stub finds no credentials, and one from
+    outside the image would change PCR 12, which the disk is bound to. So
+    the initramfs made a new anchor at every start, and the service found
+    last time's to be another: three unseals the TPM refused (a PCR had
+    changed meanwhile; the kernel measures the modules it loads just then),
+    two seconds for which the rest of the start waited, and a write to the
+    ESP at every start. It is masked. The early service in the initramfs,
+    which sets the NvPCRs up and reads the TPM's storage key, runs as
+    before; no measurement is lost, and nothing the disk is bound to (PCR 7,
+    11, 12, 13, 15) is touched.
+  - **What it does not change.** The countdown is still five seconds. The
+    numbers are a VM's, whose TPM is a program: a real firmware may hash
+    faster or much slower, and a real TPM answers more slowly. The self-test
+    of every VM run prints where systemd says the time went.
 - **Scrolling:** the [libinput scroll shim](https://github.com/zerox80/LD_PRELOAD-shim)
   is loaded into GNOME Shell with a vertical scale of 0.4. "Scrolling" in the
   application menu changes that for one user: sliders for the vertical and the

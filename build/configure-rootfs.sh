@@ -46,6 +46,19 @@ systemctl set-default graphical.target
 # into whichever computer it is started on. systemd-stub keeps its random seed
 # in /loader on the ESP without it.
 systemctl mask systemd-boot-random-seed.service
+# Late in a start from a signed kernel image, systemd-tpm2-setup.service seals
+# the secret that anchors systemd's NvPCRs and writes it to /var and to the
+# ESP, for systemd-stub to hand to the next start. Here it never arrives:
+# GRUB starts the images from /boot, where the stub finds no credentials, and
+# one from outside the image would change PCR 12, which the disk is bound to.
+# The initramfs anchors the NvPCRs anew at every start, with or without this
+# service; all it did was to find last time's secret to be another one. For
+# that the TPM was asked three times to unseal it and refused each time (a PCR
+# had changed meanwhile: the kernel measures the modules it loads just then),
+# two seconds in which sysinit.target waited, and the ESP was written to at
+# every start. The early service in the initramfs, which sets the NvPCRs up
+# and reads the TPM's storage key, stays, and so does every measurement.
+systemctl mask systemd-tpm2-setup.service
 # For every user: keeps the programs in compatibility environments up to date.
 systemctl --global enable oboro-pkg-update.timer
 # For every user: the sound server. PipeWire, its PulseAudio side and
@@ -166,6 +179,14 @@ grep -q 'systemd-pcrphase-initrd.service' <<<"$contents" ||
 # with it (usr/lib/dracut/dracut.conf.d).
 ! grep -q 'plymouthd' <<<"$contents" ||
     { echo "$initramfs carries the start screen" >&2; exit 1; }
+# Nor the network (the same directory): a quarter of its size, for nothing.
+# (A few network cards' drivers stay: storage controllers that reach their
+# disks over them are built on those drivers.)
+! grep -q -E 'NetworkManager|dbus-daemon' <<<"$contents" ||
+    { echo "$initramfs carries the network" >&2; exit 1; }
+# What sets the TPM up for the measurements of the start is still there.
+grep -q 'systemd-tpm2-setup-early.service' <<<"$contents" ||
+    { echo "$initramfs does not set the TPM up" >&2; exit 1; }
 
 # --- live initramfs --------------------------------------------------------
 # A second initramfs that can find and mount the squashfs on the ISO. The
@@ -174,7 +195,9 @@ kver=$(basename "$(find /lib/modules -mindepth 1 -maxdepth 1 -type d | sort -V |
 [ -n "$kver" ] || { echo "no kernel modules found under /lib/modules" >&2; exit 1; }
 dracut --force --no-hostonly --add "dmsquash-live" --kver "$kver" /boot/initramfs-live.img
 contents=$(lsinitrd /boot/initramfs-live.img)
-! grep -q 'plymouthd' <<<"$contents" ||
-    { echo "/boot/initramfs-live.img carries the start screen" >&2; exit 1; }
+! grep -q -E 'plymouthd|NetworkManager' <<<"$contents" ||
+    { echo "/boot/initramfs-live.img carries the start screen or the network" >&2; exit 1; }
+grep -q 'dmsquash-live' <<<"$contents" ||
+    { echo "/boot/initramfs-live.img cannot start from the medium" >&2; exit 1; }
 
 echo "configured rootfs for kernel $kver"
