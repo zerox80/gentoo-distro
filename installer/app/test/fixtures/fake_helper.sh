@@ -9,6 +9,10 @@ while IFS= read -r line; do
   case "$method" in
     hello)
       printf '{"id":%s,"result":{"distro_name":"Oboro OS","firmware":"uefi","taken_names":["root"]}}\n' "$id" ;;
+    generate-passphrase)
+      row=$(printf '%021d' 0 | tr 0 1)
+      rows=$(for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21; do printf '"%s",' "$row"; done)
+      printf '{"id":%s,"result":{"passphrase":"one two three four five","words":5,"qr":[%s]}}\n' "$id" "${rows%,}" ;;
     check-settings)
       printf '{"id":%s,"result":{"problems":[]}}\n' "$id" ;;
     install)

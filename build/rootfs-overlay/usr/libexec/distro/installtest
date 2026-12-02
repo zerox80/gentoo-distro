@@ -70,7 +70,7 @@ python3 -m diskguard | while read -r line; do say "SCAN $line"; done
 # The confirmations a user would give for this scenario, and no more: an
 # isolated installation gets none, and nobody ever agrees to destroy Windows.
 python3 - "$scenario" "$target" "$extras" "$system" "$passphrase" "$tpm" "$size" <<'PY' 2>&1 | while IFS= read -r line; do say "$line"; done
-import json, subprocess, sys
+import json, re, subprocess, sys
 
 scenario, target, extras, system, passphrase, tpm, size = sys.argv[1:8]
 locale, layout, variant, timezone = (system.split(",") + ["", "", "", ""])[:4] if system else \
@@ -108,6 +108,28 @@ def call(method, params=None):
 hello = call("hello")
 print(f"HELLO {hello['distro_name']} {hello['distro_version']} firmware={hello['firmware']} "
       f"secure_boot={hello.get('secure_boot')} tpm2={hello.get('tpm2')}")
+# A password for the disk can be made here: five words of the EFF's list, each
+# with a capital first letter, hyphens between them and a digit after one of
+# them, and their QR code. Never printed; what is said of it is its shape.
+if not hello.get("passphrase_generator"):
+    print("RESULT FAIL the helper cannot make a password for the disk (word list or QR code missing)")
+    sys.exit(0)
+made, again = call("generate-passphrase"), call("generate-passphrase")
+words, code = made["passphrase"].split("-"), made["qr"]
+digits = sum(c.isdigit() for c in made["passphrase"])
+corner = ["1111111", "1000001", "1011101", "1011101", "1011101", "1000001", "1111111"]
+shaped = (len(words) == made["words"] == 5 and digits == 1
+          and all(re.fullmatch(r"[A-Z][a-z]{2,}[0-9]?", w) for w in words)
+          and len(code) in (29, 33, 37) and all(len(row) == len(code) and set(row) <= {"0", "1"} for row in code)
+          and [row[:7] for row in code[:7]] == corner and [row[-7:] for row in code[:7]] == corner
+          and [row[:7] for row in code[-7:]] == corner and made["passphrase"] != again["passphrase"])
+problems = call("check-settings", {"settings": settings, "password": password, "encrypt": True,
+                                   "passphrase": made["passphrase"]})["problems"]
+print(f"PASSPHRASE words={len(words)} digits={digits} code={len(code)}x{len(code)} shaped={shaped} problems={problems}")
+if not shaped or problems:
+    print("RESULT FAIL the password the helper made is not five capitalised words with one digit and a QR code, or does not pass the check")
+    sys.exit(0)
+
 check = {"settings": settings, "password": password}
 if passphrase:
     check.update(encrypt=True, passphrase=passphrase)

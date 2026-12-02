@@ -311,6 +311,36 @@ class AppLocalizationsEs extends AppLocalizations {
       'Sin esta contraseña nadie podrá volver a leer los archivos, ni siquiera tú. Apúntala y guárdala en un lugar seguro.';
 
   @override
+  String get passphraseGenerate =>
+      'Crear una contraseña de cinco palabras al azar';
+
+  @override
+  String get passphraseGenerateAgain => 'Crear otras cinco palabras';
+
+  @override
+  String get passphraseGenerateFailed =>
+      'Aquí no se pudo crear una contraseña. Escribe una propia.';
+
+  @override
+  String get passphraseGeneratedTitle => 'Cinco palabras elegidas al azar';
+
+  @override
+  String get passphraseGeneratedBody =>
+      'Ahora son la contraseña del disco, tal como se muestran: cada palabra empieza con mayúscula, con guiones entre ellas y una cifra. Apúntalas y guárdalas en un lugar seguro.';
+
+  @override
+  String get passphraseQrBody =>
+      'O escanea este código con un teléfono y guarda allí las palabras, por ejemplo en un gestor de contraseñas. Si el escáner ofrece buscarlas en la web, cópialas en su lugar.';
+
+  @override
+  String passphraseQrApps(String android) {
+    return 'Un escáner de código abierto que no necesita internet: $android para Android. La cámara de un iPhone también lee el código.';
+  }
+
+  @override
+  String get passphraseQrLabel => 'Código QR de las cinco palabras';
+
+  @override
   String get tpmUnlockTitle => 'Desbloquear con el TPM de este ordenador';
 
   @override

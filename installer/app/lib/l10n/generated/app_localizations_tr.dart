@@ -308,6 +308,35 @@ class AppLocalizationsTr extends AppLocalizations {
       'Bu parola olmadan dosyaları kimse, siz bile, bir daha okuyamaz. Parolayı bir yere yazın ve güvenli bir yerde saklayın.';
 
   @override
+  String get passphraseGenerate => 'Rastgele beş sözcükten parola oluştur';
+
+  @override
+  String get passphraseGenerateAgain => 'Başka beş sözcük oluştur';
+
+  @override
+  String get passphraseGenerateFailed =>
+      'Burada parola oluşturulamadı. Kendi parolanızı yazın.';
+
+  @override
+  String get passphraseGeneratedTitle => 'Rastgele seçilmiş beş sözcük';
+
+  @override
+  String get passphraseGeneratedBody =>
+      'Artık disk parolası bunlar, tam olarak göründüğü gibi: her sözcük büyük harfle başlar, aralarında kısa çizgi ve bir rakam vardır. Bunları bir yere yazın ve güvenli bir yerde saklayın.';
+
+  @override
+  String get passphraseQrBody =>
+      'Ya da bu kodu bir telefonla tarayıp sözcükleri orada, örneğin bir parola yöneticisinde saklayın. Tarayıcı uygulama bunları internette aramayı önerirse aramayın, kopyalayın.';
+
+  @override
+  String passphraseQrApps(String android) {
+    return 'İnternet gerektirmeyen açık kaynaklı bir tarayıcı: Android için $android. iPhone’un kamerası da kodu okur.';
+  }
+
+  @override
+  String get passphraseQrLabel => 'Beş sözcüğün QR kodu';
+
+  @override
   String get tpmUnlockTitle => 'Bu bilgisayarın TPM’siyle kilidi aç';
 
   @override

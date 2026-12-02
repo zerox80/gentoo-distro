@@ -311,6 +311,36 @@ class AppLocalizationsPt extends AppLocalizations {
       'Sem esta palavra-passe ninguém poderá voltar a ler os ficheiros, nem mesmo o utilizador. Anote-a e guarde-a num lugar seguro.';
 
   @override
+  String get passphraseGenerate =>
+      'Criar uma palavra-passe de cinco palavras ao acaso';
+
+  @override
+  String get passphraseGenerateAgain => 'Criar outras cinco palavras';
+
+  @override
+  String get passphraseGenerateFailed =>
+      'Não foi possível criar aqui uma palavra-passe. Escreva uma sua.';
+
+  @override
+  String get passphraseGeneratedTitle => 'Cinco palavras escolhidas ao acaso';
+
+  @override
+  String get passphraseGeneratedBody =>
+      'São agora a palavra-passe do disco, exatamente como mostradas: cada palavra começa com maiúscula, com hífenes entre elas e um algarismo. Anote-as e guarde-as num lugar seguro.';
+
+  @override
+  String get passphraseQrBody =>
+      'Ou leia este código com um telemóvel e guarde lá as palavras, por exemplo num gestor de palavras-passe. Se o leitor propuser procurá-las na Web, copie-as em vez disso.';
+
+  @override
+  String passphraseQrApps(String android) {
+    return 'Um leitor de código aberto que não precisa de Internet: $android para Android. A câmara de um iPhone também lê o código.';
+  }
+
+  @override
+  String get passphraseQrLabel => 'Código QR das cinco palavras';
+
+  @override
   String get tpmUnlockTitle => 'Desbloquear com o TPM deste computador';
 
   @override
@@ -1382,6 +1412,36 @@ class AppLocalizationsPtBr extends AppLocalizationsPt {
   @override
   String get encryptWarning =>
       'Sem esta senha ninguém poderá ler os arquivos de novo, nem você. Anote-a e guarde-a em um lugar seguro.';
+
+  @override
+  String get passphraseGenerate =>
+      'Criar uma senha de cinco palavras aleatórias';
+
+  @override
+  String get passphraseGenerateAgain => 'Criar outras cinco palavras';
+
+  @override
+  String get passphraseGenerateFailed =>
+      'Não foi possível criar uma senha aqui. Digite uma sua.';
+
+  @override
+  String get passphraseGeneratedTitle => 'Cinco palavras escolhidas ao acaso';
+
+  @override
+  String get passphraseGeneratedBody =>
+      'Agora elas são a senha do disco, exatamente como mostradas: cada palavra começa com maiúscula, com hifens entre elas e um dígito. Anote-as e guarde-as em um lugar seguro.';
+
+  @override
+  String get passphraseQrBody =>
+      'Ou escaneie este código com um celular e guarde as palavras lá, por exemplo em um gerenciador de senhas. Se o leitor oferecer pesquisá-las na web, copie-as em vez disso.';
+
+  @override
+  String passphraseQrApps(String android) {
+    return 'Um leitor de código aberto que não precisa de internet: $android para Android. A câmera de um iPhone também lê o código.';
+  }
+
+  @override
+  String get passphraseQrLabel => 'Código QR das cinco palavras';
 
   @override
   String get tpmUnlockTitle => 'Desbloquear com o TPM deste computador';

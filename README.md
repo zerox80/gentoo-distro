@@ -304,6 +304,31 @@ anything else.
 - **The password** goes to `cryptsetup` on its standard input, and is in no
   file, no log and no command line. Without it the files cannot be read
   again; the page says so.
+- **A password can be made** (since 0.8.5), for whoever has none in mind:
+  "Make a password of five random words" under the two fields. The helper
+  picks five words, each on its own, with the kernel's random numbers from
+  the EFF's long word list: 7772 plain words of its 7776 (the four with a
+  hyphen are left out), 64 bits, more than anyone tries through against
+  LUKS2's Argon2id. They are written the way password managers write such a
+  password, `Fanning-Reassign-Singular-Handed0-Headphone`: each word with a
+  capital first letter, a hyphen between them, and one digit after one of
+  the words (which digit and which word add five bits; the capitals add
+  none). It is plain ASCII, which every layout the installer offers can
+  type; where the hyphen and the digits are differs between layouts, and the
+  prompt before the system starts asks with the layout chosen in the
+  installer, as for a password typed by hand.
+  They are put into both fields and shown in the clear, since they have to
+  be read to be kept, together with their QR code, for a phone to carry them
+  into a password manager. The page says what to watch for: a scanner that
+  offers to search the web for what it reads would hand the password to a
+  search engine, so the words are to be copied instead. It names one scanner
+  that is open source and has no right to use the internet, Binary Eye for
+  Android; for an iPhone no such application is established, and its own
+  Camera reads the code. Typing over the words takes their code off the
+  page. The list comes with the package `xkcdpass`, the code is made by
+  `segno`; both are in the live system, and where one is missing the button
+  is not there. The words go to the window in the helper's answer and
+  nowhere else, like the password typed by hand.
 - **Checked before success is reported:** the volume is LUKS, `/etc/crypttab`
   and the boot menu open it, and the initramfs can (systemd-cryptsetup, which
   Gentoo's binary systemd does not have, so the ISO build compiles systemd).

@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +8,7 @@ import 'package:oboro_installer/app.dart';
 import 'package:oboro_installer/l10n/generated/app_localizations.dart';
 import 'package:oboro_installer/ui/texts.dart';
 import 'package:oboro_installer/ui/widgets/common.dart';
+import 'package:oboro_installer/ui/widgets/qr_code.dart';
 import 'package:oboro_installer/backend/fake_backend.dart';
 import 'package:oboro_installer/platform/window.dart';
 import 'package:oboro_installer/state/installer_state.dart';
@@ -412,6 +414,146 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('a password of five words is made, shown in the clear and with its code', (tester) async {
+    final (state, backend, clock, _) = await pumpApp(tester);
+    while (state.step != WizardStep.disk) {
+      clock.pass();
+      state.next();
+    }
+    state.selectDisk('/dev/sdb');
+    clock.pass();
+    state.next();
+    await tester.pump();
+    // Nothing to make where nothing is encrypted.
+    expect(find.byKey(const ValueKey('generate-passphrase')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('encryption-password')));
+    await tester.pump();
+    final button = find.byKey(const ValueKey('generate-passphrase'));
+    expect(button, findsOneWidget);
+    expect(find.text('Make a password of five random words'), findsOneWidget);
+    expect(find.byType(QrCode), findsNothing);
+    await tester.ensureVisible(button);
+    await tester.runAsync(() async {
+      await tester.tap(button);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pump();
+    expect(backend.generated, 1);
+    final words = FakeBackend.passphrases[0];
+    // Both fields hold the words, readable: they have to be written down.
+    for (final key in ['passphrase', 'passphrase-repeat']) {
+      final field = tester.widget<TextField>(find.byKey(ValueKey(key)));
+      expect(field.controller!.text, words, reason: key);
+      expect(field.obscureText, isFalse, reason: key);
+    }
+    expect(find.byType(QrCode), findsOneWidget);
+    final shown = tester.widget<SelectableText>(find.byKey(const ValueKey('generated-words'))).textSpan!;
+    expect(shown.toPlainText(), words);
+    // The digit and the hyphens stand out from the words; the letters do not.
+    final primary = Theme.of(tester.element(find.byType(QrCode))).colorScheme.primary;
+    final marked = [
+      for (final span in shown.children!.cast<TextSpan>())
+        if (span.style?.color == primary) span.text,
+    ];
+    expect(marked, ['-', '-', '7-', '-']);
+    expect(shown.style?.fontFamily, 'Adwaita Mono');
+    // They came into view with their code, below the fields (in the frame
+    // after the one that showed them).
+    await tester.pump();
+    await tester.pump();
+    final page = tester.getRect(find.byKey(const ValueKey('encryption')));
+    expect(page.contains(tester.getRect(find.byType(QrCode)).bottomLeft), isTrue);
+    final code = tester.widget<QrCode>(find.byType(QrCode));
+    expect(code.rows, state.generated!.qr);
+    expect(code.label, 'QR code of the five words');
+    expect(find.textContaining('Binary Eye for Android'), findsOneWidget);
+    expect(find.textContaining('copy them instead'), findsOneWidget);
+    expect(find.text('Make five other words'), findsOneWidget);
+    // The page can be left with them.
+    clock.pass();
+    await tester.tap(find.byKey(const ValueKey('next')));
+    await tester.pump();
+    expect(state.step, isNot(WizardStep.encryption));
+    expect(state.passphrase, words);
+    await unmount(tester);
+  });
+
+  testWidgets('typing over the words that were made takes their code away', (tester) async {
+    final (state, _, clock, _) = await pumpApp(tester);
+    while (state.step != WizardStep.disk) {
+      clock.pass();
+      state.next();
+    }
+    state.selectDisk('/dev/sdb');
+    clock.pass();
+    state.next();
+    state.setEncrypt(true);
+    await tester.runAsync(state.generatePassphrase);
+    await tester.pump();
+    expect(find.byType(QrCode), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('passphrase')), 'a password of my own');
+    await tester.pump();
+    expect(find.byType(QrCode), findsNothing);
+    expect(find.byType(QrCode), findsNothing);
+    expect(find.text('Make a password of five random words'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('the code is drawn dark on white in the dark theme too, with its border', (tester) async {
+    final rows = FakeBackend.pictureOf(FakeBackend.passphrases[0]);
+    await tester.pumpWidget(Directionality(
+      textDirection: TextDirection.ltr,
+      child: Center(child: RepaintBoundary(child: QrCode(rows: rows, label: 'code', size: 148))),
+    ));
+    final image = await tester.runAsync(() async {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+      final picture = await boundary.toImage();
+      return (await picture.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+    });
+    // 29 squares and a border of 4 on each side: 37 squares of 4 pixels.
+    int grey(int x, int y) => image!.getUint8((y * 148 + x) * 4);
+    int square(int column, int row) => grey((column + 4) * 4 + 2, (row + 4) * 4 + 2);
+    for (final (x, y) in [(74, 2), (74, 145), (2, 74), (145, 74), (12, 12)]) {
+      expect(grey(x, y), 255, reason: 'the border at $x,$y');
+    }
+    expect(square(0, 0), 0);                       // a corner square's frame
+    expect(square(1, 1), 255);                     // the white inside it
+    expect(square(3, 3), 0);                       // its middle
+    for (var y = 0; y < rows.length; y++) {
+      for (var x = 0; x < rows.length; x++) {
+        expect(square(x, y), rows[y][x] == '1' ? 0 : 255, reason: '$x,$y');
+      }
+    }
+    expect(tester.getSemantics(find.byType(QrCode)).label, 'code');
+  });
+
+  testWidgets('where no password can be made the page does not offer it', (tester) async {
+    tester.view.physicalSize = const ui.Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late InstallerState state;
+    final clock = FakeClock();
+    await tester.runAsync(() async {
+      state = InstallerState(fakeBackend(passphraseGenerator: false), initialLocale: 'en_US.UTF-8', clock: clock.call);
+      await state.start();
+    });
+    clock.pass();
+    await tester.pumpWidget(InstallerApp(state: state, window: RecordingWindow(), animate: false));
+    await tester.pump();
+    while (state.step != WizardStep.disk) {
+      clock.pass();
+      state.next();
+    }
+    state.selectDisk('/dev/sdb');
+    clock.pass();
+    state.next();
+    state.setEncrypt(true);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('passphrase')), findsOneWidget);
+    expect(find.byKey(const ValueKey('generate-passphrase')), findsNothing);
+    await unmount(tester);
+  });
+
   testWidgets('next to Windows: recommended, with a slider that moves the line', (tester) async {
     final (state, _, clock, _) = await pumpApp(tester, scanFile: 'scan_dualboot.json');
     while (state.step != WizardStep.disk) {
@@ -648,8 +790,9 @@ void main() {
             state.selectChoice('whole-disk');
           }
           if (step == WizardStep.encryption) {
+            // With a password that was made: the words and their code are shown.
             state.setEncrypt(true);
-            state.updatePassphrase(value: 'Platte-geheim-1', repeat: 'Platte-geheim-1');
+            await tester.runAsync(state.generatePassphrase);
           }
           if (step == WizardStep.account) {
             state.updateAccount((a) {
@@ -729,9 +872,10 @@ void main() {
             state.selectChoice('whole-disk');
           }
           if (step == WizardStep.encryption) {
-            // The encryption page at its fullest: the TPM, with the fields.
+            // The encryption page at its fullest: the TPM, with the fields,
+            // and a password that was made, with its words and their code.
             state.setEncryptionMode('tpm');
-            state.updatePassphrase(value: 'Platte-geheim-1', repeat: 'Platte-geheim-1');
+            await tester.runAsync(state.generatePassphrase);
           }
           if (step == WizardStep.account) {
             state.updateAccount((a) {

@@ -301,6 +301,34 @@ class AppLocalizationsKo extends AppLocalizations {
       '이 비밀번호가 없으면 본인을 포함해 누구도 파일을 다시 읽을 수 없습니다. 적어서 안전한 곳에 보관하세요.';
 
   @override
+  String get passphraseGenerate => '무작위 단어 다섯 개로 비밀번호 만들기';
+
+  @override
+  String get passphraseGenerateAgain => '다른 단어 다섯 개 만들기';
+
+  @override
+  String get passphraseGenerateFailed => '여기서는 비밀번호를 만들 수 없습니다. 직접 입력하세요.';
+
+  @override
+  String get passphraseGeneratedTitle => '무작위로 고른 단어 다섯 개';
+
+  @override
+  String get passphraseGeneratedBody =>
+      '이제 이 단어들이 디스크 비밀번호입니다. 표시된 그대로 입력해야 합니다. 각 단어는 대문자로 시작하고, 단어 사이에는 하이픈이 있으며 숫자가 하나 들어 있습니다. 적어서 안전한 곳에 보관하세요.';
+
+  @override
+  String get passphraseQrBody =>
+      '또는 휴대전화로 이 코드를 스캔해 비밀번호 관리자 등에 보관하세요. 스캐너가 웹에서 검색하겠다고 하면 검색하지 말고 복사하세요.';
+
+  @override
+  String passphraseQrApps(String android) {
+    return '인터넷이 필요 없는 오픈 소스 스캐너: Android용 $android. iPhone의 카메라로도 코드를 읽을 수 있습니다.';
+  }
+
+  @override
+  String get passphraseQrLabel => '단어 다섯 개의 QR 코드';
+
+  @override
   String get tpmUnlockTitle => '이 컴퓨터의 TPM으로 잠금 해제';
 
   @override

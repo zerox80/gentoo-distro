@@ -210,6 +210,43 @@
   "encryptPassword": "Password for the disk",
   "encryptRepeat": "Repeat the password for the disk",
   "encryptWarning": "Without this password nobody can read the files again, not even you. Write it down and keep it in a safe place.",
+  "passphraseGenerate": "Make a password of five random words",
+  "@passphraseGenerate": {
+    "description": "Button under the disk password's fields: the installer makes a password of five random English words and fills it in."
+  },
+  "passphraseGenerateAgain": "Make five other words",
+  "@passphraseGenerateAgain": {
+    "description": "The same button once a password was made: make another one."
+  },
+  "passphraseGenerateFailed": "No password could be made here. Type one of your own.",
+  "@passphraseGenerateFailed": {
+    "description": "Shown when the installer could not make a password."
+  },
+  "passphraseGeneratedTitle": "Five words, picked at random",
+  "@passphraseGeneratedTitle": {
+    "description": "Heading of the panel that shows the five words that were made."
+  },
+  "passphraseGeneratedBody": "They are the password for the disk now, exactly as shown: each word begins with a capital letter, with hyphens between them and one digit. Write them down and keep them in a safe place.",
+  "@passphraseGeneratedBody": {
+    "description": "Under the five words: they are the disk's password now, typed exactly as shown (capital first letters, hyphens, one digit); keep them."
+  },
+  "passphraseQrBody": "Or scan this code with a phone and keep the words there, in a password manager for example. If the scanner offers to search the web for them, copy them instead.",
+  "@passphraseQrBody": {
+    "description": "Beside the QR code of the five words. Some phone scanners offer a web search for text they read, which would send the password to a search engine."
+  },
+  "passphraseQrApps": "A scanner that is open source and needs no internet: {android} for Android. An iPhone’s Camera reads the code as well.",
+  "@passphraseQrApps": {
+    "description": "Names a scanner app for the QR code. {android} is the app's name, never translated.",
+    "placeholders": {
+      "android": {
+        "type": "String"
+      }
+    }
+  },
+  "passphraseQrLabel": "QR code of the five words",
+  "@passphraseQrLabel": {
+    "description": "What a screen reader says for the QR code picture."
+  },
   "tpmUnlockTitle": "Open with this computer’s TPM",
   "@tpmUnlockTitle": {
     "description": "Switch under the disk encryption: open the encrypted system with the computer's TPM chip instead of typing the password at every start."

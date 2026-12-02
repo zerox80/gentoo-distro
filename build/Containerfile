@@ -139,6 +139,7 @@ RUN flatpak install --system --noninteractive -y flathub \
 
 # --- installer: the tools our disk code calls ----------------------------------
 COPY build/portage/package.use/30-installer /etc/portage/package.use/30-installer
+COPY build/portage/package.accept_keywords/30-installer /etc/portage/package.accept_keywords/30-installer
 COPY build/portage/sets/distro-installer /etc/portage/sets/distro-installer
 RUN --mount=type=cache,target=/var/cache/binhost \
     --mount=type=cache,target=/var/cache/distfiles \

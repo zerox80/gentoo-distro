@@ -316,6 +316,36 @@ class AppLocalizationsFr extends AppLocalizations {
       'Sans ce mot de passe, personne ne pourra plus lire les fichiers, pas même vous. Notez-le et gardez-le en lieu sûr.';
 
   @override
+  String get passphraseGenerate =>
+      'Créer un mot de passe de cinq mots au hasard';
+
+  @override
+  String get passphraseGenerateAgain => 'Créer cinq autres mots';
+
+  @override
+  String get passphraseGenerateFailed =>
+      'Aucun mot de passe n’a pu être créé ici. Saisissez le vôtre.';
+
+  @override
+  String get passphraseGeneratedTitle => 'Cinq mots choisis au hasard';
+
+  @override
+  String get passphraseGeneratedBody =>
+      'Ils sont maintenant le mot de passe du disque, exactement comme affichés : chaque mot commence par une majuscule, avec des traits d’union entre eux et un chiffre. Notez-les et gardez-les en lieu sûr.';
+
+  @override
+  String get passphraseQrBody =>
+      'Ou scannez ce code avec un téléphone et gardez-y les mots, par exemple dans un gestionnaire de mots de passe. Si le lecteur propose de les rechercher sur le Web, copiez-les plutôt.';
+
+  @override
+  String passphraseQrApps(String android) {
+    return 'Un lecteur open source qui n’a pas besoin d’Internet : $android pour Android. L’appareil photo d’un iPhone lit aussi le code.';
+  }
+
+  @override
+  String get passphraseQrLabel => 'Code QR des cinq mots';
+
+  @override
   String get tpmUnlockTitle => 'Déverrouiller avec le TPM de cet ordinateur';
 
   @override
