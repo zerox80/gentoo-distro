@@ -822,6 +822,12 @@ def install(path: Path, report=lambda message, detail="": None, *, expected_sha2
             checksum = provenance.digest(incoming)
             if expected_sha256 and checksum != expected_sha256.lower():
                 raise ContainerError("The file changed after it was checked. Open it again.")
+            # What the copy says it is, not what the file said a moment
+            # before it was copied: that may have been another file.
+            copied = archive.metadata(incoming)
+            if (copied.kind, copied.name, copied.arch) != (meta.kind, meta.name, meta.arch):
+                raise ContainerError("The file changed after it was checked. Open it again.")
+            meta = copied
             previous = next((r for r in records(meta.kind) if r["name"] == meta.name), None)
             ensure(env, progress)
             record = _install_into(env, incoming, meta, progress, previous)

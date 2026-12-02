@@ -1075,7 +1075,17 @@ rest:
   typed until the comparison says they match, the install buttons are
   switched off, and they stay off if they differ;
 - the file that gets installed is the one whose checksum was shown. Both ways
-  refuse a file that changed in between.
+  refuse a file that changed in between;
+- the file is read once. It may lie in a folder of another user's, or on a
+  network share, and be another file at every reading. The window's tool
+  copies it into a folder of the user's own, looks at that copy and takes
+  every checksum of it; the publisher's checksum is compared with those, and
+  the installation is tied to the copy's SHA-256. Up to 0.8.2 the file was
+  read anew for what the window showed, for the SHA-256, for the comparison
+  and for the installation, and only the comparison's reading decided
+  whether installing was allowed: whoever could swap the file between the
+  readings showed the publisher's file to the comparison and had another
+  one installed, as root.
 
 What an environment adds to that: everything the package needs comes from
 Ubuntu's or Fedora's signed package sources, not from the file.

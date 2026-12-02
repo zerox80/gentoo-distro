@@ -15,6 +15,11 @@ In a compatibility environment (as the user, never root):
 
 install and env-install take --sha256 HEX: the checksum of the file that was
 looked at. A file that has changed since is not installed.
+
+analyze reads the file once, into a copy of its own, and looks at that copy:
+what it reports and every checksum it prints ("checksums") are of the same
+bytes. The window compares a checksum from the publisher with those, not with
+the file read again.
 """
 from __future__ import annotations
 
@@ -85,12 +90,18 @@ def main(argv: list[str]) -> int:
             return answer(container.installed())
         if command == "analyze" and options:
             path = Path(options[0])
-            found = manage.analyze(path)
+            # One reading of the file: looked at, and every checksum taken, in
+            # a copy nobody else can change. The path may be in a folder of
+            # another user's, or on a share, and be another file next time.
+            with provenance.snapshot(path) as (copy, checksums):
+                found = manage.analyze(copy)
             data = found.as_dict()
+            data["path"] = str(path)
             data["installed_version"] = next(
                 (p["version"] for p in manage.installed()
                  if p["name"] == manage.ebuild.portage_name(found.name)), None)
-            data["sha256"] = provenance.digest(path)
+            data["sha256"] = checksums["sha256"]
+            data["checksums"] = checksums
             data["origin"] = provenance.origin(path)
             data["environment"] = container.status(found.kind, found.name)
             if found.foreign_architecture:

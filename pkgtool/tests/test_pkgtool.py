@@ -6,6 +6,7 @@ import pwd
 import re
 import shutil
 import signal
+import stat
 import struct
 import subprocess
 import sys
@@ -1040,7 +1041,8 @@ def _gui_parts(*names):
               if (isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name in names)
               or (isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id in names
                                                        for t in node.targets))]
-    scope: dict = {}
+    import re
+    scope: dict = {"re": re}
     code = compile(ast.Module(wanted, []), "gui", "exec", flags=__future__.annotations.compiler_flag)
     exec(code, scope)
     return {name: scope[name] for name in names}
@@ -1485,3 +1487,113 @@ def test_staged_copies_left_by_a_cut_are_cleared(portage, tmp_path):
     (left / "package").write_bytes(b"half")
     manage.install(_demo(tmp_path, "1.0"))
     assert not left.exists()
+
+
+# --- one reading of the file: what is shown, compared and installed is the same ----
+
+def _all_checksums(data: bytes) -> dict:
+    import hashlib
+    return {name: hashlib.new(name, data).hexdigest() for name in ("md5", "sha1", "sha256", "sha512")}
+
+
+def test_a_snapshot_is_a_copy_of_ones_own_with_every_checksum(tmp_path):
+    from oboro_pkg import provenance
+    file = tmp_path / "x.deb"
+    file.write_bytes(b"what the publisher made" * 1000)
+    with provenance.snapshot(file) as (copy, checksums):
+        assert copy != file and copy.read_bytes() == file.read_bytes()
+        assert checksums == _all_checksums(file.read_bytes())
+        assert stat.S_IMODE(copy.stat().st_mode) == 0o600 and stat.S_IMODE(copy.parent.stat().st_mode) == 0o700
+        # Whatever becomes of the file now, the copy is what was read.
+        file.write_bytes(b"something else")
+        assert copy.read_bytes() == b"what the publisher made" * 1000
+        kept = copy.parent
+    assert not kept.exists()
+
+
+def test_a_snapshot_is_not_taken_of_a_pipe_or_a_folder(tmp_path):
+    from oboro_pkg import provenance
+    os.mkfifo(tmp_path / "pipe.deb")
+    for name in ("pipe.deb", "."):
+        with pytest.raises((archive.PackageError, OSError)):
+            with provenance.snapshot(tmp_path / name):
+                pass
+
+
+@needs_bsdtar
+def test_looking_at_a_package_reads_the_file_once(portage, tmp_path, monkeypatch, capsys):
+    """The file may be in a folder of another user's, or on a share, and be
+    another file at every reading: the genuine one for the comparison with the
+    publisher's checksum, another one for the checksum the installation is
+    tied to. Here it becomes another file as soon as it has been read once."""
+    import builtins
+    import json
+    from oboro_pkg import __main__ as cli
+    genuine = make_deb(tmp_path / "genuine.deb", name="demo", version="1.0-1")
+    other = make_deb(tmp_path / "other.deb", name="planted", version="6.6.6-1",
+                     files={"etc/sudoers.d/zz": "attacker ALL=(ALL) NOPASSWD: ALL\n"})
+    path = tmp_path / "x.deb"
+    path.write_bytes(genuine.read_bytes())
+    readings = []
+    real_os_open, real_open = os.open, builtins.open
+
+    def swap_after(opened):
+        if Path(os.fspath(opened)) == path:
+            readings.append(opened)
+            os.replace(shutil.copy(other, tmp_path / "swap"), path)      # for the next reading
+
+    def os_open(file, *args, **kwargs):
+        fd = real_os_open(file, *args, **kwargs)
+        if isinstance(file, (str, os.PathLike)):
+            swap_after(file)
+        return fd
+
+    def plain_open(file, *args, **kwargs):
+        handle = real_open(file, *args, **kwargs)
+        if isinstance(file, (str, os.PathLike)):
+            swap_after(file)
+        return handle
+    with monkeypatch.context() as watched:
+        watched.setattr(os, "open", os_open)
+        watched.setattr(builtins, "open", plain_open)
+        assert cli.main(["oboro_pkg", "analyze", str(path)]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert len(readings) == 1
+    # Everything said is said of the file of that one reading.
+    assert data["name"] == "demo" and data["path"] == str(path)
+    assert data["sha256"] == _all_checksums(genuine.read_bytes())["sha256"]
+    assert data["checksums"] == _all_checksums(genuine.read_bytes())
+    # The publisher's checksum is compared with those, not with the file as it is now ...
+    compare = _gui_parts("compare_checksum", "CHECKSUM_LENGTHS")["compare_checksum"]
+    assert compare(_all_checksums(genuine.read_bytes())["sha512"], data["checksums"])["matches"] is True
+    assert compare(_all_checksums(other.read_bytes())["sha256"], data["checksums"])["matches"] is False
+    # ... and the file that is there now is not the one that was looked at: not installed.
+    with pytest.raises(manage.InstallError, match="changed after it was checked"):
+        manage.install(path, expected_sha256=data["sha256"])
+
+
+def test_the_publishers_checksum_is_compared_with_the_file_that_was_looked_at():
+    compare = _gui_parts("compare_checksum", "CHECKSUM_LENGTHS")["compare_checksum"]
+    checksums = _all_checksums(b"the file as it was looked at")
+    for algorithm, value in checksums.items():
+        assert compare(f"{algorithm.upper()} (x.deb) = {value.upper()}", checksums) == {"algorithm": algorithm,
+                                                                                         "matches": True}
+        assert compare(value[:-1] + ("0" if value[-1] != "0" else "1"), checksums)["matches"] is False
+    assert compare("see the website", checksums) == {"algorithm": None, "matches": None}
+    # An analysis without that checksum is no answer, and the gate stays shut.
+    gate = _checksum_gate()
+    for known in (None, {}, {"sha256": ""}, {"sha256": 7}):
+        answer = compare(PUBLISHED, known)
+        assert "matches" not in answer
+        gate.edited(PUBLISHED)
+        gate.apply()
+        gate.answered(PUBLISHED, answer)
+        assert gate.state == "failed" and gate.blocks_install
+
+
+def test_the_window_never_reads_the_file_again_for_a_checksum():
+    """The comparison was a command of its own once, which read the file a
+    third time; only that reading decided whether installing was allowed."""
+    source = (Path(__file__).parents[1] / "gui/oboro_pkg_gui.py").read_text()
+    assert 'tool("checksum"' not in source
+    assert 'compare_checksum(text, self.analysis.get("checksums"))' in source
