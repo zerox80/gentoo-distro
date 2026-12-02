@@ -64,30 +64,25 @@ fi
 
 # --- boot menu -------------------------------------------------------------
 live_args="root=live:CDLABEL=$ISO_LABEL rd.live.image rd.overlay=1"
-# The menu is on the picture the start screen shows later, as on an installed
-# system (the theme the image carries under /boot/grub/themes). When the live
-# system is chosen the menu goes and the picture stays ("clear"), the kernel
-# keeps the screen as GRUB set it up (gfxpayload) and leaves the picture on
-# it, and the start screen takes over once a graphics driver is loaded. The
-# other two entries are for when that goes wrong: they show what the kernel
-# says. A GRUB that cannot load the font keeps its text menu.
+# The menu is on our picture, as on an installed system (the theme the image
+# carries under /boot/grub/themes). When the live system is chosen, the menu
+# goes and a line says what is being done; the kernel keeps the screen as
+# GRUB set it up (gfxpayload) and writes systemd's lines on it as it starts
+# them. The other two entries show the kernel's own messages as well. A GRUB
+# that cannot load the font keeps its text menu.
 theme=$root/boot/grub/themes/oboro
-[ -f "$theme/theme.txt" ] && [ -f "$theme/background.png" ] && [ -f "$theme/starting.png" ] &&
-    [ -f "$theme/unicode.pf2" ] ||
+[ -f "$theme/theme.txt" ] && [ -f "$theme/background.png" ] && [ -f "$theme/unicode.pf2" ] ||
     { echo "the boot menu's theme is not in the rootfs ($theme)" >&2; exit 1; }
-start_screen="splash loglevel=3 video=efifb:nobgrt"
+start_shown="loglevel=3 fbcon=nodefer systemd.show_status=true"
 menu_screen() { # <the theme's directory as GRUB names it>: the lines that put the menu on the picture
     cat <<SCREEN
 if loadfont $1/unicode.pf2; then
     loadfont $1/dejavu_16.pf2
     insmod gfxterm
-    insmod gfxterm_background
     insmod gfxmenu
     insmod png
     set gfxmode=auto
     terminal_output gfxterm
-    background_image -m stretch $1/starting.png
-    clear
     set theme=$1/theme.txt
     export theme
 fi
@@ -103,8 +98,9 @@ $(menu_screen /boot/grub/themes/oboro)
 
 menuentry "$DISTRO_NAME $DISTRO_VERSION (Live)" {
     clear
+    echo "Loading $DISTRO_NAME ..."
     set gfxpayload=keep
-    linux /boot/vmlinuz $live_args quiet $start_screen
+    linux /boot/vmlinuz $live_args quiet $start_shown
     initrd /boot/initramfs.img
 }
 menuentry "$DISTRO_NAME $DISTRO_VERSION (Live, safe graphics)" {
@@ -158,9 +154,9 @@ id_file=boot/grub/${DISTRO_ID}-$(date -u +%Y%m%d%H%M%S)-$(od -An -N4 -tx4 /dev/u
 mkdir -p "$work/memdisk/boot/grub/themes"
 (cd "$iso" && sha256sum boot/vmlinuz boot/initramfs.img) > "$work/memdisk/boot/grub/files.sha256"
 # The theme is inside the signed GRUB as well: the picture it reads is the
-# one it was built with. It is on the screen before the kernel and the
-# initramfs are read through for their checksums, which takes a while from a
-# USB stick and used to be a black screen.
+# one it was built with. Before the menu, a line says that the medium is
+# being read through for the checksums of kernel and initramfs, which takes a
+# while from a USB stick and used to be a black screen.
 cp -r "$theme" "$work/memdisk/boot/grub/themes/oboro"
 cat > "$work/memdisk/boot/grub/grub.cfg" <<EOF
 set default=0
@@ -181,6 +177,7 @@ if [ -z "\$root" ]; then
     search --no-floppy --set=root --file /$id_file
 fi
 set verified=
+echo "Checking the $DISTRO_NAME medium ..."
 if [ -n "\$root" ]; then
     if hashsum --hash sha256 --check (memdisk)/boot/grub/files.sha256 --prefix "(\$root)"; then
         set verified=yes
@@ -190,8 +187,9 @@ fi
 if [ "\$verified" = yes ]; then
     menuentry "$DISTRO_NAME $DISTRO_VERSION (Live)" {
         clear
+        echo "Loading $DISTRO_NAME ..."
         set gfxpayload=keep
-        linux /boot/vmlinuz $live_args quiet $start_screen
+        linux /boot/vmlinuz $live_args quiet $start_shown
         initrd /boot/initramfs.img
     }
     menuentry "$DISTRO_NAME $DISTRO_VERSION (Live, safe graphics)" {

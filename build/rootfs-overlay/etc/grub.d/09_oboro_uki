@@ -12,9 +12,9 @@ set -e
 # systemd-stub inside it ignores a command line given from outside while
 # Secure Boot is on. The newest kernel comes first and is the default.
 #
-# "clear" first: the menu goes and the picture behind it stays (see
-# 05_oboro_screen) while the image is read and checked, which takes seconds
-# and used to leave the menu standing as if nothing had happened.
+# First the menu goes and a line says what is being done: reading and
+# checking the image takes seconds, in which the menu used to stand there as
+# if nothing had happened. The system's own lines follow it.
 grep -qx 'UKI=yes' /etc/oboro/secureboot/config 2>/dev/null || exit 0
 
 prefix="/usr"
@@ -60,6 +60,7 @@ for uki in $ukis; do
 menuentry '$(echo "$title" | grub_quote)' --class oboro --class gnu-linux --class os --unrestricted \$menuentry_id_option '$id' {
 $access
 	clear
+	echo 'Loading $(echo "$name" | grub_quote) ...'
 	chainloader $path/$file
 }
 ENTRY

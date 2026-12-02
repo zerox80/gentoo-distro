@@ -46,6 +46,19 @@ systemctl set-default graphical.target
 # into whichever computer it is started on. systemd-stub keeps its random seed
 # in /loader on the ESP without it.
 systemctl mask systemd-boot-random-seed.service
+# Late in a start from a signed kernel image, systemd-tpm2-setup.service seals
+# the secret that anchors systemd's NvPCRs and writes it to /var and to the
+# ESP, for systemd-stub to hand to the next start. Here it never arrives:
+# GRUB starts the images from /boot, where the stub finds no credentials, and
+# one from outside the image would change PCR 12, which the disk is bound to.
+# The initramfs anchors the NvPCRs anew at every start, with or without this
+# service; all it did was to find last time's secret to be another one. For
+# that the TPM was asked three times to unseal it and refused each time (a PCR
+# had changed meanwhile: the kernel measures the modules it loads just then),
+# two seconds in which sysinit.target waited, and the ESP was written to at
+# every start. The early service in the initramfs, which sets the NvPCRs up
+# and reads the TPM's storage key, stays, and so does every measurement.
+systemctl mask systemd-tpm2-setup.service
 # For every user: keeps the programs in compatibility environments up to date.
 systemctl --global enable oboro-pkg-update.timer
 # For every user: the sound server. PipeWire, its PulseAudio side and
@@ -64,21 +77,17 @@ done
 # The installer grants the first user sudo rights through a file in here.
 install -d -m 0750 /etc/sudoers.d
 
-# --- boot menu and start screen ------------------------------------------------
-# One picture from the boot menu to the login screen. GRUB's menu gets its
-# theme where GRUB reads it, /boot/grub/themes (which goes to an installed
-# system's /boot with the rest of the image): our files, the start screen's
-# picture, and the two fonts of GRUB's own that the theme names.
+# --- boot menu ----------------------------------------------------------------
+# GRUB's menu is on our picture. Its theme goes where GRUB reads it,
+# /boot/grub/themes (which an installed system's /boot gets with the rest of
+# the image): our files and the two fonts of GRUB's own that the theme names.
 menu_theme=/boot/grub/themes/oboro
 install -d "$menu_theme"
-install -m 0644 /usr/share/grub/themes/oboro/* "$menu_theme/"
-install -m 0644 /usr/share/plymouth/themes/oboro/background.png /usr/share/grub/unicode.pf2 \
+install -m 0644 /usr/share/grub/themes/oboro/* /usr/share/grub/unicode.pf2 \
     /usr/share/grub/themes/starfield/dejavu_16.pf2 "$menu_theme/"
 sed -i 's|^GRUB_THEME=.*|GRUB_THEME="/boot/grub/themes/oboro/theme.txt"|' /etc/default/grub
 grep -qx 'GRUB_THEME="/boot/grub/themes/oboro/theme.txt"' /etc/default/grub ||
     { echo "/etc/default/grub does not name the boot menu's theme" >&2; exit 1; }
-[ "$(plymouth-set-default-theme)" = oboro ] ||
-    { echo "the start screen is not Plymouth's theme (/etc/plymouth/plymouthd.conf)" >&2; exit 1; }
 
 # --- desktop defaults --------------------------------------------------------
 # Enabled for every user by default; anyone can still turn it off in Extensions.
@@ -138,6 +147,15 @@ grep -q '^GENTOO_MIRRORS=' /etc/portage/make.conf ||
 [ "$(portageq envvar GENTOO_MIRRORS)" = https://distfiles.gentoo.org ] ||
     { echo "GENTOO_MIRRORS is not the HTTPS mirror: $(portageq envvar GENTOO_MIRRORS)" >&2; exit 1; }
 
+# --- the name the start shows ---------------------------------------------------
+# The start prints what it does, beginning with "Booting initrd of ...": the
+# initramfs takes that name from /etc/os-release when it is made, which is
+# Gentoo's until the ISO is put together (make-iso.sh writes the one with the
+# version). Ours goes there first, so that both initramfs made below carry it.
+. /ctx/distro.conf
+rm -f /etc/os-release
+printf 'NAME="%s"\nID=%s\nID_LIKE=gentoo\nPRETTY_NAME="%s"\n' "$DISTRO_NAME" "$DISTRO_ID" "$DISTRO_NAME" > /etc/os-release
+
 # --- the installed system's initramfs ---------------------------------------
 # The kernel package made it before systemd could open an encrypted volume:
 # made again from what is installed now. Generic, like the first one; with
@@ -162,10 +180,18 @@ grep -q 'systemd-pcrphase-initrd.service' <<<"$contents" ||
 # Nothing in it may resume from hibernation (usr/lib/dracut/dracut.conf.d).
 ! grep -q 'systemd-hibernate-resume' <<<"$contents" ||
     { echo "$initramfs can resume from hibernation" >&2; exit 1; }
-# Nor does it carry the start screen, which would bring every graphics driver
-# with it (usr/lib/dracut/dracut.conf.d).
-! grep -q 'plymouthd' <<<"$contents" ||
-    { echo "$initramfs carries the start screen" >&2; exit 1; }
+# The start shows what it starts (systemd's lines): the initramfs says whose
+# it is, not the name of the distribution the packages come from.
+grep -q "$DISTRO_NAME" <<<"$(lsinitrd -f usr/lib/initrd-release "$initramfs")" ||
+    { echo "$initramfs does not call itself $DISTRO_NAME" >&2; exit 1; }
+# Nor the network (the same directory): a quarter of its size, for nothing.
+# (A few network cards' drivers stay: storage controllers that reach their
+# disks over them are built on those drivers.)
+! grep -q -E 'NetworkManager|dbus-daemon' <<<"$contents" ||
+    { echo "$initramfs carries the network" >&2; exit 1; }
+# What sets the TPM up for the measurements of the start is still there.
+grep -q 'systemd-tpm2-setup-early.service' <<<"$contents" ||
+    { echo "$initramfs does not set the TPM up" >&2; exit 1; }
 
 # --- live initramfs --------------------------------------------------------
 # A second initramfs that can find and mount the squashfs on the ISO. The
@@ -174,7 +200,9 @@ kver=$(basename "$(find /lib/modules -mindepth 1 -maxdepth 1 -type d | sort -V |
 [ -n "$kver" ] || { echo "no kernel modules found under /lib/modules" >&2; exit 1; }
 dracut --force --no-hostonly --add "dmsquash-live" --kver "$kver" /boot/initramfs-live.img
 contents=$(lsinitrd /boot/initramfs-live.img)
-! grep -q 'plymouthd' <<<"$contents" ||
-    { echo "/boot/initramfs-live.img carries the start screen" >&2; exit 1; }
+! grep -q 'NetworkManager' <<<"$contents" ||
+    { echo "/boot/initramfs-live.img carries the network" >&2; exit 1; }
+grep -q 'dmsquash-live' <<<"$contents" ||
+    { echo "/boot/initramfs-live.img cannot start from the medium" >&2; exit 1; }
 
 echo "configured rootfs for kernel $kver"

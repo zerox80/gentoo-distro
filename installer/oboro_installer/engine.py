@@ -123,14 +123,14 @@ NO_GPT_AUTO = ("systemd.gpt_auto=0", "rd.systemd.gpt_auto=0")
 # keyring). Without Secure Boot anything can be started anyway, and the key
 # may never have been enrolled: the lockdown is left out there.
 KERNEL_LOCKDOWN = ("lockdown=integrity", "module.sig_enforce=1")
-# From the boot menu to the login screen there is a picture on the screen.
-# "splash": the start screen (Plymouth) shows once a graphics driver is
-# loaded. Until then the kernel leaves on the screen what GRUB left there: it
-# does not draw the firmware's logo over it (video=efifb:nobgrt), and it
-# prints nothing below a critical message (loglevel=3; with "quiet" alone a
-# single error line, as many firmwares cause one, takes the whole screen for
-# the console). All of it is still in the journal.
-START_SCREEN = ("splash", "loglevel=3", "video=efifb:nobgrt")
+# The start shows what it starts: systemd's lines, one for every service and
+# every device it waits for, from the moment the kernel runs
+# (systemd.show_status; "quiet" alone would hide them, and the screen stood
+# still until the login screen). The kernel's own messages stay out of them
+# but for a critical one (quiet, loglevel=3; all of it is in the journal), and
+# the console has the screen from the kernel's start (fbcon=nodefer: taken
+# over at the first line instead, its first lines came out twice).
+START_SHOWN = ("loglevel=3", "fbcon=nodefer", "systemd.show_status=true")
 # Secure Boot. The firmware's own variables say whether it is on.
 EFIVARS = Path("/sys/firmware/efi/efivars")
 EFI_GLOBAL_VARIABLE = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
@@ -996,9 +996,9 @@ def uki_cmdline(luks_args: list[str], kernel_args: list[str], lockdown: bool = F
     for its type alone, and with ``lockdown`` (Secure Boot on) a kernel locked
     down against changes to itself. console=tty0 as the kernel chose by itself
     before: without any console=, systemd-stub adds the serial port it finds
-    (and a login on it). Quiet, and with the start screen (START_SCREEN)."""
+    (and a login on it). The start shows systemd's lines (START_SHOWN)."""
     return " ".join([f"root={CRYPT_ROOT}", "ro", "rootflags=subvol=@", *luks_args,
-                     "quiet", *START_SCREEN, "console=tty0", *kernel_args, *INITRAMFS_LOCKDOWN,
+                     "quiet", *START_SHOWN, "console=tty0", *kernel_args, *INITRAMFS_LOCKDOWN,
                      NO_RESUME, *NO_GPT_AUTO, *(KERNEL_LOCKDOWN if lockdown else ())])
 
 
@@ -1135,7 +1135,7 @@ def bootloader(distributor: str = "Oboro OS", console_keymap: str = "us") -> dic
         marker,
         f'GRUB_DISTRIBUTOR="{distributor}"',
         "GRUB_TIMEOUT=5",
-        'GRUB_CMDLINE_LINUX_DEFAULT="' + " ".join(["quiet", *START_SCREEN, *state.get("kernel_args", [])]) + '"',
+        'GRUB_CMDLINE_LINUX_DEFAULT="' + " ".join(["quiet", *START_SHOWN, *state.get("kernel_args", [])]) + '"',
         # Also for the recovery entries: they need the root opened as well.
         # No partition is used for its type alone (see NO_GPT_AUTO).
         'GRUB_CMDLINE_LINUX="' + " ".join([*luks_args, *NO_GPT_AUTO]) + '"',

@@ -241,20 +241,6 @@ RUN --mount=type=cache,target=/var/cache/binhost \
     && test -x /usr/lib/systemd/systemd-measure \
     && ukify --version
 
-# --- start screen: Plymouth, which shows a picture with a running light from
-# the moment a graphics driver is loaded until the login screen is there, and
-# a GDM that takes the screen over from it (see package.use/80-startscreen).
-# The picture and the script are ours (usr/share/plymouth/themes/oboro). ------
-COPY build/portage/package.use/80-startscreen /etc/portage/package.use/80-startscreen
-COPY build/portage/sets/distro-startscreen /etc/portage/sets/distro-startscreen
-RUN --mount=type=cache,target=/var/cache/binhost \
-    --mount=type=cache,target=/var/cache/distfiles \
-    MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} @distro-startscreen \
-    && MAKEOPTS="-j${JOBS}" emerge ${EMERGE_OPTS} --load-average=${JOBS} --oneshot gnome-base/gdm \
-    && test -x /usr/sbin/plymouthd \
-    && find /usr/lib64/plymouth -name script.so | grep -q . \
-    && grep -q '^Conflicts=plymouth-quit.service' /usr/lib/systemd/system/gdm.service
-
 # ---------------------------------------------------------------------------
 # rootfs: exactly what ends up in the squashfs of the ISO
 # ---------------------------------------------------------------------------

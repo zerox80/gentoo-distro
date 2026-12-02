@@ -27,7 +27,7 @@ Early. The table says what exists and how far it has been verified.
 | Updater (`updater/`) | Works in a VM: finds and installs updates, resumes after a power cut, restore points can be started and kept. See below |
 | NVIDIA driver and media formats from the medium | Install and are checked in a VM; the driver has never driven a real card |
 | Secure Boot | Stays on: the ISO and installed systems start through shim, signed by Microsoft. In VMs with Secure Boot on and Microsoft's keys: the live system and an installation in each of the three ways start, and the firmware's keys stay unchanged. See below |
-| Boot menu and start screen | Since 0.8.6 one picture stays on the screen from the boot menu to the login screen, with a running light once the graphics driver is loaded; before, the screen was black from the end of the countdown on. Recorded in VMs for the live system and for installed ones (TPM, password, unencrypted), never seen on real hardware. See below |
+| Boot menu and start | Since 0.8.6 the boot menu is on our picture; since 0.8.8 the screen shows what is being done from the choice in the menu on: a line from GRUB, then systemd's lines for every service until the login screen (before, it was black). Recorded in VMs for the live system and for installed ones (TPM, password, unencrypted), never seen on real hardware. See below |
 | Encryption and the TPM | LUKS2, its password asked for by the initramfs. On UEFI an encrypted system starts from its own signed kernel images. With Secure Boot and a TPM 2.0 the disk opens without the password, since 0.21 only for those images. 0.2 bound the key to PCR 7 alone, and an edited `/boot` got a shell on the opened disk; 0.21 built and signed its images from what lay on the unencrypted `/boot` at the next update. VM tests show the edited `/boot` and the planted kernel failing. See below |
 
 Everything has only been run in virtual machines, never on real hardware.
@@ -123,54 +123,82 @@ file on the ESP, which systemd-stub hands over too, started them.
   power mode (balanced, performance, power saver) is in the quick settings:
   power-profiles-daemon runs, which GNOME needs for it and Gentoo's GNOME
   does not bring along.
-- **A picture from the boot menu to the login screen** (since 0.8.6). Up to
-  0.8.5 the screen went black when the boot menu's countdown ended (or showed
-  the firmware's logo) and stayed so until the login screen: with a disk the
-  TPM opens that is the whole start, and nothing on the screen said that it
-  was going on. Now one picture stays there all the way:
-  - **The boot menu** is on it (GRUB's theme `oboro`, in place of Gentoo's),
-    with the countdown as a thin line under the name. When an entry starts,
-    the menu goes and the picture stays, with that line and a light at rest
-    on it (`clear`, and `starting.png` as the background of GRUB's terminal:
-    `/etc/grub.d/05_oboro_screen`), while GRUB reads the kernel and shim and
-    the firmware check it, which is the longest part.
-  - **The kernel leaves it there**: it is started with `video=efifb:nobgrt`
-    (or it would clear the screen and draw the firmware's logo) and with
-    `loglevel=3` beside `quiet` (or the first error line, as many firmwares
-    cause one, would turn the screen into a console). Everything is still in
-    the journal.
-  - **The start screen** (Plymouth, theme `oboro`, started with `splash`)
-    shows the same picture once the system's graphics driver is loaded, and
-    lets the light run along the line from where it rested: the sign that the
-    start goes on. GDM takes the screen over from it (`USE=plymouth`). It
-    also shows while the system shuts down or restarts.
-  - **Not in the initramfs.** The kernel has no simple driver for the
-    firmware's screen that a program can draw through (no `simpledrm`, no
-    `/dev/fb0`), so Plymouth needs a real graphics driver, and an initramfs
-    that starts on any computer would have to carry them all with their
-    firmware: 243 MB in place of 91, read and hashed before the kernel runs.
-    So the light only moves late in the start, and on a fast computer hardly
-    at all: the login screen takes over as soon as it can, in a VM often
-    before the graphics driver is ready (then the still picture stays until
-    the login screen, which is as good). Where a start has something to wait
-    for (the first one, an update that carries on) it runs for as long. An
-    encrypted system without the TPM asks for its password on the console,
-    as before; a second encrypted disk that someone adds to `/etc/crypttab`
-    is asked for on the start screen: a padlock, a field, a dot per character.
-  - **One drawing.** `scripts/make-boot-art.py` makes the menu's and the
-    start screen's pictures from `build/artwork/start-screen.webp` (16:9);
-    the themes' files say where its line is. GRUB can only stretch a picture
-    to the screen, so the start screen does the same on a screen close to
-    16:9 (16:10, say), and the hand-over is exact; on 4:3 or 21:9 the start
-    screen keeps the picture's shape, and the menu's looks stretched for the
-    seconds before.
-  - **Not covered.** An unencrypted system's entries are GRUB's own, which
-    print "Loading Linux ..." in a corner of the picture. An installation
-    made before 0.8.6 keeps its command line and its menu: the picture comes
-    with a new installation. In a VM the screen can go black for a fraction
-    of a second where the login screen takes over from a start screen that
-    had begun to draw. All of this has only been looked at in VMs (QEMU's
-    screen, recorded five times a second), never on a real screen.
+- **The start shows what it starts** (since 0.8.8). Up to 0.8.5 the screen
+  went black when the boot menu's countdown ended and stayed so until the
+  login screen: with a disk the TPM opens that is the whole start, and
+  nothing said that it was going on. Now the screen says what is being done
+  from the choice in the menu on:
+  - **The boot menu** is on our picture (GRUB's theme `oboro`, in place of
+    Gentoo's, since 0.8.6), with the countdown as a thin line under the name.
+  - **When an entry starts**, the menu and the picture go and one line
+    stands there, "Loading Oboro OS ...", while GRUB reads the kernel and
+    shim and the firmware check it. Nothing can move in those seconds: no
+    operating system runs yet.
+  - **From the kernel's start** systemd's lines run down the screen, one for
+    every service and every device it waits for, until the login screen
+    (`systemd.show_status=true`). The kernel's own messages stay out of them
+    (`quiet loglevel=3`; all of it is in the journal), and the console has
+    the screen from the kernel's first moment (`fbcon=nodefer`). The password
+    of an encrypted system is asked for among them, as before. Showing them
+    costs no time that could be measured: started one after the other on the
+    same host, 0.8.7 and 0.8.8 took the same from the countdown's end to the
+    login screen.
+  - **No start screen.** 0.8.6 and 0.8.7 had one (Plymouth: the picture with
+    a light running along its line). It could only draw once a graphics
+    driver was loaded, which is late in the start: this kernel has no simple
+    driver for the firmware's screen, so the picture stood still for seconds
+    and looked as if the start had stopped. Text needs no graphics driver and
+    runs on every card. Plymouth is gone from the image.
+  - **An installed 0.8.6 or 0.8.7** gets this with
+    `sudo bash scripts/upgrade-to-0.8.8.sh` (updates of the packages do not
+    bring it: the files are the system's own). It changes the kernel's
+    command line, switches Plymouth off, makes the initramfs and the signed
+    kernel images anew and writes the boot menu again; a disk the TPM opens
+    stays bound. Copies of what it changes are kept.
+  - **One drawing.** `scripts/make-boot-art.py` makes the menu's pictures
+    from `build/artwork/start-screen.webp` (16:9). GRUB can only stretch a
+    picture to the screen: on 4:3 or 21:9 it looks stretched.
+  - **Not covered.** An installation made before 0.8.6 keeps its start as it
+    was. On legacy BIOS the menu needs a graphics mode from the firmware; the
+    test VM offers none, and GRUB keeps its text menu there. All of this has
+    only been looked at in VMs (QEMU's screen, recorded five times a second),
+    never on a real screen.
+- **A shorter start** (since 0.8.7). Measured in a VM, on a disk the TPM
+  opens, from the end of the boot menu's countdown to the login screen: 13.9
+  seconds with 0.8.5 (nine starts, 12.4 to 14.5), 12.2 now (eight starts,
+  11.6 to 12.8). Half of that time passes before the kernel runs, and that
+  half is by the megabyte:
+  - **A smaller initramfs.** GRUB reads the kernel image, and for a system
+    the TPM opens the firmware then hashes it three times (for shim, for
+    systemd-stub, and the initramfs once more for the kernel), in every hash
+    the TPM keeps: with 0.8.5 that took 6.8 seconds in the VM, and 2.6 in one
+    without a TPM. The initramfs
+    in it was 119 MB, and a quarter of that was the network: NetworkManager
+    and D-Bus, every network card's driver and firmware, CIFS. A system on a
+    disk of its own computer needs none of it there. Without it, and packed
+    with `zstd -19`, it is 85 MB, and the kernel image 110 MB in place of
+    144 (`/usr/lib/dracut/dracut.conf.d/40-oboro-local-root.conf`; the live
+    medium's shrinks the same way). What stays: every storage driver, so that
+    a disk can be moved to another computer, every keymap, and the microcode
+    of every processor (38 MB of it Intel's, which cannot be packed).
+  - **No wait for a service that had nothing to do.** Late in the start
+    `systemd-tpm2-setup.service` seals the secret that anchors systemd's
+    NvPCRs and writes it to `/var` and to the ESP, for systemd-stub to hand
+    to the next start. In this boot chain it never arrives: GRUB starts the
+    image from `/boot`, where the stub finds no credentials, and one from
+    outside the image would change PCR 12, which the disk is bound to. So
+    the initramfs made a new anchor at every start, and the service found
+    last time's to be another: three unseals the TPM refused (a PCR had
+    changed meanwhile; the kernel measures the modules it loads just then),
+    two seconds for which the rest of the start waited, and a write to the
+    ESP at every start. It is masked. The early service in the initramfs,
+    which sets the NvPCRs up and reads the TPM's storage key, runs as
+    before; no measurement is lost, and nothing the disk is bound to (PCR 7,
+    11, 12, 13, 15) is touched.
+  - **What it does not change.** The countdown is still five seconds. The
+    numbers are a VM's, whose TPM is a program: a real firmware may hash
+    faster or much slower, and a real TPM answers more slowly. The self-test
+    of every VM run prints where systemd says the time went.
 - **Scrolling:** the [libinput scroll shim](https://github.com/zerox80/LD_PRELOAD-shim)
   is loaded into GNOME Shell with a vertical scale of 0.4. "Scrolling" in the
   application menu changes that for one user: sliders for the vertical and the
@@ -1252,7 +1280,7 @@ build/flatpak-apps      Flatpak applications installed into the image
 build/build-extras.sh   optional software as binary packages for the ISO
 build/prune-binpkgs.py  keeps the build's cache of compiled packages bounded
 build/install-sources.sh  our own files into the rootfs image, in one build step
-build/artwork/          the drawing the boot menu's and the start screen's pictures are made from
+build/artwork/          the drawing the boot menu's pictures are made from
 installer/extras.json   what that optional software is
 build/rootfs-overlay/   files copied into the system as they are
 overlay/                Portage repository with our own packages
@@ -1281,6 +1309,7 @@ scripts/try-installer.sh  the same VM with a window, for trying by hand
 scripts/flutter.sh      Flutter for the installer's window, in the build's container
 scripts/image-data.sh   the live system's locale, keyboard and zone data for the tests
 scripts/make-boot-art.py  makes those pictures (run when the drawing changes)
+scripts/upgrade-to-0.8.8.sh  brings an installed 0.8.6 or 0.8.7 to the start of 0.8.8
 scripts/test-update.sh  updater tests on an installed system
 scripts/test-pkg.sh     .deb/.rpm installer tests on an installed system
 ```

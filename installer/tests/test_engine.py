@@ -675,7 +675,7 @@ def test_the_encrypted_system_is_opened_at_every_start_with_its_keyboard(tmp_pat
         assert cmdline[0] == "root=/dev/mapper/oboro-root" and "rd.shell=0" in cmdline
         # Never a hibernation image, never a swap partition found by its type.
         assert {"noresume", "systemd.gpt_auto=0", "rd.systemd.gpt_auto=0"} <= set(cmdline)
-        assert set(engine.START_SCREEN) <= set(cmdline)
+        assert set(engine.START_SHOWN) <= set(cmdline)
         # Secure Boot is off here: no lockdown (the key may never be enrolled,
         # and the kernel would refuse the modules signed with it).
         assert "lockdown=integrity" not in cmdline
@@ -693,9 +693,8 @@ def test_an_unencrypted_system_has_no_crypttab(tmp_path, monkeypatch):
     # No partition is used for its type alone: another system's swap would be.
     grub = (tmp_path / "target/etc/default/grub").read_text()
     assert 'GRUB_CMDLINE_LINUX="systemd.gpt_auto=0 rd.systemd.gpt_auto=0"' in grub
-    # Quiet, with the start screen, and the boot menu's picture left on the
-    # screen until then (not for the recovery entries, which show everything).
-    assert 'GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 video=efifb:nobgrt"' in grub
+    # The start shows systemd's lines (the recovery entries show everything).
+    assert 'GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3 fbcon=nodefer systemd.show_status=true"' in grub
 
 
 def test_an_encrypted_system_replaces_a_partition_with_two_in_its_place(tmp_path, monkeypatch):
